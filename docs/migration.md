@@ -76,12 +76,25 @@ Stage 2 is a verification stage. It shows that the proxy, the policies and the r
 - The model ID is a contract. Clients send the name MaaS publishes today, so the routing key has to equal `status.resolvedModelAlias`.
 - Requests to per-model path URLs of the form `/<namespace>/<name>/v1/...` stop working in stage 3 unless Praxis serves paths. What else clients and admins can observe is listed in [Decision](decision.md).
 
+## Requests in flight during the cut-over
+
+A model request can run for minutes, so we measured what the route changes of stage 3 do to requests that are already running. On a kind cluster with Istio 1.28.5 (Envoy 1.36.5, drain time 45 s), one Gateway had a per-model route and a catch-all route in place of the forwarding route. Each change was applied 10 s into four requests of 95 s, streaming and not, over HTTP/1.1 and HTTP/2.
+
+- Deleting the per-model route did not interrupt the requests it was serving. All of them completed, and new requests reached the catch-all route within 4 s with no failed request. This is the change KServe makes in stage 3.
+- Creating the route again, which is the rollback of stage 3, did not interrupt the requests that were running through the catch-all route.
+- The result was the same when the gateway removed the backend cluster together with the route ([`PILOT_FILTER_GATEWAY_CLUSTER_CONFIG`](https://github.com/istio/istio/blob/1.28.5/pilot/pkg/features/experimental.go#L29-L30) set to `true`).
+- A Gateway can also refuse per-model routes through the `allowedRoutes` of its listener. Changing that field, or the namespace label it selects on, had the same effect as deleting the route and did not change the Envoy listener.
+- A change that rebuilds the listener behaves differently. A listener-level `EnvoyFilter`, applied as the control, ended every request that was still open after the drain time of 45 s. Whether removing the gateway-level policies and filters in stage 4 rebuilds the listener was not measured. If it does, stage 4 needs a period without long requests.
+- Replacing a proxy pod ends the requests that run longer than its termination grace period. `gateway-controller` sets it to 30 s, and a `Proxy` cannot change it ([`proxy_controller.go:29`](https://github.com/praxis-proxy/gateway-controller/blob/4daff46f4bc7400aaffcad357048fd98f4ceb2f8/internal/controller/proxy_controller.go#L29), [`:356-382`](https://github.com/praxis-proxy/gateway-controller/blob/4daff46f4bc7400aaffcad357048fd98f4ceb2f8/internal/controller/proxy_controller.go#L356-L382)). This is read from the code and was not measured.
+
+The measurement used plain Services as backends, one gateway replica and upstream Istio. It did not cover an `InferencePool` backend, the Kuadrant and `ext_proc` filters of a MaaS Gateway, or a vendor build of the gateway.
+
 ## Not verified
 
 The stages are a design based on reading code and issues. The following was not verified.
 
-- Nothing was run on a cluster.
-- That the per-model rules take precedence over a forwarding route is read from the Gateway API types and KServe's route preset. It was not tested on Istio.
+- Nothing was run on a cluster with KServe, MaaS or Praxis. The only measurement is the one of requests in flight.
+- That the per-model rules take precedence over a forwarding route is read from the Gateway API types and KServe's route preset. On Istio we only tested a longer path prefix against a catch-all route, not KServe's rules with the model header.
 - The forwarding route, its owner and the mark on the Gateway do not exist. They are suggestions.
 - The milestone dates are plans.
 - How many services use a scheduler, which decides how many tenants wait for the EPP client.
