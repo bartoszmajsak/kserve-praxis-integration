@@ -176,19 +176,19 @@ def external_request_path():
     return f
 
 
-@figure("external-control-plane", "Custom resources of an external model with MaaS as the writer of the Proxy")
+@figure("external-control-plane", "Custom resources of an external model with ai-gateway-controller as the writer of the Proxy")
 def external_control_plane():
     f = RelFig("r5", 1040, 520,
                "Custom resources of an external model in the recommended arrangement. The user writes the "
                "MaaSModelRef, the ExternalModel, the ExternalProvider and the credential Secret. AGC resolves the "
-               "providers into the status of the ExternalModel and copies the Secret into the tenant namespace. MaaS "
-               "reads that status and writes the routing and one upstream cluster per provider into the Proxy of the "
-               "tenant, which gateway-controller renders.")
+               "providers into the status of the ExternalModel, copies the Secret into the tenant namespace, and "
+               "writes the routing and one upstream cluster per provider into the Proxy of the tenant, which "
+               "gateway-controller renders. MaaS writes the Policy.")
     t = Lane(f, "T", "Tenant namespace")
     ten = t.add("AITenant", "platform admin", ["maps the tenant to its Proxy"])
     sub = t.add("MaaSSubscription", "admin", ["token limits per model"])
     auth = t.add("MaaSAuthPolicy", "admin", ["who may call which model"])
-    proxy = t.add("Proxy", "MaaS", ["policy slot: the Policy", "routing, one cluster per provider", "secretEnv: the credential copy"], "maas")
+    proxy = t.add("Proxy", "AGC", ["policy slot: the Policy", "routing, one cluster per provider", "secretEnv: the credential copy"], "agc")
     t.add("Policy", "MaaS", ["from subscriptions, auth policies"], "maas")
     copy = t.add("Secret, copy", "AGC", ["credential for the proxy"], "agc")
     t_bottom = t.close()
@@ -211,9 +211,9 @@ def external_control_plane():
     f.line([right(sub), (292, sub[1] + sub[3] / 2)], head=False)
     f.line([right(auth), (292, auth[1] + auth[3] / 2), (292, 116), left(ref, 116)])
     f.pill(350, 116, "modelRefs")
-    # MaaS reads the resolved providers and writes them into the Proxy.
-    f.line([left(model, model[1] + 66), (330, model[1] + 66), (330, proxy[1] + 16), right(proxy, proxy[1] + 16)], "maas", dash=True)
-    f.pill(330, (model[1] + 66 + proxy[1] + 16) / 2 + 22, "MaaS writes routing", "maas")
+    # AGC writes the resolved providers into the Proxy.
+    f.line([left(model, model[1] + 66), (330, model[1] + 66), (330, proxy[1] + 16), right(proxy, proxy[1] + 16)], dash=True)
+    f.pill(330, (model[1] + 66 + proxy[1] + 16) / 2 + 22, "AGC writes routing")
     # AGC resolves the providers into the status of the model, and copies the credential.
     py = prov[1] + prov[3] / 2
     f.line([right(prov, py), (705, py), (705, model[1] + 50), right(model, model[1] + 50)], dash=True)
@@ -492,19 +492,20 @@ def relationships_option_2():
 @figure("relationships-option-3", "Custom resources in the preferred option, where MaaS writes the routing and no ModelProvider exists")
 def relationships_option_3():
     f = RelFig("r4", 1040, 540,
-               "Custom resources in the preferred option. There is no ModelProvider. MaaS reads the LLMInferenceService "
-               "status and writes the routing of each MaaSModelRef inline in the Proxy of the tenant, which "
-               "gateway-controller renders. KServe writes only in the model namespace.")
+               "Custom resources in the preferred option. There is no ModelProvider. maas-controller reads the "
+               "LLMInferenceService status and publishes the backend and the model ID in the status of each "
+               "MaaSModelRef. ai-gateway-controller (AGC) writes the routing of each MaaSModelRef inline in the Proxy "
+               "of the tenant, which gateway-controller renders. KServe writes only in the model namespace.")
     t = Lane(f, "T", "Tenant namespace")
     ten = t.add("AITenant", "platform admin", ["maps the tenant to its Proxy"])
     sub = t.add("MaaSSubscription", "admin", ["token limits per model"])
     auth = t.add("MaaSAuthPolicy", "admin", ["who may call which model"])
-    proxy = t.add("Proxy", "MaaS", ["policy slot: the Policy", "routing: inline, for all models"], "maas")
+    proxy = t.add("Proxy", "AGC", ["policy slot: the Policy", "routing: inline, for all models"], "agc")
     t.add("Policy", "MaaS", ["from subscriptions, auth policies"], "maas")
     t_bottom = t.close()
 
     m = Lane(f, "M", "Model namespace")
-    ref = m.add("MaaSModelRef", "user", ["modelRef: LLMInferenceService", "the only object per published model"])
+    ref = m.add("MaaSModelRef", "user", ["modelRef: LLMInferenceService", "the only object per published model", "status: backend, model ID, by MaaS"])
     svc = m.add("LLMInferenceService", "user", ["status: backend, port,", "model names, Ready"])
     pool = m.add("InferencePool", "KServe", ["endpointPickerRef: EPP Service"], "ks", 1)
     epp = m.add("EPP, workload", "KServe", ["Deployments and Services"], "ks", 1)
@@ -514,7 +515,7 @@ def relationships_option_3():
 
     g = Lane(f, "G", "Praxis data plane")
     g.add("Platform ingress", "platform", ["forwards to the Praxis Service"])
-    px = g.add("Praxis proxy", "gateway-controller", ["rendered from Proxy and Policy,", "restarts on a routing change"], "gc")
+    px = g.add("Praxis proxy", "gateway-controller", ["rendered from Proxy and Policy,", "reloads a routing change"], "gc")
     g.close()
 
     f.line([left(ref, 92), right(ten, 92)])
@@ -522,8 +523,8 @@ def relationships_option_3():
     f.line([right(sub), (292, sub[1] + sub[3] / 2)], head=False)
     f.line([right(auth), (292, auth[1] + auth[3] / 2), (292, 116), left(ref, 116)])
     f.pill(350, 116, "modelRefs")
-    f.line([left(ref, 140), (330, 140), (330, proxy[1] + 16), right(proxy, proxy[1] + 16)], "maas", dash=True)
-    f.pill(330, 240, "MaaS writes routing", "maas")
+    f.line([left(ref, 140), (330, 140), (330, proxy[1] + 16), right(proxy, proxy[1] + 16)], dash=True)
+    f.pill(330, 240, "AGC writes routing")
     py = pool[1] + pool[3] / 2
     f.line([right(proxy, proxy[1] + 56), (374, proxy[1] + 56), (374, py), left(pool, py)])
     f.pill(374, 292, "backend")
@@ -534,6 +535,7 @@ def relationships_option_3():
         ("tile", "", "user or admin"),
         ("tile", "ks", "KServe"),
         ("tile", "maas", "MaaS"),
+        ("tile", "agc", "AGC"),
         ("tile", "gc", "gateway-controller"),
         ("rail", "", "owned through an ownerReference"),
         ("line", "", "reference held in a field"),

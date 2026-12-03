@@ -140,6 +140,8 @@ def compose(bodies):
         inner(section(decision, "Benefits"), "Benefits", "<h3>Benefits</h3>"),
         inner(kserve, "Changes in upstream KServe", "<h3>Changes in upstream KServe</h3>"),
         inner(maas, "Changes in MaaS", "<h3>Changes in MaaS</h3>"),
+        inner(section(decision, "Changes in ai-gateway-controller"), "Changes in ai-gateway-controller",
+              "<h3>Changes in ai-gateway-controller</h3>"),
         inner(section(decision, "Dependencies"), "Dependencies", "<h3>Dependencies</h3>"),
     )
 

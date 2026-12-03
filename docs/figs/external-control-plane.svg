@@ -1,4 +1,4 @@
-<svg viewBox="0 0 1040 574" role="img" aria-label="Custom resources of an external model in the recommended arrangement. The user writes the MaaSModelRef, the ExternalModel, the ExternalProvider and the credential Secret. AGC resolves the providers into the status of the ExternalModel and copies the Secret into the tenant namespace. MaaS reads that status and writes the routing and one upstream cluster per provider into the Proxy of the tenant, which gateway-controller renders." xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1040 574" role="img" aria-label="Custom resources of an external model in the recommended arrangement. The user writes the MaaSModelRef, the ExternalModel, the ExternalProvider and the credential Secret. AGC resolves the providers into the status of the ExternalModel, copies the Secret into the tenant namespace, and writes the routing and one upstream cluster per provider into the Proxy of the tenant, which gateway-controller renders. MaaS writes the Policy." xmlns="http://www.w3.org/2000/svg">
 <defs>
 <marker id="r5-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
 <marker id="r5-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -66,7 +66,7 @@
 <polyline class="d-edge " points="407,92 254,92" marker-end="url(#r5-ah)"/>
 <polyline class="d-edge " points="254,167.0 292,167.0"/>
 <polyline class="d-edge " points="254,229.0 292,229.0 292,116 407,116" marker-end="url(#r5-ah)"/>
-<polyline class="d-edge maas dash" points="407,222 330,222 330,280 254,280" marker-end="url(#r5-ah-maas)"/>
+<polyline class="d-edge  dash" points="407,222 330,222 330,280 254,280" marker-end="url(#r5-ah)"/>
 <polyline class="d-edge  dash" points="633,285.0 705,285.0 705,206 633,206" marker-end="url(#r5-ah)"/>
 <polyline class="d-edge  dash" points="407,355.0 350,355.0 350,447.0 254,447.0" marker-end="url(#r5-ah)"/>
 <rect class="d-tile" x="28" y="78" width="226" height="54" rx="8" filter="url(#r5-sh)"/>
@@ -88,10 +88,10 @@
 <text class="d-own" x="244" y="218" text-anchor="end">admin</text>
 <text class="d-s" x="40" y="244">who may call which model</text>
 <rect class="d-tile" x="28" y="264" width="226" height="86" rx="8" filter="url(#r5-sh)"/>
-<path class="d-head maas" d="M28.6 288V272Q28.6 264.6 36 264.6H246Q253.4 264.6 253.4 272V288Z"/>
-<rect class="d-tile-b maas" x="28" y="264" width="226" height="86" rx="8"/>
-<text class="d-kind maas" x="40" y="280.5">Proxy</text>
-<text class="d-own" x="244" y="280" text-anchor="end">MaaS</text>
+<path class="d-head agc" d="M28.6 288V272Q28.6 264.6 36 264.6H246Q253.4 264.6 253.4 272V288Z"/>
+<rect class="d-tile-b agc" x="28" y="264" width="226" height="86" rx="8"/>
+<text class="d-kind agc" x="40" y="280.5">Proxy</text>
+<text class="d-own" x="244" y="280" text-anchor="end">AGC</text>
 <text class="d-s" x="40" y="306">policy slot: the Policy</text>
 <text class="d-s" x="40" y="322">routing, one cluster per provider</text>
 <text class="d-s" x="40" y="338">secretEnv: the credential copy</text>
@@ -164,8 +164,8 @@
 <text class="d-pillt " x="330" y="95.6" text-anchor="middle">tenantRef</text>
 <rect class="d-pill " x="316.0" y="107" width="68" height="18" rx="9"/>
 <text class="d-pillt " x="350" y="119.6" text-anchor="middle">modelRefs</text>
-<rect class="d-pill maas" x="268.0" y="264.0" width="124" height="18" rx="9"/>
-<text class="d-pillt maas" x="330" y="276.6" text-anchor="middle">MaaS writes routing</text>
+<rect class="d-pill " x="270.5" y="264.0" width="119" height="18" rx="9"/>
+<text class="d-pillt " x="330" y="276.6" text-anchor="middle">AGC writes routing</text>
 <rect class="d-pill " x="662.5" y="236.5" width="85" height="18" rx="9"/>
 <text class="d-pillt " x="705" y="249.1" text-anchor="middle">AGC resolves</text>
 <rect class="d-pill " x="313.0" y="392.0" width="74" height="18" rx="9"/>

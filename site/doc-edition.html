@@ -484,13 +484,14 @@
 <section>
   <div class="prose">
     <h2>How</h2>
-    <p>We propose to keep <code>MaaSModelRef</code> as the only object a user writes to publish a model. KServe publishes what it already knows about the service in its status: the backend, the port, the served model names and <code>Ready</code>, with or without a route. MaaS reads that status and writes the routing of each published model into the <code>Proxy</code> of the tenant, next to the policy slot, and <code>gateway-controller</code> renders it. No <code>ModelProvider</code> is created.</p>
-    <p>The status also has to say which request paths go through the EPP and which go to the workload Service directly. That split is only defined in the HTTPRoute today, and the routing MaaS writes needs both kinds of entries.</p>
+    <p>The proposal keeps <code>MaaSModelRef</code> as the only object a user writes to publish a model. KServe publishes what it already knows about the service in its status: the backend, the port, the served model names and <code>Ready</code>, with or without a route. MaaS reads that status and writes the routing of each published model into the <code>Proxy</code> of the tenant, next to the policy slot, and <code>gateway-controller</code> renders it. No <code>ModelProvider</code> is created.</p>
+    <p>The status also has to say which request paths go through the EPP and which go to the workload Service directly. That split is only defined in the HTTPRoute today, and the routing needs both kinds of entries.</p>
+    <p>MaaS is two controllers, <code>maas-controller</code> and <code>ai-gateway-controller</code>. The <code>Proxy</code> of a tenant is written by <code>ai-gateway-controller</code>, and <code>maas-controller</code> writes the <code>Policy</code>. The split is described below the figure.</p>
   </div>
 
   <figure>
     <div class="scroll">
-      <svg viewBox="0 0 1040 512" role="img" aria-label="Custom resources in the preferred option. There is no ModelProvider. MaaS reads the LLMInferenceService status and writes the routing of each MaaSModelRef inline in the Proxy of the tenant, which gateway-controller renders. KServe writes only in the model namespace.">
+      <svg viewBox="0 0 1040 528" role="img" aria-label="Custom resources in the preferred option. There is no ModelProvider. maas-controller reads the LLMInferenceService status and publishes the backend and the model ID in the status of each MaaSModelRef. ai-gateway-controller (AGC) writes the routing of each MaaSModelRef inline in the Proxy of the tenant, which gateway-controller renders. KServe writes only in the model namespace.">
         <defs>
         <marker id="r4-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
         <marker id="r4-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -498,17 +499,17 @@
         <filter id="r4-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
         </defs>
         <rect class="d-grp " x="774" y="54" width="250" height="170" rx="12"/>
-        <rect class="d-grp " x="395" y="54" width="250" height="372" rx="12"/>
+        <rect class="d-grp " x="395" y="54" width="250" height="388" rx="12"/>
         <rect class="d-grp " x="16" y="54" width="250" height="356" rx="12"/>
-        <line class="d-rail " x1="414.0" y1="226" x2="414.0" y2="323.0"/>
-        <line class="d-rail " x1="414.0" y1="261.0" x2="421" y2="261.0"/>
-        <line class="d-rail " x1="414.0" y1="323.0" x2="421" y2="323.0"/>
+        <line class="d-rail " x1="414.0" y1="242" x2="414.0" y2="339.0"/>
+        <line class="d-rail " x1="414.0" y1="277.0" x2="421" y2="277.0"/>
+        <line class="d-rail " x1="414.0" y1="339.0" x2="421" y2="339.0"/>
         <polyline class="d-edge " points="407,92 254,92" marker-end="url(#r4-ah)"/>
         <polyline class="d-edge " points="254,167.0 292,167.0"/>
         <polyline class="d-edge " points="254,229.0 292,229.0 292,116 407,116" marker-end="url(#r4-ah)"/>
-        <polyline class="d-edge maas dash" points="407,140 330,140 330,280 254,280" marker-end="url(#r4-ah-maas)"/>
-        <polyline class="d-edge " points="254,320 374,320 374,261.0 421,261.0" marker-end="url(#r4-ah)"/>
-        <polyline class="d-edge  dash" points="786,175.0 710,175.0 710,269.0 633,269.0" marker-end="url(#r4-ah)"/>
+        <polyline class="d-edge  dash" points="407,140 330,140 330,280 254,280" marker-end="url(#r4-ah)"/>
+        <polyline class="d-edge " points="254,320 374,320 374,277.0 421,277.0" marker-end="url(#r4-ah)"/>
+        <polyline class="d-edge  dash" points="786,175.0 710,175.0 710,285.0 633,285.0" marker-end="url(#r4-ah)"/>
         <rect class="d-tile" x="28" y="78" width="226" height="54" rx="8" filter="url(#r4-sh)"/>
         <path class="d-head " d="M28.6 102V86Q28.6 78.6 36 78.6H246Q253.4 78.6 253.4 86V102Z"/>
         <rect class="d-tile-b " x="28" y="78" width="226" height="54" rx="8"/>
@@ -528,10 +529,10 @@
         <text class="d-own" x="244" y="218" text-anchor="end">admin</text>
         <text class="d-s" x="40" y="244">who may call which model</text>
         <rect class="d-tile" x="28" y="264" width="226" height="70" rx="8" filter="url(#r4-sh)"/>
-        <path class="d-head maas" d="M28.6 288V272Q28.6 264.6 36 264.6H246Q253.4 264.6 253.4 272V288Z"/>
-        <rect class="d-tile-b maas" x="28" y="264" width="226" height="70" rx="8"/>
-        <text class="d-kind maas" x="40" y="280.5">Proxy</text>
-        <text class="d-own" x="244" y="280" text-anchor="end">MaaS</text>
+        <path class="d-head agc" d="M28.6 288V272Q28.6 264.6 36 264.6H246Q253.4 264.6 253.4 272V288Z"/>
+        <rect class="d-tile-b agc" x="28" y="264" width="226" height="70" rx="8"/>
+        <text class="d-kind agc" x="40" y="280.5">Proxy</text>
+        <text class="d-own" x="244" y="280" text-anchor="end">AGC</text>
         <text class="d-s" x="40" y="306">policy slot: the Policy</text>
         <text class="d-s" x="40" y="322">routing: inline, for all models</text>
         <rect class="d-tile" x="28" y="342" width="226" height="54" rx="8" filter="url(#r4-sh)"/>
@@ -542,38 +543,39 @@
         <text class="d-s" x="40" y="384">from subscriptions, auth policies</text>
         <rect class="d-tab " x="30" y="44" width="123" height="20" rx="5"/>
         <text class="d-tabt" x="91.5" y="58" text-anchor="middle">Tenant namespace</text>
-        <rect class="d-tile" x="407" y="78" width="226" height="70" rx="8" filter="url(#r4-sh)"/>
+        <rect class="d-tile" x="407" y="78" width="226" height="86" rx="8" filter="url(#r4-sh)"/>
         <path class="d-head " d="M407.6 102V86Q407.6 78.6 415 78.6H625Q632.4 78.6 632.4 86V102Z"/>
-        <rect class="d-tile-b " x="407" y="78" width="226" height="70" rx="8"/>
+        <rect class="d-tile-b " x="407" y="78" width="226" height="86" rx="8"/>
         <text class="d-kind " x="419" y="94.5">MaaSModelRef</text>
         <text class="d-own" x="623" y="94" text-anchor="end">user</text>
         <text class="d-s" x="419" y="120">modelRef: LLMInferenceService</text>
         <text class="d-s" x="419" y="136">the only object per published model</text>
-        <rect class="d-tile" x="407" y="156" width="226" height="70" rx="8" filter="url(#r4-sh)"/>
-        <path class="d-head " d="M407.6 180V164Q407.6 156.6 415 156.6H625Q632.4 156.6 632.4 164V180Z"/>
-        <rect class="d-tile-b " x="407" y="156" width="226" height="70" rx="8"/>
-        <text class="d-kind " x="419" y="172.5">LLMInferenceService</text>
-        <text class="d-own" x="623" y="172" text-anchor="end">user</text>
-        <text class="d-s" x="419" y="198">status: backend, port,</text>
-        <text class="d-s" x="419" y="214">model names, Ready</text>
-        <rect class="d-tile" x="421" y="234" width="212" height="54" rx="8" filter="url(#r4-sh)"/>
-        <path class="d-head ks" d="M421.6 258V242Q421.6 234.6 429 234.6H625Q632.4 234.6 632.4 242V258Z"/>
-        <rect class="d-tile-b ks" x="421" y="234" width="212" height="54" rx="8"/>
-        <text class="d-kind ks" x="433" y="250.5">InferencePool</text>
-        <text class="d-own" x="623" y="250" text-anchor="end">KServe</text>
-        <text class="d-s" x="433" y="276">endpointPickerRef: EPP Service</text>
-        <rect class="d-tile" x="421" y="296" width="212" height="54" rx="8" filter="url(#r4-sh)"/>
-        <path class="d-head ks" d="M421.6 320V304Q421.6 296.6 429 296.6H625Q632.4 296.6 632.4 304V320Z"/>
-        <rect class="d-tile-b ks" x="421" y="296" width="212" height="54" rx="8"/>
-        <text class="d-kind ks" x="433" y="312.5">EPP, workload</text>
-        <text class="d-own" x="623" y="312" text-anchor="end">KServe</text>
-        <text class="d-s" x="433" y="338">Deployments and Services</text>
-        <rect class="d-tile" x="407" y="358" width="226" height="54" rx="8" filter="url(#r4-sh)"/>
-        <path class="d-head maas" d="M407.6 382V366Q407.6 358.6 415 358.6H625Q632.4 358.6 632.4 366V382Z"/>
-        <rect class="d-tile-b maas" x="407" y="358" width="226" height="54" rx="8"/>
-        <text class="d-kind maas" x="419" y="374.5">InferenceObjective</text>
-        <text class="d-own" x="623" y="374" text-anchor="end">MaaS</text>
-        <text class="d-s" x="419" y="400">poolRef: InferencePool</text>
+        <text class="d-s" x="419" y="152">status: backend, model ID, by MaaS</text>
+        <rect class="d-tile" x="407" y="172" width="226" height="70" rx="8" filter="url(#r4-sh)"/>
+        <path class="d-head " d="M407.6 196V180Q407.6 172.6 415 172.6H625Q632.4 172.6 632.4 180V196Z"/>
+        <rect class="d-tile-b " x="407" y="172" width="226" height="70" rx="8"/>
+        <text class="d-kind " x="419" y="188.5">LLMInferenceService</text>
+        <text class="d-own" x="623" y="188" text-anchor="end">user</text>
+        <text class="d-s" x="419" y="214">status: backend, port,</text>
+        <text class="d-s" x="419" y="230">model names, Ready</text>
+        <rect class="d-tile" x="421" y="250" width="212" height="54" rx="8" filter="url(#r4-sh)"/>
+        <path class="d-head ks" d="M421.6 274V258Q421.6 250.6 429 250.6H625Q632.4 250.6 632.4 258V274Z"/>
+        <rect class="d-tile-b ks" x="421" y="250" width="212" height="54" rx="8"/>
+        <text class="d-kind ks" x="433" y="266.5">InferencePool</text>
+        <text class="d-own" x="623" y="266" text-anchor="end">KServe</text>
+        <text class="d-s" x="433" y="292">endpointPickerRef: EPP Service</text>
+        <rect class="d-tile" x="421" y="312" width="212" height="54" rx="8" filter="url(#r4-sh)"/>
+        <path class="d-head ks" d="M421.6 336V320Q421.6 312.6 429 312.6H625Q632.4 312.6 632.4 320V336Z"/>
+        <rect class="d-tile-b ks" x="421" y="312" width="212" height="54" rx="8"/>
+        <text class="d-kind ks" x="433" y="328.5">EPP, workload</text>
+        <text class="d-own" x="623" y="328" text-anchor="end">KServe</text>
+        <text class="d-s" x="433" y="354">Deployments and Services</text>
+        <rect class="d-tile" x="407" y="374" width="226" height="54" rx="8" filter="url(#r4-sh)"/>
+        <path class="d-head maas" d="M407.6 398V382Q407.6 374.6 415 374.6H625Q632.4 374.6 632.4 382V398Z"/>
+        <rect class="d-tile-b maas" x="407" y="374" width="226" height="54" rx="8"/>
+        <text class="d-kind maas" x="419" y="390.5">InferenceObjective</text>
+        <text class="d-own" x="623" y="390" text-anchor="end">MaaS</text>
+        <text class="d-s" x="419" y="416">poolRef: InferencePool</text>
         <rect class="d-tab " x="409" y="44" width="116" height="20" rx="5"/>
         <text class="d-tabt" x="467.0" y="58" text-anchor="middle">Model namespace</text>
         <rect class="d-tile" x="786" y="78" width="226" height="54" rx="8" filter="url(#r4-sh)"/>
@@ -588,50 +590,54 @@
         <text class="d-kind gc" x="798" y="156.5">Praxis proxy</text>
         <text class="d-own" x="1002" y="156" text-anchor="end">gateway-controller</text>
         <text class="d-s" x="798" y="182">rendered from Proxy and Policy,</text>
-        <text class="d-s" x="798" y="198">restarts on a routing change</text>
+        <text class="d-s" x="798" y="198">reloads a routing change</text>
         <rect class="d-tab " x="788" y="44" width="129" height="20" rx="5"/>
         <text class="d-tabt" x="852.5" y="58" text-anchor="middle">Praxis data plane</text>
         <rect class="d-pill " x="296.0" y="83" width="68" height="18" rx="9"/>
         <text class="d-pillt " x="330" y="95.6" text-anchor="middle">tenantRef</text>
         <rect class="d-pill " x="316.0" y="107" width="68" height="18" rx="9"/>
         <text class="d-pillt " x="350" y="119.6" text-anchor="middle">modelRefs</text>
-        <rect class="d-pill maas" x="268.0" y="231" width="124" height="18" rx="9"/>
-        <text class="d-pillt maas" x="330" y="243.6" text-anchor="middle">MaaS writes routing</text>
+        <rect class="d-pill " x="270.5" y="231" width="119" height="18" rx="9"/>
+        <text class="d-pillt " x="330" y="243.6" text-anchor="middle">AGC writes routing</text>
         <rect class="d-pill " x="345.5" y="283" width="57" height="18" rx="9"/>
         <text class="d-pillt " x="374" y="295.6" text-anchor="middle">backend</text>
         <rect class="d-pill " x="676.0" y="216" width="68" height="18" rx="9"/>
         <text class="d-pillt " x="710" y="228.6" text-anchor="middle">routes to</text>
-        <rect class="d-legend" x="16" y="446" width="1008" height="54" rx="8"/>
-        <rect class="d-tile" x="32" y="456.0" width="18" height="12" rx="3"/>
-        <rect class="d-tile-b " x="32" y="456.0" width="18" height="12" rx="3"/>
-        <text class="d-lg" x="58" y="465.8">user or admin</text>
-        <rect class="d-tile" x="160.7" y="456.0" width="18" height="12" rx="3"/>
-        <rect class="d-tile-b ks" x="160.7" y="456.0" width="18" height="12" rx="3"/>
-        <text class="d-lg" x="186.7" y="465.8">KServe</text>
-        <rect class="d-tile" x="248.1" y="456.0" width="18" height="12" rx="3"/>
-        <rect class="d-tile-b maas" x="248.1" y="456.0" width="18" height="12" rx="3"/>
-        <text class="d-lg" x="274.1" y="465.8">MaaS</text>
-        <rect class="d-tile" x="323.7" y="456.0" width="18" height="12" rx="3"/>
-        <rect class="d-tile-b gc" x="323.7" y="456.0" width="18" height="12" rx="3"/>
-        <text class="d-lg" x="349.7" y="465.8">gateway-controller</text>
-        <polyline class="d-rail " points="483.9,455.0 483.9,465.0 495.9,465.0"/>
-        <text class="d-lg" x="503.9" y="465.8">owned through an ownerReference</text>
-        <line class="d-edge " x1="712.8" y1="462.0" x2="742.8" y2="462.0" marker-end="url(#r4-ah)"/>
-        <text class="d-lg" x="750.8" y="465.8">reference held in a field</text>
-        <line class="d-edge  dash" x1="32" y1="484.0" x2="62" y2="484.0" marker-end="url(#r4-ah)"/>
-        <text class="d-lg" x="70" y="487.8">controller action, no reference</text>
-        <rect class="d-grp " x="278.9" y="478.0" width="18" height="12" rx="3"/>
-        <text class="d-lg" x="304.9" y="487.8">namespace</text>
+        <rect class="d-legend" x="16" y="462" width="1008" height="54" rx="8"/>
+        <rect class="d-tile" x="32" y="472.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b " x="32" y="472.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="481.8">user or admin</text>
+        <rect class="d-tile" x="160.7" y="472.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b ks" x="160.7" y="472.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="186.7" y="481.8">KServe</text>
+        <rect class="d-tile" x="248.1" y="472.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b maas" x="248.1" y="472.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="274.1" y="481.8">MaaS</text>
+        <rect class="d-tile" x="323.7" y="472.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b agc" x="323.7" y="472.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="349.7" y="481.8">AGC</text>
+        <rect class="d-tile" x="393.4" y="472.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b gc" x="393.4" y="472.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="419.4" y="481.8">gateway-controller</text>
+        <polyline class="d-rail " points="553.5999999999999,471.0 553.5999999999999,481.0 565.5999999999999,481.0"/>
+        <text class="d-lg" x="573.5999999999999" y="481.8">owned through an ownerReference</text>
+        <line class="d-edge " x1="782.4999999999999" y1="478.0" x2="812.4999999999999" y2="478.0" marker-end="url(#r4-ah)"/>
+        <text class="d-lg" x="820.4999999999999" y="481.8">reference held in a field</text>
+        <line class="d-edge  dash" x1="32" y1="500.0" x2="62" y2="500.0" marker-end="url(#r4-ah)"/>
+        <text class="d-lg" x="70" y="503.8">controller action, no reference</text>
+        <rect class="d-grp " x="278.9" y="494.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="304.9" y="503.8">namespace</text>
       </svg>
     </div>
-    <figcaption>No object represents the routing of a single model. It is part of the <code>Proxy</code>, which MaaS already writes. The marks are explained in <a href="alternatives.html">Alternatives</a>.</figcaption>
+    <figcaption>No object represents the routing of a single model. It is part of the <code>Proxy</code>, which <code>ai-gateway-controller</code> (AGC) writes. The marks are explained in <a href="alternatives.html">Alternatives</a>.</figcaption>
     <div class="who">
       <div>
         <h3>Who does what, and why</h3>
         <ul>
           <li>The user writes the same <code>MaaSModelRef</code> as today. Its spec needs no new field, because the backend, the port and the model names come from the service status. Its <code>httpRoute*</code> status fields have no source without a route.</li>
           <li>KServe creates the pool, the EPP and the workload, and publishes the backend, the port, the served model names and <code>Ready</code> in status. It creates nothing in the tenant namespace and needs no tenant.</li>
-          <li>MaaS reads that status and writes the routing of every published model of a tenant into the tenant's <code>Proxy</code>, next to the policy slot. The proposal allows this: when the routing slot is not delegated, "routing stays MaaS-defined". MaaS creates the <code>Policy</code> from the subscriptions and the auth policies.</li>
+          <li><code>maas-controller</code> reads that status for each <code>MaaSModelRef</code> and publishes the backend, the request paths and the model ID in the status of the <code>MaaSModelRef</code>. It creates the <code>Policy</code> from the subscriptions and the auth policies.</li>
+          <li><code>ai-gateway-controller</code> writes the routing of every published model of a tenant into the tenant's <code>Proxy</code>, next to the policy slot, and removes it when the service stops. The proposal allows this: when the routing slot is not delegated, "routing stays MaaS-defined".</li>
           <li><code>gateway-controller</code> renders the <code>Proxy</code> and the <code>Policy</code>. It does not need the <code>ModelProvider</code> type, which is not implemented yet (<a href="https://github.com/praxis-proxy/gateway-controller/issues/40" target="_blank" rel="noopener"><code>#40</code></a>, <a href="https://github.com/praxis-proxy/gateway-controller/issues/42" target="_blank" rel="noopener"><code>#42</code></a>).</li>
         </ul>
       </div>
@@ -644,12 +650,20 @@
       <li><code>spec.router.gateway.refs</code> stays in use. MaaS resolves the tenant from it, and KServe finds the Gateway of the service through it.</li>
       <li>KServe recognises a Praxis-based deployment from the Gateway the service references. How the Gateway shows that is an open question.</li>
     </ul>
+    <h3>The controllers of MaaS</h3>
+    <p>MaaS is deployed as two controllers. <code>ai-gateway-controller</code> installs the data plane of a tenant and reconciles external models, and <code>maas-controller</code> handles authentication, rate limits, API keys, model references and subscriptions. The <code>Proxy</code> of a tenant needs a single writer, because the filters of a chain and the list of chains of a listener are lists that a second writer would replace as a whole. That writer is <code>ai-gateway-controller</code>.</p>
+    <ul>
+      <li><code>ai-gateway-controller</code> already owns the data plane of a tenant. It installs the Praxis <code>ext_proc</code> deployment next to the tenant Gateway and removes it when the tenant switches away.</li>
+      <li>The order of a filter chain is one decision for the whole listener. The payload filters, the guardrails and the routing of external models belong to <code>ai-gateway-controller</code>, so it is the component that knows the order.</li>
+      <li><code>maas-controller</code> keeps what it has today. The <code>Policy</code> is a separate object that the chain references, so each object still has one writer.</li>
+      <li>The two controllers need a contract. <code>maas-controller</code> publishes what a routing entry needs in the status of the <code>MaaSModelRef</code>, and <code>ai-gateway-controller</code> reports when the entry is applied. The contract is an open question.</li>
+    </ul>
   </div>
   <div class="prose">
     <h3>Benefits</h3>
     <ul>
       <li><strong>One contract between MaaS and KServe</strong>: the <code>LLMInferenceService</code> status. MaaS no longer depends on the HTTPRoute, its labels, its parent Gateway or its hostnames.</li>
-      <li><strong>One writer per object.</strong> MaaS writes every object in the tenant namespace, and KServe writes only next to the service.</li>
+      <li><strong>One writer per object.</strong> <code>ai-gateway-controller</code> writes the <code>Proxy</code>, <code>maas-controller</code> writes the <code>Policy</code>, and KServe writes only next to the service.</li>
       <li><strong>Dependencies in one direction.</strong> KServe needs no tenant information, creates no Praxis object and does not depend on a Praxis CRD being installed, so upstream KServe stays vendor-neutral.</li>
       <li><strong>No dependency on the <code>ModelProvider</code> API.</strong> It is open with no milestone, and this option needs the <code>Proxy</code> and the <code>Policy</code> only.</li>
       <li><strong>Nothing changes in what users and the dashboard write.</strong> <code>MaaSModelRef</code> needs no new spec field.</li>
@@ -659,7 +673,7 @@
   </div>
   <div class="prose">
     <h3>Changes in upstream KServe</h3>
-    <p>KServe creates no new objects. It has to publish complete status for a service without a route: today such a service with a scheduler never becomes <code>Ready</code>, and its status does not include the pool. We read this from <a href="https://github.com/kserve/kserve" target="_blank" rel="noopener"><code>kserve/kserve</code></a> master at <a href="https://github.com/kserve/kserve/commit/cdbe9860583e36f29d46a58179d86299e8faa41d" target="_blank" rel="noopener"><code>cdbe986058</code></a>. The sizes are estimates from reading the code. None of it has been implemented.</p>
+    <p>KServe creates no new objects. It has to publish complete status for a service without a route: today such a service with a scheduler never becomes <code>Ready</code>, and its status does not include the pool. This is read from <a href="https://github.com/kserve/kserve" target="_blank" rel="noopener"><code>kserve/kserve</code></a> master at <a href="https://github.com/kserve/kserve/commit/cdbe9860583e36f29d46a58179d86299e8faa41d" target="_blank" rel="noopener"><code>cdbe986058</code></a>. The sizes are estimates from reading the code. None of it has been implemented.</p>
   </div>
   <div class="tbl">
     <table>
@@ -678,14 +692,14 @@
   <div class="prose">
     <ul>
       <li>Open PR <a href="https://github.com/kserve/kserve/pull/5972" target="_blank" rel="noopener"><code>kserve/kserve#5972</code></a> covers a service with <code>gateway.refs</code> and no route (issue <a href="https://github.com/kserve/kserve/issues/5986" target="_blank" rel="noopener"><code>#5986</code></a>). A service with no route and no refs is not covered.</li>
-      <li>Do not make readiness wait for Praxis. MaaS waits for <code>Ready</code> before it writes the routing entry, which would create a circular dependency.</li>
+      <li>Do not make readiness wait for Praxis. The routing entry is written only after the service is <code>Ready</code>, so waiting for Praxis would create a circular dependency.</li>
       <li>ODH build: reconcile the scheduler before the Kuadrant auth check. Today the check returns first, so with the <code>AuthPolicy</code> CRD gone no EPP is created for a service with auth enabled.</li>
       <li>ODH build: give strict NetworkPolicy a way to allow the proxy's namespace. Today it takes the allowed namespaces from Gateway references only.</li>
     </ul>
   </div>
   <div class="prose">
     <h3>Changes in MaaS</h3>
-    <p>MaaS has the larger share of the work. It derives nearly all model information from the HTTPRoute today, so that dependency has to be removed first. Most rows are needed for any integration with Praxis, and only the last four follow from MaaS writing the routing. This comes from <a href="https://github.com/opendatahub-io/models-as-a-service" target="_blank" rel="noopener"><code>opendatahub-io/models-as-a-service</code></a> at <a href="https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be" target="_blank" rel="noopener"><code>e0afdbc</code></a>.</p>
+    <p>MaaS has the larger share of the work. It derives nearly all model information from the HTTPRoute today, so that dependency has to be removed first. Most rows are needed for any integration with Praxis. The last four are what <code>ai-gateway-controller</code> needs from <code>maas-controller</code> to write the routing. This comes from <a href="https://github.com/opendatahub-io/models-as-a-service" target="_blank" rel="noopener"><code>opendatahub-io/models-as-a-service</code></a> at <a href="https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be" target="_blank" rel="noopener"><code>e0afdbc</code></a>.</p>
   </div>
   <div class="tbl">
     <table>
@@ -698,9 +712,8 @@
         <tr><td>Generate per-model token limits that do not attach to a route.</td><td>The rate limit policy targets the HTTPRoute and has it as owner. Praxis has to support a limit per model first.</td><td class="num">New</td></tr>
         <tr><td>Publish in the <code>MaaSSubscription</code> status whether the limits of each model are in place, and read that in <code>maas-api</code>.</td><td>For a <code>Degraded</code> subscription, <code>maas-api</code> rejects a request to a model with a token budget unless <code>status.tokenRateLimitStatuses</code> reports its rate limit policy as ready. The list has no source once the Kuadrant policies are removed, so every such request would be rejected.</td><td class="num">Medium, API change</td></tr>
         <tr><td>Generate a Praxis <code>Policy</code> from <code>MaaSAuthPolicy</code>.</td><td>It becomes a Kuadrant <code>AuthPolicy</code> that targets the tenant Gateway. Kubernetes token auth waits on <a href="https://github.com/praxis-proxy/policy/issues/213" target="_blank" rel="noopener"><code>policy#213</code></a>.</td><td class="num">New</td></tr>
-        <tr><td>Create a <code>Proxy</code> and a <code>Policy</code> for an <code>AITenant</code>, and record the <code>Proxy</code> on it.</td><td>An <code>AITenant</code> names its Gateway and checks it. It has no field for a <code>Proxy</code>.</td><td class="num">New</td></tr>
-        <tr><td>Write a routing entry for each <code>MaaSModelRef</code> into the tenant's <code>Proxy</code>, and remove it when the service stops or is deleted.</td><td>MaaS already does the same for an <code>InferenceObjective</code> per pool. It needs RBAC and a watch for the Praxis types.</td><td class="num">Medium</td></tr>
-        <tr><td>Write two kinds of entries for a model with a scheduler: the inference endpoints through the EPP, and every other path to the workload Service.</td><td>MaaS has no code for this, because the HTTPRoute carries the split today. The paths have to come from the service status, and not from a list in MaaS.</td><td class="num">New</td></tr>
+        <tr><td>Create a <code>Policy</code> for an <code>AITenant</code>, and record the <code>Proxy</code> of the tenant on it.</td><td>An <code>AITenant</code> names its Gateway and checks it. It has no field for a <code>Proxy</code>.</td><td class="num">New</td></tr>
+        <tr><td>Publish the backend, the request paths and the model ID of each published model in the <code>MaaSModelRef</code> status, and set it <code>Ready</code> when <code>ai-gateway-controller</code> reports the routing entry as applied.</td><td>The status carries the endpoint and the <code>httpRoute*</code> fields, which come from the route. Nothing in it describes the backend.</td><td class="num">New, API change</td></tr>
         <tr><td>Use the current model ID as the routing key.</td><td><code>ResolveModelAlias</code> takes it from the service's status addresses, or builds <code>publishers/{ns}/models/{name}</code> from the spec.</td><td class="num">Small</td></tr>
         <tr><td>Read canary weights from the service status.</td><td><code>MaaSModelRef</code> has no weight, and two refs in one tenant with the same model ID are a conflict.</td><td class="num">New, when Praxis routes by weight</td></tr>
       </tbody>
@@ -713,8 +726,25 @@
     </ul>
   </div>
   <div class="prose">
+    <h3>Changes in ai-gateway-controller</h3>
+    <p><code>ai-gateway-controller</code> writes the <code>Proxy</code> of a tenant. Today it installs the Praxis <code>ext_proc</code> deployment of a tenant and creates no Praxis object. This comes from <a href="https://github.com/opendatahub-io/ai-gateway-controller" target="_blank" rel="noopener"><code>opendatahub-io/ai-gateway-controller</code></a> at <a href="https://github.com/opendatahub-io/ai-gateway-controller/commit/0f2426f2677a11be01e0ea373daebec9353fe4b4" target="_blank" rel="noopener"><code>0f2426f</code></a>. The rows are read from its design document and its RBAC, and the sizes are not estimated.</p>
+  </div>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Change</th><th>Today</th></tr></thead>
+      <tbody>
+        <tr><td>Create the <code>Proxy</code> of a tenant, with the <code>Policy</code> of the tenant in its filter chain.</td><td>For a tenant that selects Praxis it applies a copy of the <code>praxis-extproc</code> manifests next to the tenant Gateway. Nothing in the repository refers to <code>praxis.io</code>.</td></tr>
+        <tr><td>Write a routing entry for each published model into that <code>Proxy</code> from the <code>MaaSModelRef</code> status, and remove it when the service stops or is deleted.</td><td>It has no code for this.</td></tr>
+        <tr><td>Write two kinds of entries for a model with a scheduler: the inference endpoints through the EPP, and every other path to the workload Service.</td><td>The HTTPRoute carries the split today. The paths have to come from the service status, and not from a list in a controller.</td></tr>
+        <tr><td>Create the forwarding route on the tenant Gateway.</td><td>It can create HTTPRoutes, which it does for external models.</td></tr>
+        <tr><td>Report which revision of a model's routing entry is applied.</td><td>No such report exists. It is part of the contract with <code>maas-controller</code>, which is an open question.</td></tr>
+        <tr><td>Add RBAC and watches for the Praxis types and for <code>MaaSModelRef</code>.</td><td>It watches the tenant configuration and its own external model kinds.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose">
     <h3>Dependencies</h3>
-    <p>Delivering the decision depends on work in Praxis that is not ours. The cut-over of a tenant waits for it. The dates and the stages are in <a href="migration.html">Migration</a>.</p>
+    <p>Delivering the decision depends on open work in Praxis. The cut-over of a tenant waits for it. The dates and the stages are in <a href="migration.html">Migration</a>.</p>
     <ul>
       <li><code>gateway-controller</code> renders and deploys the proxy from a <code>Proxy</code> and a <code>Policy</code>. Rendering and deploying the proxy merged on 2026-11-27 in <a href="https://github.com/praxis-proxy/gateway-controller/pull/82" target="_blank" rel="noopener"><code>gateway-controller#82</code></a>. The document of a referenced <code>Policy</code> is not mounted into the proxy yet, and a change to a <code>Policy</code> does not render the proxy again. The second is tracked in <a href="https://github.com/praxis-proxy/gateway-controller/issues/20" target="_blank" rel="noopener"><code>gateway-controller#20</code></a>.</li>
       <li>The EPP client of Praxis selects its target per model and sends response bodies to the EPP. Services with a scheduler need it. The response phase is tracked in <a href="https://github.com/praxis-proxy/ai/issues/2111" target="_blank" rel="noopener"><code>ai#2111</code></a>, the EPP's list of fallback endpoints in <a href="https://github.com/praxis-proxy/praxis/issues/1588" target="_blank" rel="noopener"><code>praxis#1588</code></a>, and a published build that is tested against the real EPP in <a href="https://github.com/praxis-proxy/ai/issues/2112" target="_blank" rel="noopener"><code>ai#2112</code></a>. They were opened on 2026-11-23 and have no milestone. The target per model has no issue.</li>
@@ -730,7 +760,9 @@
       <li><strong>How KServe recognises a Gateway that is in front of a Praxis proxy.</strong> KServe already fetches the Gateway and its <code>GatewayClass</code> for every parent of a route, so the lookup is available. Which property carries the signal is not decided. The <code>GatewayClass</code> identifies Praxis only if that Gateway has a class of its own: a Praxis class exists in the Rust <code>operator</code>, named <code>praxis</code> with the controller <code>praxis.sh/gateway-controller</code>, and a Gateway from another provider carries the class of that provider. An annotation on the Gateway is the other candidate, as KServe reads <code>serving.kserve.io/model-based-routing-only</code> from it today. The integration proposal in <code>gateway-controller</code> names neither and leaves the question open (<a href="https://github.com/praxis-proxy/gateway-controller/pull/26" target="_blank" rel="noopener">PR #26</a>).</li>
       <li><strong>Transport security between the proxy and the EPP.</strong> KServe enables TLS on the EPP through a cluster-wide setting. At the time of writing, the EPP client in Praxis exposes no TLS configuration. The options are to add TLS support to the client or to run the EPP without TLS for traffic from Praxis, and the choice has not been made.</li>
       <li><strong>What feeds the MaaS status that Kuadrant and Istio objects feed today.</strong> For a <code>Degraded</code> subscription, <code>maas-api</code> rejects a request to a model with a token budget unless <code>status.tokenRateLimitStatuses</code> reports its rate limit policy as ready. A <code>MaaSAuthPolicy</code> is <code>Degraded</code> unless every <code>AuthPolicy</code> generated from it is <code>Accepted</code> and <code>Enforced</code>. A tenant is <code>Ready</code> only when the payload-processing <code>EnvoyFilter</code> is in place. With Praxis the source would be the status of the <code>Policy</code> and the <code>Proxy</code>. The <code>Policy</code> type has a <code>programmedBy</code> list and a <code>Programmed</code> condition, and <code>gateway-controller</code> sets <code>Accepted</code>, <code>effectiveRevision</code> and <code>usedBy</code> only. Which conditions MaaS publishes, and what <code>gateway-controller</code> has to report for them, is not decided.</li>
-      <li><strong>How MaaS reports that the routing of a model is in effect, and that it has been removed.</strong> Today a <code>MaaSModelRef</code> is <code>Pending</code> until its HTTPRoute exists. With Praxis MaaS writes the routing entry itself, and removes it when the service stops or is deleted. Which condition reports that the entry is written or removed is not decided, and the status of the <code>Proxy</code> does not report when its pods have loaded a change.</li>
+      <li><strong>How MaaS reports that the routing of a model is in effect, and that it has been removed.</strong> Today a <code>MaaSModelRef</code> is <code>Pending</code> until its HTTPRoute exists. With Praxis <code>ai-gateway-controller</code> writes the routing entry, and removes it when the service stops or is deleted. Which condition reports that the entry is written or removed is not decided, and the status of the <code>Proxy</code> does not report when its pods have loaded a change.</li>
+      <li><strong>The contract between <code>maas-controller</code> and <code>ai-gateway-controller</code>.</strong> Which fields of the <code>MaaSModelRef</code> status carry the backend, the request paths and the model ID, how a revision identifies them, and where <code>ai-gateway-controller</code> reports the revision it has applied are not defined.</li>
+      <li><strong>The writer of the <code>Proxy</code> in the draft decision for external models.</strong> The draft assigns the <code>Proxy</code> to <code>maas-controller</code> and has <code>ai-gateway-controller</code> publish the routing of an external model in the status of the <code>ExternalModel</code> (<a href="https://github.com/opendatahub-io/architecture-decision-records/pull/191" target="_blank" rel="noopener"><code>architecture-decision-records#191</code></a>, read at <code>dfad00fe57</code>). With <code>ai-gateway-controller</code> as the writer it writes those entries directly. The two documents have to name the same writer.</li>
     </ul>
   </div>
 </section>
@@ -800,8 +832,8 @@
       <li>A routing change takes effect in the proxy pods without a status that reports it. <code>gateway-controller</code> writes the routing to a ConfigMap that the pods mount and Praxis reloads it, so the pods are not replaced. The <code>Proxy</code> is <code>Programmed</code> when the ConfigMap is written and <code>Ready</code> when its Deployment is, and neither says that the pods have loaded the change. The README of <code>gateway-controller</code> says that <code>publishedRevision</code> <a href="https://github.com/praxis-proxy/gateway-controller/blob/4daff46f4bc7400aaffcad357048fd98f4ceb2f8/README.md?plain=1#L13-L15" target="_blank" rel="noopener">"does not confirm that each pod has reloaded the configuration"</a>.</li>
       <li>All models of a tenant are in one object, so every publish and unpublish is a write to the same <code>Proxy</code>.</li>
       <li>A service without a <code>MaaSModelRef</code> has no routing entry. How services that are not published through MaaS are served is open.</li>
-      <li>When an <code>LLMInferenceService</code> is stopped or deleted, KServe removes the pool and the Service immediately, but the routing entry stays in the Praxis configuration until MaaS removes it. Until then Praxis routes requests to a backend that no longer exists, so MaaS has to remove the entry as soon as the service stops.</li>
-      <li>Canary weights stay on the service, in <code>spec.router.route</code>, and MaaS reads them from the service status. We would not add a weight field to <code>MaaSModelRef</code>, because it would compete with the weight of a <code>ModelProvider</code> later.</li>
+      <li>When an <code>LLMInferenceService</code> is stopped or deleted, KServe removes the pool and the Service immediately, but the routing entry stays in the Praxis configuration until <code>ai-gateway-controller</code> removes it. Until then Praxis routes requests to a backend that no longer exists, so the entry has to be removed as soon as the service stops.</li>
+      <li>Canary weights stay on the service, in <code>spec.router.route</code>, and MaaS reads them from the service status. A weight field is not added to <code>MaaSModelRef</code>, because it would compete with the weight of a <code>ModelProvider</code> later.</li>
     </ul>
   </div>
 </section>
@@ -928,19 +960,22 @@ Currently, MaaS and KServe integrate through the HTTPRoute and not through a def
 
 ## How
 
-We propose to keep `MaaSModelRef` as the only object a user writes to publish a model. KServe publishes what it already knows about the service in its status: the backend, the port, the served model names and `Ready`, with or without a route. MaaS reads that status and writes the routing of each published model into the `Proxy` of the tenant, next to the policy slot, and `gateway-controller` renders it. No `ModelProvider` is created.
+The proposal keeps `MaaSModelRef` as the only object a user writes to publish a model. KServe publishes what it already knows about the service in its status: the backend, the port, the served model names and `Ready`, with or without a route. MaaS reads that status and writes the routing of each published model into the `Proxy` of the tenant, next to the policy slot, and `gateway-controller` renders it. No `ModelProvider` is created.
 
-The status also has to say which request paths go through the EPP and which go to the workload Service directly. That split is only defined in the HTTPRoute today, and the routing MaaS writes needs both kinds of entries.
+The status also has to say which request paths go through the EPP and which go to the workload Service directly. That split is only defined in the HTTPRoute today, and the routing needs both kinds of entries.
+
+MaaS is two controllers, `maas-controller` and `ai-gateway-controller`. The `Proxy` of a tenant is written by `ai-gateway-controller`, and `maas-controller` writes the `Policy`. The split is described below the figure.
 
 ![Custom resources in the preferred option, where MaaS writes the routing and no ModelProvider exists](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/relationships-option-3.png)
 
-No object represents the routing of a single model. It is part of the `Proxy`, which MaaS already writes. The marks are explained in [Alternatives](https://bartoszmajsak.github.io/kserve-praxis-integration/alternatives.html).
+No object represents the routing of a single model. It is part of the `Proxy`, which `ai-gateway-controller` (AGC) writes. The marks are explained in [Alternatives](https://bartoszmajsak.github.io/kserve-praxis-integration/alternatives.html).
 
 ### Who does what, and why
 
 - The user writes the same `MaaSModelRef` as today. Its spec needs no new field, because the backend, the port and the model names come from the service status. Its `httpRoute*` status fields have no source without a route.
 - KServe creates the pool, the EPP and the workload, and publishes the backend, the port, the served model names and `Ready` in status. It creates nothing in the tenant namespace and needs no tenant.
-- MaaS reads that status and writes the routing of every published model of a tenant into the tenant's `Proxy`, next to the policy slot. The proposal allows this: when the routing slot is not delegated, "routing stays MaaS-defined". MaaS creates the `Policy` from the subscriptions and the auth policies.
+- `maas-controller` reads that status for each `MaaSModelRef` and publishes the backend, the request paths and the model ID in the status of the `MaaSModelRef`. It creates the `Policy` from the subscriptions and the auth policies.
+- `ai-gateway-controller` writes the routing of every published model of a tenant into the tenant's `Proxy`, next to the policy slot, and removes it when the service stops. The proposal allows this: when the routing slot is not delegated, "routing stays MaaS-defined".
 - `gateway-controller` renders the `Proxy` and the `Policy`. It does not need the `ModelProvider` type, which is not implemented yet ([`#40`](https://github.com/praxis-proxy/gateway-controller/issues/40), [`#42`](https://github.com/praxis-proxy/gateway-controller/issues/42)).
 
 ### The service spec and the Gateway
@@ -949,10 +984,19 @@ No object represents the routing of a single model. It is part of the `Proxy`, w
 - `spec.router.gateway.refs` stays in use. MaaS resolves the tenant from it, and KServe finds the Gateway of the service through it.
 - KServe recognises a Praxis-based deployment from the Gateway the service references. How the Gateway shows that is an open question.
 
+### The controllers of MaaS
+
+MaaS is deployed as two controllers. `ai-gateway-controller` installs the data plane of a tenant and reconciles external models, and `maas-controller` handles authentication, rate limits, API keys, model references and subscriptions. The `Proxy` of a tenant needs a single writer, because the filters of a chain and the list of chains of a listener are lists that a second writer would replace as a whole. That writer is `ai-gateway-controller`.
+
+- `ai-gateway-controller` already owns the data plane of a tenant. It installs the Praxis `ext_proc` deployment next to the tenant Gateway and removes it when the tenant switches away.
+- The order of a filter chain is one decision for the whole listener. The payload filters, the guardrails and the routing of external models belong to `ai-gateway-controller`, so it is the component that knows the order.
+- `maas-controller` keeps what it has today. The `Policy` is a separate object that the chain references, so each object still has one writer.
+- The two controllers need a contract. `maas-controller` publishes what a routing entry needs in the status of the `MaaSModelRef`, and `ai-gateway-controller` reports when the entry is applied. The contract is an open question.
+
 ### Benefits
 
 - **One contract between MaaS and KServe**: the `LLMInferenceService` status. MaaS no longer depends on the HTTPRoute, its labels, its parent Gateway or its hostnames.
-- **One writer per object.** MaaS writes every object in the tenant namespace, and KServe writes only next to the service.
+- **One writer per object.** `ai-gateway-controller` writes the `Proxy`, `maas-controller` writes the `Policy`, and KServe writes only next to the service.
 - **Dependencies in one direction.** KServe needs no tenant information, creates no Praxis object and does not depend on a Praxis CRD being installed, so upstream KServe stays vendor-neutral.
 - **No dependency on the `ModelProvider` API.** It is open with no milestone, and this option needs the `Proxy` and the `Policy` only.
 - **Nothing changes in what users and the dashboard write.** `MaaSModelRef` needs no new spec field.
@@ -961,7 +1005,7 @@ No object represents the routing of a single model. It is part of the `Proxy`, w
 
 ### Changes in upstream KServe
 
-KServe creates no new objects. It has to publish complete status for a service without a route: today such a service with a scheduler never becomes `Ready`, and its status does not include the pool. We read this from [`kserve/kserve`](https://github.com/kserve/kserve) master at [`cdbe986058`](https://github.com/kserve/kserve/commit/cdbe9860583e36f29d46a58179d86299e8faa41d). The sizes are estimates from reading the code. None of it has been implemented.
+KServe creates no new objects. It has to publish complete status for a service without a route: today such a service with a scheduler never becomes `Ready`, and its status does not include the pool. This is read from [`kserve/kserve`](https://github.com/kserve/kserve) master at [`cdbe986058`](https://github.com/kserve/kserve/commit/cdbe9860583e36f29d46a58179d86299e8faa41d). The sizes are estimates from reading the code. None of it has been implemented.
 
 | Change | Today | Size |
 |---|---|---|
@@ -974,13 +1018,13 @@ KServe creates no new objects. It has to publish complete status for a service w
 | No change for the workload Service. | It is already in `status.workloads.service`, and a service with no scheduler and no route is already `Ready`. | None |
 
 - Open PR [`kserve/kserve#5972`](https://github.com/kserve/kserve/pull/5972) covers a service with `gateway.refs` and no route (issue [`#5986`](https://github.com/kserve/kserve/issues/5986)). A service with no route and no refs is not covered.
-- Do not make readiness wait for Praxis. MaaS waits for `Ready` before it writes the routing entry, which would create a circular dependency.
+- Do not make readiness wait for Praxis. The routing entry is written only after the service is `Ready`, so waiting for Praxis would create a circular dependency.
 - ODH build: reconcile the scheduler before the Kuadrant auth check. Today the check returns first, so with the `AuthPolicy` CRD gone no EPP is created for a service with auth enabled.
 - ODH build: give strict NetworkPolicy a way to allow the proxy's namespace. Today it takes the allowed namespaces from Gateway references only.
 
 ### Changes in MaaS
 
-MaaS has the larger share of the work. It derives nearly all model information from the HTTPRoute today, so that dependency has to be removed first. Most rows are needed for any integration with Praxis, and only the last four follow from MaaS writing the routing. This comes from [`opendatahub-io/models-as-a-service`](https://github.com/opendatahub-io/models-as-a-service) at [`e0afdbc`](https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be).
+MaaS has the larger share of the work. It derives nearly all model information from the HTTPRoute today, so that dependency has to be removed first. Most rows are needed for any integration with Praxis. The last four are what `ai-gateway-controller` needs from `maas-controller` to write the routing. This comes from [`opendatahub-io/models-as-a-service`](https://github.com/opendatahub-io/models-as-a-service) at [`e0afdbc`](https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be).
 
 | Change | Today | Size |
 |---|---|---|
@@ -991,18 +1035,30 @@ MaaS has the larger share of the work. It derives nearly all model information f
 | Generate per-model token limits that do not attach to a route. | The rate limit policy targets the HTTPRoute and has it as owner. Praxis has to support a limit per model first. | New |
 | Publish in the `MaaSSubscription` status whether the limits of each model are in place, and read that in `maas-api`. | For a `Degraded` subscription, `maas-api` rejects a request to a model with a token budget unless `status.tokenRateLimitStatuses` reports its rate limit policy as ready. The list has no source once the Kuadrant policies are removed, so every such request would be rejected. | Medium, API change |
 | Generate a Praxis `Policy` from `MaaSAuthPolicy`. | It becomes a Kuadrant `AuthPolicy` that targets the tenant Gateway. Kubernetes token auth waits on [`policy#213`](https://github.com/praxis-proxy/policy/issues/213). | New |
-| Create a `Proxy` and a `Policy` for an `AITenant`, and record the `Proxy` on it. | An `AITenant` names its Gateway and checks it. It has no field for a `Proxy`. | New |
-| Write a routing entry for each `MaaSModelRef` into the tenant's `Proxy`, and remove it when the service stops or is deleted. | MaaS already does the same for an `InferenceObjective` per pool. It needs RBAC and a watch for the Praxis types. | Medium |
-| Write two kinds of entries for a model with a scheduler: the inference endpoints through the EPP, and every other path to the workload Service. | MaaS has no code for this, because the HTTPRoute carries the split today. The paths have to come from the service status, and not from a list in MaaS. | New |
+| Create a `Policy` for an `AITenant`, and record the `Proxy` of the tenant on it. | An `AITenant` names its Gateway and checks it. It has no field for a `Proxy`. | New |
+| Publish the backend, the request paths and the model ID of each published model in the `MaaSModelRef` status, and set it `Ready` when `ai-gateway-controller` reports the routing entry as applied. | The status carries the endpoint and the `httpRoute*` fields, which come from the route. Nothing in it describes the backend. | New, API change |
 | Use the current model ID as the routing key. | `ResolveModelAlias` takes it from the service's status addresses, or builds `publishers/{ns}/models/{name}` from the spec. | Small |
 | Read canary weights from the service status. | `MaaSModelRef` has no weight, and two refs in one tenant with the same model ID are a conflict. | New, when Praxis routes by weight |
 
 - MaaS has no Praxis control-plane code today. Nothing in the repository refers to `praxis.io`.
 - Grid in [`odh-model-controller`](https://github.com/opendatahub-io/odh-model-controller) needs the first change too: it stops publishing a provider when `status.router` is empty.
 
+### Changes in ai-gateway-controller
+
+`ai-gateway-controller` writes the `Proxy` of a tenant. Today it installs the Praxis `ext_proc` deployment of a tenant and creates no Praxis object. This comes from [`opendatahub-io/ai-gateway-controller`](https://github.com/opendatahub-io/ai-gateway-controller) at [`0f2426f`](https://github.com/opendatahub-io/ai-gateway-controller/commit/0f2426f2677a11be01e0ea373daebec9353fe4b4). The rows are read from its design document and its RBAC, and the sizes are not estimated.
+
+| Change | Today |
+|---|---|
+| Create the `Proxy` of a tenant, with the `Policy` of the tenant in its filter chain. | For a tenant that selects Praxis it applies a copy of the `praxis-extproc` manifests next to the tenant Gateway. Nothing in the repository refers to `praxis.io`. |
+| Write a routing entry for each published model into that `Proxy` from the `MaaSModelRef` status, and remove it when the service stops or is deleted. | It has no code for this. |
+| Write two kinds of entries for a model with a scheduler: the inference endpoints through the EPP, and every other path to the workload Service. | The HTTPRoute carries the split today. The paths have to come from the service status, and not from a list in a controller. |
+| Create the forwarding route on the tenant Gateway. | It can create HTTPRoutes, which it does for external models. |
+| Report which revision of a model's routing entry is applied. | No such report exists. It is part of the contract with `maas-controller`, which is an open question. |
+| Add RBAC and watches for the Praxis types and for `MaaSModelRef`. | It watches the tenant configuration and its own external model kinds. |
+
 ### Dependencies
 
-Delivering the decision depends on work in Praxis that is not ours. The cut-over of a tenant waits for it. The dates and the stages are in [Migration](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html).
+Delivering the decision depends on open work in Praxis. The cut-over of a tenant waits for it. The dates and the stages are in [Migration](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html).
 
 - `gateway-controller` renders and deploys the proxy from a `Proxy` and a `Policy`. Rendering and deploying the proxy merged on 2026-11-27 in [`gateway-controller#82`](https://github.com/praxis-proxy/gateway-controller/pull/82). The document of a referenced `Policy` is not mounted into the proxy yet, and a change to a `Policy` does not render the proxy again. The second is tracked in [`gateway-controller#20`](https://github.com/praxis-proxy/gateway-controller/issues/20).
 - The EPP client of Praxis selects its target per model and sends response bodies to the EPP. Services with a scheduler need it. The response phase is tracked in [`ai#2111`](https://github.com/praxis-proxy/ai/issues/2111), the EPP's list of fallback endpoints in [`praxis#1588`](https://github.com/praxis-proxy/praxis/issues/1588), and a published build that is tested against the real EPP in [`ai#2112`](https://github.com/praxis-proxy/ai/issues/2112). They were opened on 2026-11-23 and have no milestone. The target per model has no issue.
@@ -1013,7 +1069,9 @@ Delivering the decision depends on work in Praxis that is not ours. The cut-over
 - **How KServe recognises a Gateway that is in front of a Praxis proxy.** KServe already fetches the Gateway and its `GatewayClass` for every parent of a route, so the lookup is available. Which property carries the signal is not decided. The `GatewayClass` identifies Praxis only if that Gateway has a class of its own: a Praxis class exists in the Rust `operator`, named `praxis` with the controller `praxis.sh/gateway-controller`, and a Gateway from another provider carries the class of that provider. An annotation on the Gateway is the other candidate, as KServe reads `serving.kserve.io/model-based-routing-only` from it today. The integration proposal in `gateway-controller` names neither and leaves the question open ([PR #26](https://github.com/praxis-proxy/gateway-controller/pull/26)).
 - **Transport security between the proxy and the EPP.** KServe enables TLS on the EPP through a cluster-wide setting. At the time of writing, the EPP client in Praxis exposes no TLS configuration. The options are to add TLS support to the client or to run the EPP without TLS for traffic from Praxis, and the choice has not been made.
 - **What feeds the MaaS status that Kuadrant and Istio objects feed today.** For a `Degraded` subscription, `maas-api` rejects a request to a model with a token budget unless `status.tokenRateLimitStatuses` reports its rate limit policy as ready. A `MaaSAuthPolicy` is `Degraded` unless every `AuthPolicy` generated from it is `Accepted` and `Enforced`. A tenant is `Ready` only when the payload-processing `EnvoyFilter` is in place. With Praxis the source would be the status of the `Policy` and the `Proxy`. The `Policy` type has a `programmedBy` list and a `Programmed` condition, and `gateway-controller` sets `Accepted`, `effectiveRevision` and `usedBy` only. Which conditions MaaS publishes, and what `gateway-controller` has to report for them, is not decided.
-- **How MaaS reports that the routing of a model is in effect, and that it has been removed.** Today a `MaaSModelRef` is `Pending` until its HTTPRoute exists. With Praxis MaaS writes the routing entry itself, and removes it when the service stops or is deleted. Which condition reports that the entry is written or removed is not decided, and the status of the `Proxy` does not report when its pods have loaded a change.
+- **How MaaS reports that the routing of a model is in effect, and that it has been removed.** Today a `MaaSModelRef` is `Pending` until its HTTPRoute exists. With Praxis `ai-gateway-controller` writes the routing entry, and removes it when the service stops or is deleted. Which condition reports that the entry is written or removed is not decided, and the status of the `Proxy` does not report when its pods have loaded a change.
+- **The contract between `maas-controller` and `ai-gateway-controller`.** Which fields of the `MaaSModelRef` status carry the backend, the request paths and the model ID, how a revision identifies them, and where `ai-gateway-controller` reports the revision it has applied are not defined.
+- **The writer of the `Proxy` in the draft decision for external models.** The draft assigns the `Proxy` to `maas-controller` and has `ai-gateway-controller` publish the routing of an external model in the status of the `ExternalModel` ([`architecture-decision-records#191`](https://github.com/opendatahub-io/architecture-decision-records/pull/191), read at `dfad00fe57`). With `ai-gateway-controller` as the writer it writes those entries directly. The two documents have to name the same writer.
 
 ## Alternatives
 
@@ -1068,8 +1126,8 @@ The table lists the relationships that change between the current setup, the two
 - A routing change takes effect in the proxy pods without a status that reports it. `gateway-controller` writes the routing to a ConfigMap that the pods mount and Praxis reloads it, so the pods are not replaced. The `Proxy` is `Programmed` when the ConfigMap is written and `Ready` when its Deployment is, and neither says that the pods have loaded the change. The README of `gateway-controller` says that `publishedRevision` ["does not confirm that each pod has reloaded the configuration"](https://github.com/praxis-proxy/gateway-controller/blob/4daff46f4bc7400aaffcad357048fd98f4ceb2f8/README.md?plain=1#L13-L15).
 - All models of a tenant are in one object, so every publish and unpublish is a write to the same `Proxy`.
 - A service without a `MaaSModelRef` has no routing entry. How services that are not published through MaaS are served is open.
-- When an `LLMInferenceService` is stopped or deleted, KServe removes the pool and the Service immediately, but the routing entry stays in the Praxis configuration until MaaS removes it. Until then Praxis routes requests to a backend that no longer exists, so MaaS has to remove the entry as soon as the service stops.
-- Canary weights stay on the service, in `spec.router.route`, and MaaS reads them from the service status. We would not add a weight field to `MaaSModelRef`, because it would compete with the weight of a `ModelProvider` later.
+- When an `LLMInferenceService` is stopped or deleted, KServe removes the pool and the Service immediately, but the routing entry stays in the Praxis configuration until `ai-gateway-controller` removes it. Until then Praxis routes requests to a backend that no longer exists, so the entry has to be removed as soon as the service stops.
+- Canary weights stay on the service, in `spec.router.route`, and MaaS reads them from the service status. A weight field is not added to `MaaSModelRef`, because it would compete with the weight of a `ModelProvider` later.
 
 ## Stakeholder Impacts
 

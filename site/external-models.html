@@ -443,7 +443,7 @@
 <section>
   <div class="prose">
     <h2>External models today</h2>
-    <p>An external model is a model at a provider outside the cluster, such as OpenAI or Anthropic. We read how it is modelled and routed in <code>ai-gateway-controller</code> (AGC) at <a href="https://github.com/opendatahub-io/ai-gateway-controller/commit/02aa4430a07c484a76f5dbcb338ebd726fa48863" target="_blank" rel="noopener"><code>02aa443</code></a> and in MaaS at <a href="https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be" target="_blank" rel="noopener"><code>e0afdbc</code></a>.</p>
+    <p>An external model is a model at a provider outside the cluster, such as OpenAI or Anthropic. How it is modelled and routed is read from <code>ai-gateway-controller</code> (AGC) at <a href="https://github.com/opendatahub-io/ai-gateway-controller/commit/02aa4430a07c484a76f5dbcb338ebd726fa48863" target="_blank" rel="noopener"><code>02aa443</code></a> and in MaaS at <a href="https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be" target="_blank" rel="noopener"><code>e0afdbc</code></a>.</p>
     <h3>Objects</h3>
     <ul>
       <li><code>ExternalProvider</code> and <code>ExternalModel</code> are in the group <code>inference.opendatahub.io/v1alpha1</code>. Their Go types are in AGC (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/api/inference/v1alpha1/groupversion_info.go#L28" target="_blank" rel="noopener"><code>groupversion_info.go:28</code></a>).</li>
@@ -502,7 +502,7 @@
       <li>Standard mode is a draft. The document calls it <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L133-L134" target="_blank" rel="noopener">"Direction of travel from the research spike, not a committed product design"</a>, and says that authentication, quota and token accounting remain open.</li>
       <li>In that draft Praxis <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L136-L140" target="_blank" rel="noopener">"opens the connection to the generated KServe Service (or ExternalModel provider) without Envoy or Istio on the inference path"</a>.</li>
       <li>AGC is named as the component that would <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L202" target="_blank" rel="noopener">"Compile Gateway / KServe / ExternalModel intent into Praxis runtime config"</a>.</li>
-      <li>We found no code for standard mode in AGC or in MaaS.</li>
+      <li>No code for standard mode was found in AGC or in MaaS.</li>
     </ul>
   </div>
 </section>
@@ -510,7 +510,7 @@
 <section>
   <div class="prose">
     <h2>What Praxis offers today</h2>
-    <p>We checked what Praxis can do for an external provider when it is the proxy and not an <code>ext_proc</code> server. Most of the request path exists. Failover and egress through an HTTP proxy do not.</p>
+    <p>When Praxis is the proxy and not an <code>ext_proc</code> server, most of the request path to an external provider exists. Failover and egress through an HTTP proxy do not.</p>
   </div>
   <div class="tbl">
     <table>
@@ -548,12 +548,12 @@
 <section>
   <div class="prose">
     <h2>Recommended control plane</h2>
-    <p>The recommended arrangement keeps a single writer for the <code>Proxy</code> of a tenant. MaaS writes the routing and the upstream clusters of external models, as it does for KServe models. AGC continues to resolve the providers and publishes the result in the status of the <code>ExternalModel</code>, which MaaS reads. The arrangement is a recommendation and has not been agreed.</p>
+    <p>The recommended arrangement keeps a single writer for the <code>Proxy</code> of a tenant. AGC writes the routing and the upstream clusters of external models, as it does for KServe models. It already resolves the providers, so no other controller has to read that result. The arrangement is a recommendation and has not been agreed.</p>
   </div>
 
   <figure>
     <div class="scroll">
-      <svg viewBox="0 0 1040 574" role="img" aria-label="Custom resources of an external model in the recommended arrangement. The user writes the MaaSModelRef, the ExternalModel, the ExternalProvider and the credential Secret. AGC resolves the providers into the status of the ExternalModel and copies the Secret into the tenant namespace. MaaS reads that status and writes the routing and one upstream cluster per provider into the Proxy of the tenant, which gateway-controller renders.">
+      <svg viewBox="0 0 1040 574" role="img" aria-label="Custom resources of an external model in the recommended arrangement. The user writes the MaaSModelRef, the ExternalModel, the ExternalProvider and the credential Secret. AGC resolves the providers into the status of the ExternalModel, copies the Secret into the tenant namespace, and writes the routing and one upstream cluster per provider into the Proxy of the tenant, which gateway-controller renders. MaaS writes the Policy.">
         <defs>
         <marker id="r5-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
         <marker id="r5-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -566,7 +566,7 @@
         <polyline class="d-edge " points="407,92 254,92" marker-end="url(#r5-ah)"/>
         <polyline class="d-edge " points="254,167.0 292,167.0"/>
         <polyline class="d-edge " points="254,229.0 292,229.0 292,116 407,116" marker-end="url(#r5-ah)"/>
-        <polyline class="d-edge maas dash" points="407,222 330,222 330,280 254,280" marker-end="url(#r5-ah-maas)"/>
+        <polyline class="d-edge  dash" points="407,222 330,222 330,280 254,280" marker-end="url(#r5-ah)"/>
         <polyline class="d-edge  dash" points="633,285.0 705,285.0 705,206 633,206" marker-end="url(#r5-ah)"/>
         <polyline class="d-edge  dash" points="407,355.0 350,355.0 350,447.0 254,447.0" marker-end="url(#r5-ah)"/>
         <rect class="d-tile" x="28" y="78" width="226" height="54" rx="8" filter="url(#r5-sh)"/>
@@ -588,10 +588,10 @@
         <text class="d-own" x="244" y="218" text-anchor="end">admin</text>
         <text class="d-s" x="40" y="244">who may call which model</text>
         <rect class="d-tile" x="28" y="264" width="226" height="86" rx="8" filter="url(#r5-sh)"/>
-        <path class="d-head maas" d="M28.6 288V272Q28.6 264.6 36 264.6H246Q253.4 264.6 253.4 272V288Z"/>
-        <rect class="d-tile-b maas" x="28" y="264" width="226" height="86" rx="8"/>
-        <text class="d-kind maas" x="40" y="280.5">Proxy</text>
-        <text class="d-own" x="244" y="280" text-anchor="end">MaaS</text>
+        <path class="d-head agc" d="M28.6 288V272Q28.6 264.6 36 264.6H246Q253.4 264.6 253.4 272V288Z"/>
+        <rect class="d-tile-b agc" x="28" y="264" width="226" height="86" rx="8"/>
+        <text class="d-kind agc" x="40" y="280.5">Proxy</text>
+        <text class="d-own" x="244" y="280" text-anchor="end">AGC</text>
         <text class="d-s" x="40" y="306">policy slot: the Policy</text>
         <text class="d-s" x="40" y="322">routing, one cluster per provider</text>
         <text class="d-s" x="40" y="338">secretEnv: the credential copy</text>
@@ -664,8 +664,8 @@
         <text class="d-pillt " x="330" y="95.6" text-anchor="middle">tenantRef</text>
         <rect class="d-pill " x="316.0" y="107" width="68" height="18" rx="9"/>
         <text class="d-pillt " x="350" y="119.6" text-anchor="middle">modelRefs</text>
-        <rect class="d-pill maas" x="268.0" y="264.0" width="124" height="18" rx="9"/>
-        <text class="d-pillt maas" x="330" y="276.6" text-anchor="middle">MaaS writes routing</text>
+        <rect class="d-pill " x="270.5" y="264.0" width="119" height="18" rx="9"/>
+        <text class="d-pillt " x="330" y="276.6" text-anchor="middle">AGC writes routing</text>
         <rect class="d-pill " x="662.5" y="236.5" width="85" height="18" rx="9"/>
         <text class="d-pillt " x="705" y="249.1" text-anchor="middle">AGC resolves</text>
         <rect class="d-pill " x="313.0" y="392.0" width="74" height="18" rx="9"/>
@@ -691,14 +691,15 @@
         <text class="d-lg" x="58" y="549.8">namespace</text>
       </svg>
     </div>
-    <figcaption>MaaS is the only writer of the <code>Proxy</code>. AGC writes the status of the <code>ExternalModel</code> and the copy of the credential Secret, and the user writes the rest. The marks are explained in <a href="alternatives.html">Alternatives</a>.</figcaption>
+    <figcaption>AGC is the only writer of the <code>Proxy</code>. It also writes the status of the <code>ExternalModel</code> and the copy of the credential Secret. MaaS writes the <code>Policy</code>, and the user writes the rest. The marks are explained in <a href="alternatives.html">Alternatives</a>.</figcaption>
     <div class="who">
       <div>
         <h3>Who does what, and why</h3>
         <ul>
           <li>The user writes the <code>ExternalProvider</code>, the <code>ExternalModel</code>, the credential Secret and the <code>MaaSModelRef</code>, as today.</li>
           <li>AGC resolves the providers of an <code>ExternalModel</code> into its status: the host, the port, the TLS settings, the credential reference and the weight. It computes this today in a resolver that has no access to the cluster (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/resolver/resolver.go#L1-L2" target="_blank" rel="noopener"><code>resolver.go:1-2</code></a>). It also copies the credential Secret into the tenant namespace, as it does today (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/controller/attachment.go#L72" target="_blank" rel="noopener"><code>attachment.go:72</code></a>).</li>
-          <li>MaaS reads that status and writes the routing and one upstream cluster per provider into the <code>Proxy</code> of the tenant, next to the entries for KServe models.</li>
+          <li>AGC writes the routing and one upstream cluster per provider into the <code>Proxy</code> of the tenant, next to the entries for KServe models.</li>
+          <li>MaaS writes the <code>Policy</code> of the tenant from the subscriptions and the auth policies.</li>
           <li><code>gateway-controller</code> renders and deploys the proxy, and the proxy connects to the provider.</li>
         </ul>
       </div>
@@ -709,14 +710,14 @@
     <h3>Why this arrangement</h3>
     <ul>
       <li><strong>One writer per <code>Proxy</code>.</strong> The filters of a chain are ordered, so two controllers that compose one chain depend on the output of each other.</li>
-      <li><strong>The same contract as for KServe models.</strong> The component that knows the backend publishes it in status, and MaaS writes the <code>Proxy</code>.</li>
-      <li><strong>The provider logic stays in AGC.</strong> Weights, references to providers in other namespaces, credential copies and the API format per provider are implemented there.</li>
+      <li><strong>The same writer as for KServe models.</strong> The decision for KServe models names AGC as the writer of the <code>Proxy</code>.</li>
+      <li><strong>The provider logic stays in AGC.</strong> Weights, references to providers in other namespaces, credential copies and the API format per provider are implemented there, so the entries of an external model need no contract with another controller.</li>
     </ul>
     <h3>What it does not solve</h3>
     <ul>
       <li>Weights need the overlay file in the proxy, because inline candidates of <code>intelligent_route</code> cannot carry weights (<a href="https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/intelligent_route.md?plain=1#L201-L204" target="_blank" rel="noopener"><code>intelligent_route.md:201-204</code></a>). A <code>Proxy</code> has no field for a mounted file.</li>
       <li>A <code>Proxy</code> offers Secret keys as environment variables only. AFAICT an environment variable does not follow a Secret rotation without a restart.</li>
-      <li>The alternative that is also consistent is AGC as the single writer of the <code>Proxy</code>, for KServe models and external models, as the AGC draft proposes. It reverses the decision that MaaS writes the routing of KServe models.</li>
+      <li>The alternative that is also consistent is <code>maas-controller</code> as the single writer of the <code>Proxy</code>, with AGC publishing the resolved providers in the status of the <code>ExternalModel</code>. The draft decision for external models describes it (<a href="https://github.com/opendatahub-io/architecture-decision-records/pull/191" target="_blank" rel="noopener"><code>architecture-decision-records#191</code></a>). It needs a status contract for every external model and moves the order of the filter chain away from the controller that owns the filters.</li>
       <li>Later both kinds can move to <code>ModelProvider</code> and <code>Model</code>, rendered by <code>gateway-controller</code>.</li>
     </ul>
   </div>
@@ -725,9 +726,9 @@
 <section>
   <div class="prose">
     <h2>Open points</h2>
-    <p>The decision for KServe models has MaaS write the routing into the <code>Proxy</code> of the tenant. Nothing we read settles the same for external models. The points below are our reading of what is undefined.</p>
+    <p>The decision for KServe models has AGC write the routing into the <code>Proxy</code> of the tenant. No document settles the same for external models. The points below list what is undefined.</p>
     <ul>
-      <li><strong>Which component writes the routing of external models.</strong> The AGC draft names AGC, the Praxis design suggests that MaaS delegates to <code>ModelProvider</code> and <code>Model</code>, and the decision covers KServe models only. If MaaS writes the routing of KServe models and AGC that of external models, the <code>Proxy</code> of a tenant has two writers. MaaS is the recommended writer, as described above.</li>
+      <li><strong>Which component writes the routing of external models.</strong> The AGC draft names AGC, the draft decision for external models names <code>maas-controller</code>, the Praxis design suggests that MaaS delegates to <code>ModelProvider</code> and <code>Model</code>, and the decision covers KServe models only. A <code>Proxy</code> with two writers is not workable. AGC is the recommended writer, as described above.</li>
       <li><strong>What MaaS reads for an external model without the HTTPRoute.</strong> The status of the <code>MaaSModelRef</code> and the targets of the policies come from that route today.</li>
       <li><strong>How the credential reaches the proxy.</strong> Today the kubelet projects the Secret as a file into the <code>ext_proc</code> pod. The <code>Proxy</code> type offers Secret keys as environment variables only (<a href="https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/api/proxy/v1alpha1/proxy_types.go#L41-L43" target="_blank" rel="noopener"><code>proxy_types.go:41-43</code></a>).</li>
       <li><strong>How a private CA is trusted.</strong> An <code>ExternalProvider</code> defines it in Istio terms, as a Secret in the Gateway namespace or a file mounted in the Gateway (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/api/inference/v1alpha1/externalprovider_types.go#L65-L69" target="_blank" rel="noopener"><code>externalprovider_types.go:65-69</code></a>). Praxis needs the CA as a file in its own pod.</li>
@@ -746,7 +747,7 @@
     <ul>
       <li>Nothing was run on a cluster.</li>
       <li>The two Praxis repositories were read at <a href="https://github.com/praxis-proxy/ai/commit/a59c9270258a68c68f45419ef02d3f5a0a195fdd" target="_blank" rel="noopener"><code>a59c927</code></a> and <a href="https://github.com/praxis-proxy/praxis/commit/2212314b12a4536774f41ed4e1aec1619d403459" target="_blank" rel="noopener"><code>2212314</code></a>. Both have moved since, so a capability listed as missing may have been added.</li>
-      <li>That users write the <code>ExternalProvider</code> and the <code>ExternalModel</code> is inferred. We found no controller that creates them, apart from a migration of the older kind.</li>
+      <li>That users write the <code>ExternalProvider</code> and the <code>ExternalModel</code> is inferred. No controller that creates them was found, apart from a migration of the older kind.</li>
       <li>How Kuadrant reads the token usage from the response of a provider.</li>
       <li>That no upstream proxy setting exists in Praxis is the result of a search, not a statement of the project.</li>
     </ul>
@@ -796,7 +797,7 @@ Today a Praxis `ext_proc` server chooses the provider, and Envoy connects to it.
 
 ## External models today
 
-An external model is a model at a provider outside the cluster, such as OpenAI or Anthropic. We read how it is modelled and routed in `ai-gateway-controller` (AGC) at [`02aa443`](https://github.com/opendatahub-io/ai-gateway-controller/commit/02aa4430a07c484a76f5dbcb338ebd726fa48863) and in MaaS at [`e0afdbc`](https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be).
+An external model is a model at a provider outside the cluster, such as OpenAI or Anthropic. How it is modelled and routed is read from `ai-gateway-controller` (AGC) at [`02aa443`](https://github.com/opendatahub-io/ai-gateway-controller/commit/02aa4430a07c484a76f5dbcb338ebd726fa48863) and in MaaS at [`e0afdbc`](https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be).
 
 ### Objects
 
@@ -839,11 +840,11 @@ AGC describes two modes for Praxis ([`praxis-dataplane-evolution.md:15-22`](http
 - Standard mode is a draft. The document calls it ["Direction of travel from the research spike, not a committed product design"](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L133-L134), and says that authentication, quota and token accounting remain open.
 - In that draft Praxis ["opens the connection to the generated KServe Service (or ExternalModel provider) without Envoy or Istio on the inference path"](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L136-L140).
 - AGC is named as the component that would ["Compile Gateway / KServe / ExternalModel intent into Praxis runtime config"](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L202).
-- We found no code for standard mode in AGC or in MaaS.
+- No code for standard mode was found in AGC or in MaaS.
 
 ## What Praxis offers today
 
-We checked what Praxis can do for an external provider when it is the proxy and not an `ext_proc` server. Most of the request path exists. Failover and egress through an HTTP proxy do not.
+When Praxis is the proxy and not an `ext_proc` server, most of the request path to an external provider exists. Failover and egress through an HTTP proxy do not.
 
 | Capability | State | Detail |
 |---|---|---|
@@ -867,37 +868,38 @@ The control-plane design in `gateway-controller` covers external providers with 
 
 ## Recommended control plane
 
-The recommended arrangement keeps a single writer for the `Proxy` of a tenant. MaaS writes the routing and the upstream clusters of external models, as it does for KServe models. AGC continues to resolve the providers and publishes the result in the status of the `ExternalModel`, which MaaS reads. The arrangement is a recommendation and has not been agreed.
+The recommended arrangement keeps a single writer for the `Proxy` of a tenant. AGC writes the routing and the upstream clusters of external models, as it does for KServe models. It already resolves the providers, so no other controller has to read that result. The arrangement is a recommendation and has not been agreed.
 
-![Custom resources of an external model with MaaS as the writer of the Proxy](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/external-control-plane.png)
+![Custom resources of an external model with ai-gateway-controller as the writer of the Proxy](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/external-control-plane.png)
 
-MaaS is the only writer of the `Proxy`. AGC writes the status of the `ExternalModel` and the copy of the credential Secret, and the user writes the rest. The marks are explained in [Alternatives](https://bartoszmajsak.github.io/kserve-praxis-integration/alternatives.html).
+AGC is the only writer of the `Proxy`. It also writes the status of the `ExternalModel` and the copy of the credential Secret. MaaS writes the `Policy`, and the user writes the rest. The marks are explained in [Alternatives](https://bartoszmajsak.github.io/kserve-praxis-integration/alternatives.html).
 
 ### Who does what, and why
 
 - The user writes the `ExternalProvider`, the `ExternalModel`, the credential Secret and the `MaaSModelRef`, as today.
 - AGC resolves the providers of an `ExternalModel` into its status: the host, the port, the TLS settings, the credential reference and the weight. It computes this today in a resolver that has no access to the cluster ([`resolver.go:1-2`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/resolver/resolver.go#L1-L2)). It also copies the credential Secret into the tenant namespace, as it does today ([`attachment.go:72`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/controller/attachment.go#L72)).
-- MaaS reads that status and writes the routing and one upstream cluster per provider into the `Proxy` of the tenant, next to the entries for KServe models.
+- AGC writes the routing and one upstream cluster per provider into the `Proxy` of the tenant, next to the entries for KServe models.
+- MaaS writes the `Policy` of the tenant from the subscriptions and the auth policies.
 - `gateway-controller` renders and deploys the proxy, and the proxy connects to the provider.
 
 ### Why this arrangement
 
 - **One writer per `Proxy`.** The filters of a chain are ordered, so two controllers that compose one chain depend on the output of each other.
-- **The same contract as for KServe models.** The component that knows the backend publishes it in status, and MaaS writes the `Proxy`.
-- **The provider logic stays in AGC.** Weights, references to providers in other namespaces, credential copies and the API format per provider are implemented there.
+- **The same writer as for KServe models.** The decision for KServe models names AGC as the writer of the `Proxy`.
+- **The provider logic stays in AGC.** Weights, references to providers in other namespaces, credential copies and the API format per provider are implemented there, so the entries of an external model need no contract with another controller.
 
 ### What it does not solve
 
 - Weights need the overlay file in the proxy, because inline candidates of `intelligent_route` cannot carry weights ([`intelligent_route.md:201-204`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/intelligent_route.md?plain=1#L201-L204)). A `Proxy` has no field for a mounted file.
 - A `Proxy` offers Secret keys as environment variables only. AFAICT an environment variable does not follow a Secret rotation without a restart.
-- The alternative that is also consistent is AGC as the single writer of the `Proxy`, for KServe models and external models, as the AGC draft proposes. It reverses the decision that MaaS writes the routing of KServe models.
+- The alternative that is also consistent is `maas-controller` as the single writer of the `Proxy`, with AGC publishing the resolved providers in the status of the `ExternalModel`. The draft decision for external models describes it ([`architecture-decision-records#191`](https://github.com/opendatahub-io/architecture-decision-records/pull/191)). It needs a status contract for every external model and moves the order of the filter chain away from the controller that owns the filters.
 - Later both kinds can move to `ModelProvider` and `Model`, rendered by `gateway-controller`.
 
 ## Open points
 
-The decision for KServe models has MaaS write the routing into the `Proxy` of the tenant. Nothing we read settles the same for external models. The points below are our reading of what is undefined.
+The decision for KServe models has AGC write the routing into the `Proxy` of the tenant. No document settles the same for external models. The points below list what is undefined.
 
-- **Which component writes the routing of external models.** The AGC draft names AGC, the Praxis design suggests that MaaS delegates to `ModelProvider` and `Model`, and the decision covers KServe models only. If MaaS writes the routing of KServe models and AGC that of external models, the `Proxy` of a tenant has two writers. MaaS is the recommended writer, as described above.
+- **Which component writes the routing of external models.** The AGC draft names AGC, the draft decision for external models names `maas-controller`, the Praxis design suggests that MaaS delegates to `ModelProvider` and `Model`, and the decision covers KServe models only. A `Proxy` with two writers is not workable. AGC is the recommended writer, as described above.
 - **What MaaS reads for an external model without the HTTPRoute.** The status of the `MaaSModelRef` and the targets of the policies come from that route today.
 - **How the credential reaches the proxy.** Today the kubelet projects the Secret as a file into the `ext_proc` pod. The `Proxy` type offers Secret keys as environment variables only ([`proxy_types.go:41-43`](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/api/proxy/v1alpha1/proxy_types.go#L41-L43)).
 - **How a private CA is trusted.** An `ExternalProvider` defines it in Istio terms, as a Secret in the Gateway namespace or a file mounted in the Gateway ([`externalprovider_types.go:65-69`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/api/inference/v1alpha1/externalprovider_types.go#L65-L69)). Praxis needs the CA as a file in its own pod.
@@ -912,7 +914,7 @@ The findings are based on reading code and design documents. The following was n
 
 - Nothing was run on a cluster.
 - The two Praxis repositories were read at [`a59c927`](https://github.com/praxis-proxy/ai/commit/a59c9270258a68c68f45419ef02d3f5a0a195fdd) and [`2212314`](https://github.com/praxis-proxy/praxis/commit/2212314b12a4536774f41ed4e1aec1619d403459). Both have moved since, so a capability listed as missing may have been added.
-- That users write the `ExternalProvider` and the `ExternalModel` is inferred. We found no controller that creates them, apart from a migration of the older kind.
+- That users write the `ExternalProvider` and the `ExternalModel` is inferred. No controller that creates them was found, apart from a migration of the older kind.
 - How Kuadrant reads the token usage from the response of a provider.
 - That no upstream proxy setting exists in Praxis is the result of a search, not a statement of the project.
 </pre>
