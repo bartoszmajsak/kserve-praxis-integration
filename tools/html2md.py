@@ -13,6 +13,9 @@ FIGURE = "#figure"  # the node a `<!-- figure: NAME -->` comment becomes
 PLACEHOLDER = re.compile(r"figure:\s*([a-z0-9-]+)")
 WRAPPERS = {"div", "section", "header", "figure"}  # layout only, their children are rendered in place
 DECORATIVE = {"chips", "chip", "stroke"}  # legend swatches drawn with CSS
+# Spans that only change how their text is laid out or marked: a status label with a mark
+# in front of it, a step of a scenario and its keyword. The text stands on its own.
+MARKED = {"cov", "step", "k"}
 
 
 class Node:
@@ -102,7 +105,7 @@ def inline(node):
             parts.append(f"**{inline(child)}**")
         elif child.tag == "span" and child.classes & DECORATIVE:
             continue
-        elif child.tag == "span" and not child.classes:
+        elif child.tag == "span" and (not child.classes or child.classes & MARKED):
             parts.append(inline(child))
         else:
             raise unknown(child, f"<{child.tag}> inside <{node.tag}>")
@@ -171,6 +174,30 @@ class Converter:
             f'<img src="figs/{name}.svg" alt="{html.escape(self.alt[name])}"></picture>'
         )
 
+    def label(self, node):
+        """The text of a part of a summary. The parts of a group are joined with commas,
+        and a part that ends in a colon introduces the ones after it."""
+        if isinstance(node, str):
+            return " ".join(node.split())
+        require(node.tag == "span", f"line {node.line}: a <summary> holds text and spans")
+        out = ""
+        for part in filter(None, (self.label(child) for child in node.children)):
+            out += ("" if not out else " " if out.endswith(":") else ", ") + part
+        return out
+
+    def details(self, node):
+        """A collapsible block. GitHub renders the Markdown between the tags when blank
+        lines set it apart. The summary is inside an HTML line, so it becomes plain text."""
+        parts = list(node.elements())
+        require(parts and parts[0].tag == "summary", f"line {node.line}: <details> starts with a <summary>")
+        summary = parts[0]
+        labels = [text for text in (self.label(child) for child in summary.children) if text]
+        require(labels, f"line {summary.line}: the <summary> is empty")
+        text = html.escape(". ".join(labels), quote=False)
+        body = Node("div", (), node.line)
+        body.children = [child for child in node.children if child is not summary]
+        return f"<details>\n<summary>{text}</summary>\n\n" + "\n\n".join(self.blocks(body)) + "\n\n</details>"
+
     def blocks(self, parent):
         out = []
         for node in parent.elements():
@@ -196,6 +223,8 @@ class Converter:
                 out.append("\n".join("- " + block_start(inline(li)) for li in children(node, "li")))
             elif tag == "table":
                 out.append(html_table(node))
+            elif tag == "details":
+                out.append(self.details(node))
             elif tag == FIGURE:
                 out.append(self.picture(node))
             else:

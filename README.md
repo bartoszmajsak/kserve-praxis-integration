@@ -8,6 +8,7 @@ How a KServe `LLMInferenceService` that is published through MaaS is served when
 - [Modes](docs/modes.md) follows a request through each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with `ext_proc` servers, the drafts, and Praxis as the proxy. It names the component that wires each step, and what the move from Envoy to Praxis means for the objects that configure Istio.
 - [External models](docs/external-models.md) covers how MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.
 - [Migration](docs/migration.md) is a work in progress. It describes the stages in which a tenant can move, what each stage depends on, what can start now in MaaS and KServe, and how each stage is rolled back.
+- [Testing](docs/testing.md) is a draft. It lists the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass after the cut-over and why the others fail, and what cannot be tested yet.
 - [Doc edition](docs/doc-edition.md) is the decision as one document, in the format of an Open Data Hub architecture decision record, for pasting into a doc. The build composes it from the pages. It leaves out the code references, the state of Praxis and the migration.
 
 ## Reading

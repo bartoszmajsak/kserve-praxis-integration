@@ -83,6 +83,11 @@ PAGES = (
         "Work in progress: the stages in which a tenant can move to Praxis, what each stage depends on, what can start "
         "now in MaaS and KServe, and how each stage is rolled back.",
     ),
+    Page(
+        "testing",
+        "Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass "
+        "after the cut-over and why the others fail, and what cannot be tested yet.",
+    ),
 )
 
 # Old page name to the page that replaced it.
