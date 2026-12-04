@@ -115,11 +115,12 @@
   .cases details[open] > summary { border-bottom: 1px solid var(--line); }
   .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
   .cases table { table-layout: fixed; min-width: 900px; }
-  .cases th:nth-child(1) { width: 42%; }
+  .cases th:nth-child(1) { width: 36%; }
   .cases td strong, .cases td .step { display: block; }
   .cases td .step { margin-top: 4px; }
   .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
   .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
   .cases td a { display: block; width: fit-content; max-width: 100%; }
   .cases td a + a { margin-top: 3px; }
   /* A coverage label with a mark in front: filled, half filled or empty. */
