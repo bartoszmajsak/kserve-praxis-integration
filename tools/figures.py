@@ -429,7 +429,7 @@ def mode_policy_engine():
         "Gateway calls one Praxis deployment over ext_proc, which reads the model name, runs the policy engine "
         "and the payload filters, and asks maas-api for the key and the subscription. No Kuadrant filter is on "
         "the path. The ext_proc filter of the pool and the router with the HTTPRoute of the model are as today.",
-        "DRAFT: THE PRAXIS POLICY ENGINE IN PLACE OF KUADRANT", "gw",
+        "ALTERNATIVE PROPOSAL: THE PRAXIS POLICY ENGINE IN PLACE OF KUADRANT", "gw",
         [("Gateway (Envoy, deployed by Istio)", "gw", [
             ("ext_proc filter", "ai-gateway-controller",
              "calls one Praxis deployment; the draft does not describe the Envoy side", "", "ext",

@@ -31,7 +31,7 @@
 <section>
   <div class="prose">
     <h2>The modes</h2>
-    <p>The first three modes exist in code. A tenant Gateway is in the second or the third, selected by an annotation, and a service that is not published through MaaS is in the first. The fourth is a draft decision record that keeps Envoy and replaces Kuadrant. The fifth is the arrangement of <a href="decision.html">Decision</a>. The sixth appears in two drafts and is outside the decision.</p>
+    <p>The first three modes exist in code. A tenant Gateway is in the second or the third, selected by an annotation, and a service that is not published through MaaS is in the first. The fourth is the arrangement of <a href="decision.html">Decision</a>. The last two are proposals from drafts and are outside the decision. One keeps Envoy and replaces Kuadrant, and the other removes Envoy.</p>
   </div>
 
   <div class="tbl">
@@ -41,8 +41,8 @@
         <tr><td>Gateway API on Istio, without MaaS</td><td>In use</td><td>Not present</td><td>Envoy</td><td>A service whose Gateway is not a tenant Gateway</td></tr>
         <tr><td>MaaS tenant Gateway with the payload processor</td><td>In use</td><td>Not present. The two <code>ext_proc</code> servers are the payload processor of MaaS.</td><td>Envoy</td><td><code>maas.opendatahub.io/payload-processing-type: ipp</code> on the <code>MaasTenantConfig</code></td></tr>
         <tr><td>MaaS tenant Gateway with Praxis as <code>ext_proc</code> server</td><td>In use, the default</td><td>Two <code>ext_proc</code> servers per tenant</td><td>Envoy</td><td>The same annotation, absent or with any other value</td></tr>
-        <tr><td>Praxis policy engine in place of Kuadrant</td><td>Draft</td><td>One <code>ext_proc</code> deployment per tenant that also authenticates and limits</td><td>Envoy</td><td>An annotation on the <code>AITenant</code>, in the draft</td></tr>
         <tr><td>Praxis as the proxy behind the tenant Gateway</td><td>Decided, not built</td><td>The proxy of the tenant</td><td>Praxis</td><td>A property of the tenant Gateway, to be confirmed</td></tr>
+        <tr><td>Praxis policy engine in place of Kuadrant</td><td>Alternative proposal, draft</td><td>One <code>ext_proc</code> deployment per tenant that also authenticates and limits</td><td>Envoy</td><td>An annotation on the <code>AITenant</code>, in the draft</td></tr>
         <tr><td>Praxis in place of the Gateway</td><td>Drafts</td><td>The entry point itself</td><td>Praxis</td><td>Not defined</td></tr>
       </tbody>
     </table>
@@ -125,36 +125,6 @@
 
 <section>
   <div class="prose">
-    <h2>Praxis policy engine in place of Kuadrant</h2>
-    <p>A draft decision record replaces Kuadrant on the inference path with the policy engine of Praxis and keeps Envoy as the listener (<a href="https://github.com/opendatahub-io/architecture-decision-records/pull/192"><code>architecture-decision-records#192</code></a>, read at <code>7a3b3d4e48</code>). The three steps around authentication become one Praxis deployment per tenant, which reads the model name, runs the policy engine and then the payload filters. The HTTPRoutes, the filter of the pool and the connection to the pod are not part of the draft.</p>
-  </div>
-
-  <figure>
-    <div class="scroll">
-      <!-- figure: mode-policy-engine -->
-    </div>
-    <figcaption>The path of the draft. One Praxis deployment takes the place of the two servers and of Kuadrant, and it asks <code>maas-api</code> for the key and the subscription. Envoy still matches the HTTPRoute of the model, asks the EPP and connects to the pod.</figcaption>
-    <div class="who">
-      <div>
-        <h3>Who does what, and why</h3>
-        <ul>
-          <li><code>maas-controller</code> renders the policy document of a tenant, first into a ConfigMap that is mounted into the Praxis deployment and later through a <code>Policy</code>. <code>maas-api</code> stays the place where keys and subscriptions are looked up at first.</li>
-          <li><code>ai-gateway-controller</code> renders the data plane of a tenant according to an annotation on the <code>AITenant</code> that selects Kuadrant or the policy engine. The annotation is independent of the one that selects the payload processor.</li>
-          <li>Kuadrant stays installed while tenants move. The Kuadrant policies of a tenant are removed after the policy engine is confirmed to enforce.</li>
-          <li>The per-model token limit has no equivalent yet. It is attached to the HTTPRoute of the model today, and route matching in the policy engine cannot use headers (<a href="https://github.com/praxis-proxy/policy/issues/352"><code>policy#352</code></a>, open, milestone 0.9.0).</li>
-          <li>The draft does not say how Envoy calls the single deployment, or where the filter of the pool runs relative to it. Today that position is set by the <code>EnvoyFilter</code> relative to the two payload filters and the Kuadrant filter.</li>
-        </ul>
-      </div>
-    </div>
-  </figure>
-
-  <div class="prose">
-    <p>The draft changes the order of the <a href="migration.html">migration stages</a>. There Kuadrant is removed last, after the per-model routes. In the draft Kuadrant is removed first, while the per-model routes and Envoy stay.</p>
-  </div>
-</section>
-
-<section>
-  <div class="prose">
     <h2>Praxis as the proxy behind the tenant Gateway</h2>
     <p>In the decided arrangement the tenant Gateway stays the entry point, and its Envoy forwards every model request of the tenant to a Praxis proxy with one route. Every step that depends on the model moves into the proxy: authentication and token limits, the choice of the backend, the call to the EPP and the connection to the pod. Istio still terminates the connection of the client and no longer knows which model a request is for.</p>
   </div>
@@ -182,6 +152,36 @@
 
 <section>
   <div class="prose">
+    <h2>Alternative proposal: Praxis policy engine in place of Kuadrant</h2>
+    <p>A draft decision record proposes a different step. It replaces Kuadrant on the inference path with the policy engine of Praxis and keeps Envoy as the listener (<a href="https://github.com/opendatahub-io/architecture-decision-records/pull/192"><code>architecture-decision-records#192</code></a>, read at <code>7a3b3d4e48</code>). The three steps around authentication become one Praxis deployment per tenant, which reads the model name, runs the policy engine and then the payload filters. The HTTPRoutes, the filter of the pool and the connection to the pod are not part of the draft.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <!-- figure: mode-policy-engine -->
+    </div>
+    <figcaption>The path of the alternative proposal. One Praxis deployment takes the place of the two servers and of Kuadrant, and it asks <code>maas-api</code> for the key and the subscription. Envoy still matches the HTTPRoute of the model, asks the EPP and connects to the pod.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li><code>maas-controller</code> renders the policy document of a tenant, first into a ConfigMap that is mounted into the Praxis deployment and later through a <code>Policy</code>. <code>maas-api</code> stays the place where keys and subscriptions are looked up at first.</li>
+          <li><code>ai-gateway-controller</code> renders the data plane of a tenant according to an annotation on the <code>AITenant</code> that selects Kuadrant or the policy engine. The annotation is independent of the one that selects the payload processor.</li>
+          <li>Kuadrant stays installed while tenants move. The Kuadrant policies of a tenant are removed after the policy engine is confirmed to enforce.</li>
+          <li>The per-model token limit has no equivalent yet. It is attached to the HTTPRoute of the model today, and route matching in the policy engine cannot use headers (<a href="https://github.com/praxis-proxy/policy/issues/352"><code>policy#352</code></a>, open, milestone 0.9.0).</li>
+          <li>The draft does not say how Envoy calls the single deployment, or where the filter of the pool runs relative to it. Today that position is set by the <code>EnvoyFilter</code> relative to the two payload filters and the Kuadrant filter.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="prose">
+    <p>The draft changes the order of the <a href="migration.html">migration stages</a>. There Kuadrant is removed last, after the per-model routes. In the draft Kuadrant is removed first, while the per-model routes and Envoy stay.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
     <h2>Praxis in place of the Gateway</h2>
     <p>Two drafts remove Envoy from the inference path altogether. Neither is part of the decision, which keeps the tenant Gateway so that clients keep the URL they use.</p>
     <ul>
@@ -201,16 +201,16 @@
 
   <div class="tbl">
     <table>
-      <thead><tr><th>Step of a request</th><th>Without MaaS</th><th>MaaS tenant Gateway</th><th>Policy engine, draft</th><th>Praxis as the proxy</th></tr></thead>
+      <thead><tr><th>Step of a request</th><th>Without MaaS</th><th>MaaS tenant Gateway</th><th>Praxis as the proxy</th><th>Policy engine, alternative proposal</th></tr></thead>
       <tbody>
-        <tr><td>Terminates the connection of the client</td><td>Envoy</td><td>Envoy</td><td>Envoy</td><td>Envoy, which forwards to the proxy</td></tr>
-        <tr><td>Reads the model name from the body</td><td>Not read. The route matches on the path, or on a header the client sends.</td><td>The <code>ipp-pre</code> server</td><td>The Praxis <code>ext_proc</code> deployment</td><td>The Praxis proxy</td></tr>
-        <tr><td>Authenticates and authorizes</td><td>Kuadrant, in the ODH build</td><td>Kuadrant, with <code>maas-api</code></td><td>The Praxis policy engine, with <code>maas-api</code></td><td>The Praxis policy engine</td></tr>
-        <tr><td>Limits tokens</td><td>Nothing</td><td>Limitador, per HTTPRoute</td><td>The Praxis policy engine</td><td>The Praxis policy engine or a Praxis filter, which is open</td></tr>
-        <tr><td>Selects the backend of the model</td><td>Envoy, from the HTTPRoute</td><td>Envoy, from the HTTPRoute</td><td>Envoy, from the HTTPRoute</td><td>Praxis, from the routing in the <code>Proxy</code></td></tr>
-        <tr><td>Asks the EPP for a pod</td><td>Envoy, with the filter Istio adds</td><td>Envoy, with the filter the <code>EnvoyFilter</code> re-inserts</td><td>Envoy</td><td>A Praxis filter</td></tr>
-        <tr><td>Connects to the pod</td><td>Envoy</td><td>Envoy</td><td>Envoy</td><td>Praxis</td></tr>
-        <tr><td>Reports back to KServe</td><td>Istio, in route and pool status</td><td>Istio, in route and pool status</td><td>Istio, in route and pool status</td><td>Nothing</td></tr>
+        <tr><td>Terminates the connection of the client</td><td>Envoy</td><td>Envoy</td><td>Envoy, which forwards to the proxy</td><td>Envoy</td></tr>
+        <tr><td>Reads the model name from the body</td><td>Not read. The route matches on the path, or on a header the client sends.</td><td>The <code>ipp-pre</code> server</td><td>The Praxis proxy</td><td>The Praxis <code>ext_proc</code> deployment</td></tr>
+        <tr><td>Authenticates and authorizes</td><td>Kuadrant, in the ODH build</td><td>Kuadrant, with <code>maas-api</code></td><td>The Praxis policy engine</td><td>The Praxis policy engine, with <code>maas-api</code></td></tr>
+        <tr><td>Limits tokens</td><td>Nothing</td><td>Limitador, per HTTPRoute</td><td>The Praxis policy engine or a Praxis filter, which is open</td><td>The Praxis policy engine</td></tr>
+        <tr><td>Selects the backend of the model</td><td>Envoy, from the HTTPRoute</td><td>Envoy, from the HTTPRoute</td><td>Praxis, from the routing in the <code>Proxy</code></td><td>Envoy, from the HTTPRoute</td></tr>
+        <tr><td>Asks the EPP for a pod</td><td>Envoy, with the filter Istio adds</td><td>Envoy, with the filter the <code>EnvoyFilter</code> re-inserts</td><td>A Praxis filter</td><td>Envoy</td></tr>
+        <tr><td>Connects to the pod</td><td>Envoy</td><td>Envoy</td><td>Praxis</td><td>Envoy</td></tr>
+        <tr><td>Reports back to KServe</td><td>Istio, in route and pool status</td><td>Istio, in route and pool status</td><td>Nothing</td><td>Istio, in route and pool status</td></tr>
       </tbody>
     </table>
   </div>
