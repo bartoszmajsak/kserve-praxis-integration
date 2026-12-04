@@ -68,6 +68,12 @@ PAGES = (
         "between MaaS and KServe, and what Praxis supports of Gateway API.",
     ),
     Page(
+        "modes",
+        "The request path in each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with `ext_proc` "
+        "servers, the drafts, and Praxis as the proxy. Which component wires each step, and what the move from "
+        "Envoy to Praxis means for the objects that configure Istio.",
+    ),
+    Page(
         "external-models",
         "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
         "and what is undefined. It is a MaaS concern and not part of the decision.",

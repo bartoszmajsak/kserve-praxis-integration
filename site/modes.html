@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modes - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="The request path in each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with ext_proc servers, the drafts, and Praxis as the proxy. Which component wires each step, and what the move from Envoy to Praxis means for the objects that configure Istio.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+  /* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover { background: var(--code-bg); }
+  .md-copy:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav aria-label="Pages">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Decision</a>
+    <a href="alternatives.html">Alternatives</a>
+    <a href="context.html">Context</a>
+    <a href="modes.html" aria-current="page">Modes</a>
+    <a href="external-models.html">External models</a>
+    <a href="migration.html">Migration</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Praxis data plane · repositories read 2026-12-04</div>
+  <h1>Data plane modes</h1>
+  <p class="lede">A request for a model served by KServe reaches the pod on one of three paths today, and Envoy is the proxy on all of them. Praxis is either absent or a server that Envoy calls. The decided arrangement makes Praxis the proxy behind the tenant Gateway, which moves every step that depends on the model out of Envoy and leaves the wiring that was written for Istio without a reader.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">In use today</span>
+    <span class="a">Envoy is the proxy in every mode</span>
+    <p>Istio deploys the Envoy of the Gateway, programs it from the HTTPRoute of the model and Envoy connects to the pod. On a MaaS tenant Gateway Praxis is an <code>ext_proc</code> server that Envoy calls twice for each request.</p>
+  </div>
+  <div>
+    <span class="q">Decided</span>
+    <span class="a">Praxis is the proxy behind the tenant Gateway</span>
+    <p>The Gateway keeps the hostname and forwards with one route. Authentication, token limits, routing by model name, the call to the EPP and the connection to the pod move into the Praxis proxy of the tenant.</p>
+  </div>
+  <div>
+    <span class="q">What changes across the stack</span>
+    <span class="a">The objects that configure Envoy lose their purpose</span>
+    <p>The per-model HTTPRoute, the <code>EnvoyFilter</code>, the <code>DestinationRule</code>s and the Kuadrant policies all configure Envoy. Each one is replaced by configuration of the proxy or is no longer needed, and nothing writes route and pool status for KServe.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>The modes</h2>
+    <p>The first three modes exist in code. A tenant Gateway is in the second or the third, selected by an annotation, and a service that is not published through MaaS is in the first. The fourth is a draft decision record that keeps Envoy and replaces Kuadrant. The fifth is the arrangement of <a href="decision.html">Decision</a>. The sixth appears in two drafts and is outside the decision.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Mode</th><th>State</th><th>What Praxis is</th><th>Connects to the pod</th><th>Selected by</th></tr></thead>
+      <tbody>
+        <tr><td>Gateway API on Istio, without MaaS</td><td>In use</td><td>Not present</td><td>Envoy</td><td>A service whose Gateway is not a tenant Gateway</td></tr>
+        <tr><td>MaaS tenant Gateway with the payload processor</td><td>In use</td><td>Not present. The two <code>ext_proc</code> servers are the payload processor of MaaS.</td><td>Envoy</td><td><code>maas.opendatahub.io/payload-processing-type: ipp</code> on the <code>MaasTenantConfig</code></td></tr>
+        <tr><td>MaaS tenant Gateway with Praxis as <code>ext_proc</code> server</td><td>In use, the default</td><td>Two <code>ext_proc</code> servers per tenant</td><td>Envoy</td><td>The same annotation, absent or with any other value</td></tr>
+        <tr><td>Praxis policy engine in place of Kuadrant</td><td>Draft</td><td>One <code>ext_proc</code> deployment per tenant that also authenticates and limits</td><td>Envoy</td><td>An annotation on the <code>AITenant</code>, in the draft</td></tr>
+        <tr><td>Praxis as the proxy behind the tenant Gateway</td><td>Decided, not built</td><td>The proxy of the tenant</td><td>Praxis</td><td>A property of the tenant Gateway, to be confirmed</td></tr>
+        <tr><td>Praxis in place of the Gateway</td><td>Drafts</td><td>The entry point itself</td><td>Praxis</td><td>Not defined</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Gateway API on Istio, without MaaS</h2>
+    <p>A service that is not published through MaaS is served by the Gateway alone. KServe writes Gateway API objects, Istio turns them into Envoy configuration and reports the result in their status. Every other mode in use adds to this path and keeps it.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1040 500" role="img" aria-label="Request path of a KServe service on Gateway API with Istio, without MaaS. The request passes the Envoy of the Gateway, where a Kuadrant filter authenticates it in the ODH build, an ext_proc filter that Istio adds asks the EPP for a pod, and the router follows the HTTPRoute of the service to the picked pod or to the workload Service.">
+        <defs>
+        <marker id="m1-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m1-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m1-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="m1-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="m1-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="m1-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="m1-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="m1-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="m1-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="m1-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="m1-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        </defs>
+        <rect class="d-grp gw" x="16" y="104" width="560" height="216" rx="12"/>
+        <polyline class="d-edge " points="456,72 456,104" marker-end="url(#m1-ah)"/>
+        <polyline class="d-edge " points="564,155.0 692,155.0" marker-start="url(#m1-ah)" marker-end="url(#m1-ah)"/>
+        <polyline class="d-edge " points="564,217.0 692,217.0" marker-start="url(#m1-ah)" marker-end="url(#m1-ah)"/>
+        <polyline class="d-edge " points="456,320 456,368" marker-end="url(#m1-ah)"/>
+        <text class="d-title gw" x="16" y="20">GATEWAY API ON ISTIO, WITHOUT MAAS</text>
+        <rect class="d-tile" x="396" y="36" width="120" height="36" rx="8" filter="url(#m1-sh)"/>
+        <rect class="d-tile-b" x="396" y="36" width="120" height="36" rx="8"/>
+        <text class="d-t" x="456.0" y="58.5" text-anchor="middle">Client</text>
+        <rect class="d-tab gw" x="30" y="94" width="236" height="20" rx="5"/>
+        <text class="d-tabt" x="148.0" y="108" text-anchor="middle">Gateway (Envoy, deployed by Istio)</text>
+        <rect class="d-tile" x="28" y="128" width="536" height="54" rx="8" filter="url(#m1-sh)"/>
+        <path class="d-head " d="M28.6 152V136Q28.6 128.6 36 128.6H556Q563.4 128.6 563.4 136V152Z"/>
+        <rect class="d-tile-b " x="28" y="128" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m1-i-shield" x="36" y="131" width="18" height="18"/>
+        <text class="d-kind " x="60" y="144.5">Kuadrant filter</text>
+        <text class="d-own" x="554" y="144" text-anchor="end">ODH build: odh-model-controller</text>
+        <text class="d-s" x="40" y="170">one AuthPolicy on the Gateway, with Kubernetes token and access review</text>
+        <rect class="d-tile" x="692" y="128" width="332" height="54" rx="8" filter="url(#m1-sh)"/>
+        <path class="d-head " d="M692.6 152V136Q692.6 128.6 700 128.6H1016Q1023.4 128.6 1023.4 136V152Z"/>
+        <rect class="d-tile-b " x="692" y="128" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m1-i-shield" x="700" y="131" width="18" height="18"/>
+        <text class="d-kind " x="724" y="144.5">Authorino</text>
+        <text class="d-own" x="1014" y="144" text-anchor="end">Kuadrant</text>
+        <text class="d-s" x="704" y="170">asks the Kubernetes API</text>
+        <rect class="d-pill " x="608.0" y="146.0" width="40" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="158.6" text-anchor="middle">gRPC</text>
+        <rect class="d-tile" x="28" y="190" width="536" height="54" rx="8" filter="url(#m1-sh)"/>
+        <path class="d-head " d="M28.6 214V198Q28.6 190.6 36 190.6H556Q563.4 190.6 563.4 198V214Z"/>
+        <rect class="d-tile-b " x="28" y="190" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m1-i-ext" x="36" y="193" width="18" height="18"/>
+        <text class="d-kind " x="60" y="206.5">ext_proc filter of the pool</text>
+        <text class="d-own" x="554" y="206" text-anchor="end">Istio adds it</text>
+        <text class="d-s" x="40" y="232">active on the route rules that target an InferencePool</text>
+        <rect class="d-tile" x="692" y="190" width="332" height="54" rx="8" filter="url(#m1-sh)"/>
+        <path class="d-head " d="M692.6 214V198Q692.6 190.6 700 190.6H1016Q1023.4 190.6 1023.4 198V214Z"/>
+        <rect class="d-tile-b " x="692" y="190" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m1-i-ext" x="700" y="193" width="18" height="18"/>
+        <text class="d-kind " x="724" y="206.5">EPP</text>
+        <text class="d-own" x="1014" y="206" text-anchor="end">KServe creates it</text>
+        <text class="d-s" x="704" y="232">picks the pod</text>
+        <rect class="d-pill " x="596.5" y="208.0" width="63" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="220.6" text-anchor="middle">ext_proc</text>
+        <rect class="d-tile" x="28" y="252" width="536" height="54" rx="8" filter="url(#m1-sh)"/>
+        <path class="d-head " d="M28.6 276V260Q28.6 252.6 36 252.6H556Q563.4 252.6 563.4 260V276Z"/>
+        <rect class="d-tile-b " x="28" y="252" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m1-i-route" x="36" y="255" width="18" height="18"/>
+        <text class="d-kind " x="60" y="268.5">Router and the HTTPRoute of the service</text>
+        <text class="d-own" x="554" y="268" text-anchor="end">KServe writes the route</text>
+        <text class="d-s" x="40" y="294">path and model header rules, to the InferencePool or the Service</text>
+        <rect class="d-pill " x="354.5" y="335.0" width="203" height="18" rx="9"/>
+        <text class="d-pillt " x="456" y="347.6" text-anchor="middle">to the picked pod, or the Service</text>
+        <rect class="d-tile" x="16" y="368" width="560" height="54" rx="8" filter="url(#m1-sh)"/>
+        <path class="d-head " d="M16.6 392V376Q16.6 368.6 24 368.6H568Q575.4 368.6 575.4 376V392Z"/>
+        <rect class="d-tile-b " x="16" y="368" width="560" height="54" rx="8"/>
+        <use class="d-ico " href="#m1-i-pool" x="24" y="371" width="18" height="18"/>
+        <text class="d-kind " x="48" y="384.5">vLLM pods</text>
+        <text class="d-own" x="566" y="384" text-anchor="end">KServe creates them</text>
+        <text class="d-s" x="28" y="410">behind an InferencePool and a Service</text>
+        <rect class="d-legend" x="16" y="434" width="1008" height="54" rx="8"/>
+        <rect class="d-grp gw" x="32" y="444.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="453.8">the Envoy of the Gateway and its filters, in the order a request passes them</text>
+        <line class="d-edge " x1="532.4000000000001" y1="450.0" x2="562.4000000000001" y2="450.0" marker-end="url(#m1-ah)"/>
+        <text class="d-lg" x="570.4000000000001" y="453.8">request, or a call made while it is processed</text>
+        <text class="d-lg" x="32" y="475.8">label on the right of a tile: who writes or installs it</text>
+      </svg>
+    </div>
+    <figcaption>The filters of the Gateway's Envoy in the order a request passes them, and the process each one calls. The request leaves Envoy for the pod the EPP picked, or for the workload Service on a rule that does not target the pool.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>KServe writes the HTTPRoute, the <code>InferencePool</code>, the EPP and the workload Service. The route exposes the service, and KServe derives <code>Ready</code> and the URL from the status that Istio writes on the route and the pool.</li>
+          <li>Istio deploys the Envoy of the Gateway and sends it the routes over xDS. A Gateway with a route to a pool gets one <code>ext_proc</code> filter that does nothing on its own (<a href="https://github.com/istio/istio/blob/1.29.2/pilot/pkg/xds/filters/filters.go#L172-L199"><code>filters.go:172-199</code></a> at Istio 1.29.2), and each route rule that targets a pool turns it on with the EPP of that pool as its target.</li>
+          <li>The EPP picks the pod. Envoy connects to it, so Envoy needs the TLS settings for the EPP and for the pods.</li>
+          <li>The ODH build of KServe writes a <code>DestinationRule</code> for the EPP, for the workload Service and for the Service Istio creates for the pool, so that Envoy connects to them with TLS (<a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L138-L150"><code>router_platform_networking_odh.go:138-150</code></a>). It does so only when a Gateway of the service is implemented by Istio (<a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L58-L62"><code>:58-62</code></a>). Upstream KServe has the hook and writes nothing in it (<a href="https://github.com/kserve/kserve/blob/e593c2801dfa081a8a09a3906b5c03ae13577fbc/pkg/controller/v1alpha2/llmisvc/router_platform_networking_default.go#L27-L31"><code>router_platform_networking_default.go:27-31</code></a>).</li>
+          <li>In the ODH build <code>odh-model-controller</code> attaches one <code>AuthPolicy</code> to the Gateway (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/5a7668223b1dceca8019f7fe04de22a339487b34/internal/controller/serving/llm/gateway_controller.go#L247-L252"><code>gateway_controller.go:247-252</code></a>). Kuadrant enforces it with a filter in the same Envoy, which asks Authorino to review the Kubernetes token and the access of the caller.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>MaaS tenant Gateway</h2>
+    <p>On a tenant Gateway the same path has three more filters. Access and token limits of MaaS are per model, and the model name is in the request body, which Kuadrant does not read. An <code>ext_proc</code> filter in front of Kuadrant reads the name into a header, and a second one behind Kuadrant prepares the request for the backend. The two filters call either the payload processor of MaaS or Praxis. The filter names, their order and the Kuadrant policies are the same for both, so one figure covers the two modes.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1040 624" role="img" aria-label="Request path on a MaaS tenant Gateway. The Envoy of the Gateway runs five steps in order: an ext_proc filter that calls a server which reads the model name from the body, the Kuadrant filter that calls Authorino and Limitador, a second ext_proc filter that calls a server which removes credentials, the ext_proc filter that asks the EPP, and the router that follows the HTTPRoute of the model. The two servers are the payload processor or Praxis.">
+        <defs>
+        <marker id="m2-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m2-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m2-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="m2-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="m2-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="m2-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="m2-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="m2-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="m2-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="m2-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="m2-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        </defs>
+        <rect class="d-grp gw" x="16" y="104" width="560" height="340" rx="12"/>
+        <polyline class="d-edge " points="456,72 456,104" marker-end="url(#m2-ah)"/>
+        <polyline class="d-edge " points="564,155.0 692,155.0" marker-start="url(#m2-ah)" marker-end="url(#m2-ah)"/>
+        <polyline class="d-edge " points="564,217.0 692,217.0" marker-start="url(#m2-ah)" marker-end="url(#m2-ah)"/>
+        <polyline class="d-edge " points="564,279.0 692,279.0" marker-start="url(#m2-ah)" marker-end="url(#m2-ah)"/>
+        <polyline class="d-edge " points="564,341.0 692,341.0" marker-start="url(#m2-ah)" marker-end="url(#m2-ah)"/>
+        <polyline class="d-edge " points="456,444 456,492" marker-end="url(#m2-ah)"/>
+        <text class="d-title gw" x="16" y="20">MAAS TENANT GATEWAY: PAYLOAD PROCESSING AS EXT_PROC</text>
+        <rect class="d-tile" x="396" y="36" width="120" height="36" rx="8" filter="url(#m2-sh)"/>
+        <rect class="d-tile-b" x="396" y="36" width="120" height="36" rx="8"/>
+        <text class="d-t" x="456.0" y="58.5" text-anchor="middle">Client</text>
+        <rect class="d-tab gw" x="30" y="94" width="236" height="20" rx="5"/>
+        <text class="d-tabt" x="148.0" y="108" text-anchor="middle">Gateway (Envoy, deployed by Istio)</text>
+        <rect class="d-tile" x="28" y="128" width="536" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M28.6 152V136Q28.6 128.6 36 128.6H556Q563.4 128.6 563.4 136V152Z"/>
+        <rect class="d-tile-b " x="28" y="128" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-ext" x="36" y="131" width="18" height="18"/>
+        <text class="d-kind " x="60" y="144.5">ext_proc filter ipp-pre</text>
+        <text class="d-own" x="554" y="144" text-anchor="end">EnvoyFilter payload-processing</text>
+        <text class="d-s" x="40" y="170">request headers and the buffered body, before authentication</text>
+        <rect class="d-tile" x="692" y="128" width="332" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head px" d="M692.6 152V136Q692.6 128.6 700 128.6H1016Q1023.4 128.6 1023.4 136V152Z"/>
+        <rect class="d-tile-b px" x="692" y="128" width="332" height="54" rx="8"/>
+        <use class="d-ico px" href="#m2-i-ext" x="700" y="131" width="18" height="18"/>
+        <text class="d-kind px" x="724" y="144.5">payload-pre-processing</text>
+        <text class="d-own" x="1014" y="144" text-anchor="end">IPP or Praxis</text>
+        <text class="d-s" x="704" y="170">sets X-Gateway-Model-Name from the body</text>
+        <rect class="d-pill " x="582.5" y="146.0" width="91" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="158.6" text-anchor="middle">ext_proc, TLS</text>
+        <rect class="d-tile" x="28" y="190" width="536" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M28.6 214V198Q28.6 190.6 36 190.6H556Q563.4 190.6 563.4 198V214Z"/>
+        <rect class="d-tile-b " x="28" y="190" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-shield" x="36" y="193" width="18" height="18"/>
+        <text class="d-kind " x="60" y="206.5">Kuadrant filter</text>
+        <text class="d-own" x="554" y="206" text-anchor="end">Kuadrant, from the MaaS policies</text>
+        <text class="d-s" x="40" y="232">one AuthPolicy on the Gateway, one token limit per model HTTPRoute</text>
+        <rect class="d-tile" x="692" y="190" width="332" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M692.6 214V198Q692.6 190.6 700 190.6H1016Q1023.4 190.6 1023.4 198V214Z"/>
+        <rect class="d-tile-b " x="692" y="190" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-shield" x="700" y="193" width="18" height="18"/>
+        <text class="d-kind " x="724" y="206.5">Authorino, Limitador</text>
+        <text class="d-own" x="1014" y="206" text-anchor="end">Kuadrant</text>
+        <text class="d-s" x="704" y="232">Authorino asks maas-api: key, subscription</text>
+        <rect class="d-pill " x="608.0" y="208.0" width="40" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="220.6" text-anchor="middle">gRPC</text>
+        <rect class="d-tile" x="28" y="252" width="536" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M28.6 276V260Q28.6 252.6 36 252.6H556Q563.4 252.6 563.4 260V276Z"/>
+        <rect class="d-tile-b " x="28" y="252" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-ext" x="36" y="255" width="18" height="18"/>
+        <text class="d-kind " x="60" y="268.5">ext_proc filter ipp</text>
+        <text class="d-own" x="554" y="268" text-anchor="end">EnvoyFilter payload-processing</text>
+        <text class="d-s" x="40" y="294">request and response, after authentication</text>
+        <rect class="d-tile" x="692" y="252" width="332" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head px" d="M692.6 276V260Q692.6 252.6 700 252.6H1016Q1023.4 252.6 1023.4 260V276Z"/>
+        <rect class="d-tile-b px" x="692" y="252" width="332" height="54" rx="8"/>
+        <use class="d-ico px" href="#m2-i-ext" x="700" y="255" width="18" height="18"/>
+        <text class="d-kind px" x="724" y="268.5">payload-processing</text>
+        <text class="d-own" x="1014" y="268" text-anchor="end">IPP or Praxis</text>
+        <text class="d-s" x="704" y="294">removes credentials and MaaS headers</text>
+        <rect class="d-pill " x="582.5" y="270.0" width="91" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="282.6" text-anchor="middle">ext_proc, TLS</text>
+        <rect class="d-tile" x="28" y="314" width="536" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M28.6 338V322Q28.6 314.6 36 314.6H556Q563.4 314.6 563.4 322V338Z"/>
+        <rect class="d-tile-b " x="28" y="314" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-ext" x="36" y="317" width="18" height="18"/>
+        <text class="d-kind " x="60" y="330.5">ext_proc filter of the pool</text>
+        <text class="d-own" x="554" y="330" text-anchor="end">Istio's, re-inserted by the EnvoyFilter</text>
+        <text class="d-s" x="40" y="356">moved in front of the router, so it runs after the model header is set</text>
+        <rect class="d-tile" x="692" y="314" width="332" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M692.6 338V322Q692.6 314.6 700 314.6H1016Q1023.4 314.6 1023.4 322V338Z"/>
+        <rect class="d-tile-b " x="692" y="314" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-ext" x="700" y="317" width="18" height="18"/>
+        <text class="d-kind " x="724" y="330.5">EPP</text>
+        <text class="d-own" x="1014" y="330" text-anchor="end">KServe creates it</text>
+        <text class="d-s" x="704" y="356">picks the pod</text>
+        <rect class="d-pill " x="596.5" y="332.0" width="63" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="344.6" text-anchor="middle">ext_proc</text>
+        <rect class="d-tile" x="28" y="376" width="536" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M28.6 400V384Q28.6 376.6 36 376.6H556Q563.4 376.6 563.4 384V400Z"/>
+        <rect class="d-tile-b " x="28" y="376" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-route" x="36" y="379" width="18" height="18"/>
+        <text class="d-kind " x="60" y="392.5">Router and the HTTPRoute of the model</text>
+        <text class="d-own" x="554" y="392" text-anchor="end">KServe writes the route</text>
+        <text class="d-s" x="40" y="418">matches the model header, to the InferencePool or the Service</text>
+        <rect class="d-pill " x="354.5" y="459.0" width="203" height="18" rx="9"/>
+        <text class="d-pillt " x="456" y="471.6" text-anchor="middle">to the picked pod, or the Service</text>
+        <rect class="d-tile" x="16" y="492" width="560" height="54" rx="8" filter="url(#m2-sh)"/>
+        <path class="d-head " d="M16.6 516V500Q16.6 492.6 24 492.6H568Q575.4 492.6 575.4 500V516Z"/>
+        <rect class="d-tile-b " x="16" y="492" width="560" height="54" rx="8"/>
+        <use class="d-ico " href="#m2-i-pool" x="24" y="495" width="18" height="18"/>
+        <text class="d-kind " x="48" y="508.5">vLLM pods</text>
+        <text class="d-own" x="566" y="508" text-anchor="end">KServe creates them</text>
+        <text class="d-s" x="28" y="534">behind an InferencePool and a Service</text>
+        <rect class="d-legend" x="16" y="558" width="1008" height="54" rx="8"/>
+        <rect class="d-tile" x="32" y="568.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b px" x="32" y="568.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="577.8">Praxis, or the payload processor it replaces</text>
+        <rect class="d-grp gw" x="343.6" y="568.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="369.6" y="577.8">the Envoy of the Gateway and its filters, in order</text>
+        <line class="d-edge " x1="32" y1="596.0" x2="62" y2="596.0" marker-end="url(#m2-ah)"/>
+        <text class="d-lg" x="70" y="599.8">request, or a call made while it is processed</text>
+        <text class="d-lg" x="361.5" y="599.8">label on the right of a tile: who writes or installs it</text>
+      </svg>
+    </div>
+    <figcaption>The five steps in the Envoy of a tenant Gateway and the process each one calls. The two servers with the coloured border are the payload processor or Praxis, depending on the annotation of the tenant. Envoy matches the HTTPRoute of the model and connects to the pod, as it does without MaaS.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>The <code>EnvoyFilter</code> <code>payload-processing</code> inserts the filter <code>ipp-pre</code> in front of the Kuadrant filter and <code>ipp</code> behind it. It finds the Kuadrant filter by its name, and that name differs between Istio releases and Kuadrant versions, so the resource carries one pair of patches for each variant. The references are to the manifests that <code>ai-gateway-controller</code> installs for Praxis (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L6-L13"><code>envoy-filter.yaml:6-13</code></a>).</li>
+          <li>The first server copies the <code>model</code> field of the body into the header <code>X-Gateway-Model-Name</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/base/config/configmap.yaml#L30-L45"><code>configmap.yaml:30-45</code></a>). KServe's rules for a model match on <a href="https://github.com/kserve/kserve/blob/cdbe9860583e36f29d46a58179d86299e8faa41d/config/llmisvcconfig/config-llm-router-route.yaml#L193-L200">an exact path and that header</a>, so the header decides which HTTPRoute the request follows.</li>
+          <li>Kuadrant authenticates with one <code>AuthPolicy</code> on the Gateway, which <code>maas-controller</code> writes. Authorino asks <code>maas-api</code> to validate the key and to select the subscription (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L921-L922"><code>maasauthpolicy_controller.go:921-922</code></a>).</li>
+          <li>Token limits are enforced by Limitador. Each model has a <code>TokenRateLimitPolicy</code> that targets the HTTPRoute of the model and is owned by it (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/controller/maas/maassubscription_controller.go#L806-L818"><code>maassubscription_controller.go:806-818</code></a>). A policy on the Gateway allows 0 tokens on a route that has none (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/deployment/base/maas-controller/policies/gateway-default-deny.yaml#L36-L45"><code>gateway-default-deny.yaml:36-45</code></a>).</li>
+          <li>The second server removes the credentials of the client and the internal MaaS headers before the request leaves the Gateway (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/base/config/configmap.yaml#L70-L111"><code>configmap.yaml:70-111</code></a>). For an external model it also chooses the provider and adds its credential, which is described in <a href="external-models.html">External models</a>.</li>
+          <li>The same <code>EnvoyFilter</code> removes the <code>ext_proc</code> filter that Istio adds for pools and inserts a copy of it in front of the router (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L264-L330"><code>envoy-filter.yaml:264-330</code></a>). The filter reads its target from the route that is matched when it runs. With a Kuadrant version that places its filter next to the router, Istio's position is ahead of <code>ipp-pre</code>, the model header is not set yet, the EPP is never asked and Envoy spreads the requests over the pods of the pool.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="prose">
+    <h3>The payload processor and Praxis compared</h3>
+    <p>The annotation <code>maas.opendatahub.io/payload-processing-type</code> on the <code>MaasTenantConfig</code> of a tenant selects which servers run behind the two filters. The request path is the same. What differs is the controller that installs them and the way Envoy connects to them.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>Payload processor</th><th>Praxis</th></tr></thead>
+      <tbody>
+        <tr><td>Selected by</td><td>The value <code>ipp</code>.</td><td>No annotation, or any other value (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/platform/tenantreconcile/platform_context.go#L119-L127"><code>platform_context.go:119-127</code></a>).</td></tr>
+        <tr><td>Installed by</td><td><code>maas-controller</code>, together with its own <code>EnvoyFilter</code>.</td><td><code>ai-gateway-controller</code>, from the manifests of <code>praxis-extproc</code>, one copy per tenant in the namespace of the Gateway (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/DESIGN.md?plain=1#L14-L21"><code>DESIGN.md:14-21</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/DESIGN.md?plain=1#L319-L324"><code>:319-324</code></a>). <code>maas-controller</code> then leaves its own servers and filter out.</td></tr>
+        <tr><td>What runs</td><td>Plugins of the payload processor, such as <code>model-extractor</code>, <code>maas-headers-guard</code> and <code>apikey-injection</code> (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/deployment/base/payload-processing/manager/plugins-configmap.yaml#L12-L46"><code>plugins-configmap.yaml:12-46</code></a>).</td><td>Praxis filters in a gRPC server. Its configuration has no listeners and no clusters, "because Envoy owns networking" (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/src/config.rs#L7"><code>config.rs:7</code></a>), so this deployment cannot become the proxy.</td></tr>
+        <tr><td>How Envoy connects</td><td>Through the cluster Istio generates for the Service of each server (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/deployment/base/payload-processing/manager/envoy-filter.yaml#L44-L49"><code>envoy-filter.yaml:44-49</code></a>).</td><td>Through two clusters that the <code>EnvoyFilter</code> adds, with TLS verified against the service CA of the cluster. Istio's own clusters add its metadata exchange to the connection, and Praxis rejects that as a protocol error (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L406-L410"><code>envoy-filter.yaml:406-410</code></a>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The payload processor and Praxis use the same resource names in the namespace of the Gateway, so a tenant cannot run both. The two controllers hand the names over through a second annotation, <code>maas.opendatahub.io/payload-processing-status</code>, with the values <code>cleanup-complete</code> and <code>steady</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/DESIGN.md?plain=1#L367-L408"><code>DESIGN.md:367-408</code></a>).</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Praxis policy engine in place of Kuadrant</h2>
+    <p>A draft decision record replaces Kuadrant on the inference path with the policy engine of Praxis and keeps Envoy as the listener (<a href="https://github.com/opendatahub-io/architecture-decision-records/pull/192"><code>architecture-decision-records#192</code></a>, read at <code>7a3b3d4e48</code>). The three steps around authentication become one Praxis deployment per tenant, which reads the model name, runs the policy engine and then the payload filters. The HTTPRoutes, the filter of the pool and the connection to the pod are not part of the draft.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1040 562" role="img" aria-label="Request path in the draft that replaces Kuadrant with the Praxis policy engine. The Envoy of the Gateway calls one Praxis deployment over ext_proc, which reads the model name, runs the policy engine and the payload filters, and asks maas-api for the key and the subscription. No Kuadrant filter is on the path. The ext_proc filter of the pool and the router with the HTTPRoute of the model are as today.">
+        <defs>
+        <marker id="m3-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m3-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m3-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="m3-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="m3-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="m3-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="m3-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="m3-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="m3-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="m3-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="m3-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        </defs>
+        <rect class="d-grp gw" x="16" y="104" width="560" height="278" rx="12"/>
+        <polyline class="d-edge " points="456,72 456,104" marker-end="url(#m3-ah)"/>
+        <polyline class="d-edge " points="564,155.0 692,155.0" marker-start="url(#m3-ah)" marker-end="url(#m3-ah)"/>
+        <polyline class="d-edge " points="858.0,182 858.0,190" marker-end="url(#m3-ah)"/>
+        <polyline class="d-edge " points="564,279.0 692,279.0" marker-start="url(#m3-ah)" marker-end="url(#m3-ah)"/>
+        <polyline class="d-edge " points="456,382 456,430" marker-end="url(#m3-ah)"/>
+        <text class="d-title gw" x="16" y="20">DRAFT: THE PRAXIS POLICY ENGINE IN PLACE OF KUADRANT</text>
+        <rect class="d-tile" x="396" y="36" width="120" height="36" rx="8" filter="url(#m3-sh)"/>
+        <rect class="d-tile-b" x="396" y="36" width="120" height="36" rx="8"/>
+        <text class="d-t" x="456.0" y="58.5" text-anchor="middle">Client</text>
+        <rect class="d-tab gw" x="30" y="94" width="236" height="20" rx="5"/>
+        <text class="d-tabt" x="148.0" y="108" text-anchor="middle">Gateway (Envoy, deployed by Istio)</text>
+        <rect class="d-tile" x="28" y="128" width="536" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head " d="M28.6 152V136Q28.6 128.6 36 128.6H556Q563.4 128.6 563.4 136V152Z"/>
+        <rect class="d-tile-b " x="28" y="128" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m3-i-ext" x="36" y="131" width="18" height="18"/>
+        <text class="d-kind " x="60" y="144.5">ext_proc filter</text>
+        <text class="d-own" x="554" y="144" text-anchor="end">ai-gateway-controller</text>
+        <text class="d-s" x="40" y="170">calls one Praxis deployment; the draft does not describe the Envoy side</text>
+        <rect class="d-tile" x="692" y="128" width="332" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head px" d="M692.6 152V136Q692.6 128.6 700 128.6H1016Q1023.4 128.6 1023.4 136V152Z"/>
+        <rect class="d-tile-b px" x="692" y="128" width="332" height="54" rx="8"/>
+        <use class="d-ico px" href="#m3-i-ext" x="700" y="131" width="18" height="18"/>
+        <text class="d-kind px" x="724" y="144.5">Praxis ext_proc</text>
+        <text class="d-own" x="1014" y="144" text-anchor="end">one per tenant</text>
+        <text class="d-s" x="704" y="170">model name, policy engine, payload filters</text>
+        <rect class="d-pill " x="596.5" y="146.0" width="63" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="158.6" text-anchor="middle">ext_proc</text>
+        <text class="d-s" x="296.0" y="221.0" text-anchor="middle">no Kuadrant filter on the inference path</text>
+        <rect class="d-tile" x="692" y="190" width="332" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head " d="M692.6 214V198Q692.6 190.6 700 190.6H1016Q1023.4 190.6 1023.4 198V214Z"/>
+        <rect class="d-tile-b " x="692" y="190" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m3-i-hex" x="700" y="193" width="18" height="18"/>
+        <text class="d-kind " x="724" y="206.5">maas-api</text>
+        <text class="d-own" x="1014" y="206" text-anchor="end">MaaS</text>
+        <text class="d-s" x="704" y="232">asked by the policy engine: key, subscription</text>
+        <rect class="d-tile" x="28" y="252" width="536" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head " d="M28.6 276V260Q28.6 252.6 36 252.6H556Q563.4 252.6 563.4 260V276Z"/>
+        <rect class="d-tile-b " x="28" y="252" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m3-i-ext" x="36" y="255" width="18" height="18"/>
+        <text class="d-kind " x="60" y="268.5">ext_proc filter of the pool</text>
+        <text class="d-own" x="554" y="268" text-anchor="end">Istio adds it</text>
+        <text class="d-s" x="40" y="294">where it runs relative to the Praxis filter is not described</text>
+        <rect class="d-tile" x="692" y="252" width="332" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head " d="M692.6 276V260Q692.6 252.6 700 252.6H1016Q1023.4 252.6 1023.4 260V276Z"/>
+        <rect class="d-tile-b " x="692" y="252" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m3-i-ext" x="700" y="255" width="18" height="18"/>
+        <text class="d-kind " x="724" y="268.5">EPP</text>
+        <text class="d-own" x="1014" y="268" text-anchor="end">KServe creates it</text>
+        <text class="d-s" x="704" y="294">picks the pod</text>
+        <rect class="d-pill " x="596.5" y="270.0" width="63" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="282.6" text-anchor="middle">ext_proc</text>
+        <rect class="d-tile" x="28" y="314" width="536" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head " d="M28.6 338V322Q28.6 314.6 36 314.6H556Q563.4 314.6 563.4 322V338Z"/>
+        <rect class="d-tile-b " x="28" y="314" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m3-i-route" x="36" y="317" width="18" height="18"/>
+        <text class="d-kind " x="60" y="330.5">Router and the HTTPRoute of the model</text>
+        <text class="d-own" x="554" y="330" text-anchor="end">KServe writes the route</text>
+        <text class="d-s" x="40" y="356">as today: Envoy follows the route and connects to the pod</text>
+        <rect class="d-pill " x="354.5" y="397.0" width="203" height="18" rx="9"/>
+        <text class="d-pillt " x="456" y="409.6" text-anchor="middle">to the picked pod, or the Service</text>
+        <rect class="d-tile" x="16" y="430" width="560" height="54" rx="8" filter="url(#m3-sh)"/>
+        <path class="d-head " d="M16.6 454V438Q16.6 430.6 24 430.6H568Q575.4 430.6 575.4 438V454Z"/>
+        <rect class="d-tile-b " x="16" y="430" width="560" height="54" rx="8"/>
+        <use class="d-ico " href="#m3-i-pool" x="24" y="433" width="18" height="18"/>
+        <text class="d-kind " x="48" y="446.5">vLLM pods</text>
+        <text class="d-own" x="566" y="446" text-anchor="end">KServe creates them</text>
+        <text class="d-s" x="28" y="472">behind an InferencePool and a Service</text>
+        <rect class="d-legend" x="16" y="496" width="1008" height="54" rx="8"/>
+        <rect class="d-tile" x="32" y="506.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b px" x="32" y="506.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="515.8">Praxis</text>
+        <rect class="d-grp gw" x="119.4" y="506.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="145.4" y="515.8">the Envoy of the Gateway and its filters, in order</text>
+        <line class="d-edge " x1="466.4" y1="512.0" x2="496.4" y2="512.0" marker-end="url(#m3-ah)"/>
+        <text class="d-lg" x="504.4" y="515.8">request, or a call made while it is processed</text>
+        <text class="d-lg" x="32" y="537.8">label on the right of a tile: who writes or installs it</text>
+      </svg>
+    </div>
+    <figcaption>The path of the draft. One Praxis deployment takes the place of the two servers and of Kuadrant, and it asks <code>maas-api</code> for the key and the subscription. Envoy still matches the HTTPRoute of the model, asks the EPP and connects to the pod.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li><code>maas-controller</code> renders the policy document of a tenant, first into a ConfigMap that is mounted into the Praxis deployment and later through a <code>Policy</code>. <code>maas-api</code> stays the place where keys and subscriptions are looked up at first.</li>
+          <li><code>ai-gateway-controller</code> renders the data plane of a tenant according to an annotation on the <code>AITenant</code> that selects Kuadrant or the policy engine. The annotation is independent of the one that selects the payload processor.</li>
+          <li>Kuadrant stays installed while tenants move. The Kuadrant policies of a tenant are removed after the policy engine is confirmed to enforce.</li>
+          <li>The per-model token limit has no equivalent yet. It is attached to the HTTPRoute of the model today, and route matching in the policy engine cannot use headers (<a href="https://github.com/praxis-proxy/policy/issues/352"><code>policy#352</code></a>, open, milestone 0.9.0).</li>
+          <li>The draft does not say how Envoy calls the single deployment, or where the filter of the pool runs relative to it. Today that position is set by the <code>EnvoyFilter</code> relative to the two payload filters and the Kuadrant filter.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="prose">
+    <p>The draft changes the order of the <a href="migration.html">migration stages</a>. There Kuadrant is removed last, after the per-model routes. In the draft Kuadrant is removed first, while the per-model routes and Envoy stay.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Praxis as the proxy behind the tenant Gateway</h2>
+    <p>In the decided arrangement the tenant Gateway stays the entry point, and its Envoy forwards every model request of the tenant to a Praxis proxy with one route. Every step that depends on the model moves into the proxy: authentication and token limits, the choice of the backend, the call to the EPP and the connection to the pod. Istio still terminates the connection of the client and no longer knows which model a request is for.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1040 702" role="img" aria-label="Request path with Praxis as the proxy behind the tenant Gateway. The Envoy of the Gateway has one forwarding route to the Service of the Praxis proxy of the tenant. The proxy runs a policy filter, selects the backend by the model name in the body, asks the EPP over ext_proc and connects to the picked pod or to the workload Service.">
+        <defs>
+        <marker id="m4-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m4-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="m4-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="m4-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="m4-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="m4-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="m4-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="m4-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="m4-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="m4-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="m4-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        </defs>
+        <rect class="d-grp px" x="16" y="244" width="560" height="278" rx="12"/>
+        <rect class="d-grp gw" x="16" y="104" width="560" height="92" rx="12"/>
+        <polyline class="d-edge " points="456,72 456,104" marker-end="url(#m4-ah)"/>
+        <polyline class="d-edge " points="456,196 456,244" marker-end="url(#m4-ah)"/>
+        <polyline class="d-edge " points="564,419.0 692,419.0" marker-start="url(#m4-ah)" marker-end="url(#m4-ah)"/>
+        <polyline class="d-edge " points="456,522 456,570" marker-end="url(#m4-ah)"/>
+        <text class="d-title px" x="16" y="20">DECIDED: PRAXIS AS THE PROXY BEHIND THE TENANT GATEWAY</text>
+        <rect class="d-tile" x="396" y="36" width="120" height="36" rx="8" filter="url(#m4-sh)"/>
+        <rect class="d-tile-b" x="396" y="36" width="120" height="36" rx="8"/>
+        <text class="d-t" x="456.0" y="58.5" text-anchor="middle">Client</text>
+        <rect class="d-tab gw" x="30" y="94" width="280" height="20" rx="5"/>
+        <text class="d-tabt" x="170.0" y="108" text-anchor="middle">Tenant Gateway (Envoy, deployed by Istio)</text>
+        <rect class="d-tile" x="28" y="128" width="536" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head " d="M28.6 152V136Q28.6 128.6 36 128.6H556Q563.4 128.6 563.4 136V152Z"/>
+        <rect class="d-tile-b " x="28" y="128" width="536" height="54" rx="8"/>
+        <use class="d-ico " href="#m4-i-route" x="36" y="131" width="18" height="18"/>
+        <text class="d-kind " x="60" y="144.5">Router and one forwarding route</text>
+        <text class="d-own" x="554" y="144" text-anchor="end">ai-gateway-controller writes the route</text>
+        <text class="d-s" x="40" y="170">every model request of the tenant, to the Service of the proxy</text>
+        <rect class="d-pill " x="357.5" y="211.0" width="197" height="18" rx="9"/>
+        <text class="d-pillt " x="456" y="223.6" text-anchor="middle">HTTP to the Service of the proxy</text>
+        <rect class="d-tab px" x="30" y="234" width="394" height="20" rx="5"/>
+        <text class="d-tabt" x="227.0" y="248" text-anchor="middle">Praxis proxy of the tenant (deployed by gateway-controller)</text>
+        <rect class="d-tile" x="28" y="268" width="536" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head px" d="M28.6 292V276Q28.6 268.6 36 268.6H556Q563.4 268.6 563.4 276V292Z"/>
+        <rect class="d-tile-b px" x="28" y="268" width="536" height="54" rx="8"/>
+        <use class="d-ico px" href="#m4-i-shield" x="36" y="271" width="18" height="18"/>
+        <text class="d-kind px" x="60" y="284.5">Policy filter</text>
+        <text class="d-own" x="554" y="284" text-anchor="end">maas-controller writes the Policy</text>
+        <text class="d-s" x="40" y="310">authentication and token limits, inside the proxy process</text>
+        <rect class="d-tile" x="28" y="330" width="536" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head px" d="M28.6 354V338Q28.6 330.6 36 330.6H556Q563.4 330.6 563.4 338V354Z"/>
+        <rect class="d-tile-b px" x="28" y="330" width="536" height="54" rx="8"/>
+        <use class="d-ico px" href="#m4-i-route" x="36" y="333" width="18" height="18"/>
+        <text class="d-kind px" x="60" y="346.5">Routing by model name</text>
+        <text class="d-own" x="554" y="346" text-anchor="end">ai-gateway-controller writes it</text>
+        <text class="d-s" x="40" y="372">reads the model from the body and selects the backend of that model</text>
+        <rect class="d-tile" x="28" y="392" width="536" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head px" d="M28.6 416V400Q28.6 392.6 36 392.6H556Q563.4 392.6 563.4 400V416Z"/>
+        <rect class="d-tile-b px" x="28" y="392" width="536" height="54" rx="8"/>
+        <use class="d-ico px" href="#m4-i-ext" x="36" y="395" width="18" height="18"/>
+        <text class="d-kind px" x="60" y="408.5">EPP client</text>
+        <text class="d-own" x="554" y="408" text-anchor="end">a Praxis filter</text>
+        <text class="d-s" x="40" y="434">for the request paths that KServe reports as going through the EPP</text>
+        <rect class="d-tile" x="692" y="392" width="332" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head " d="M692.6 416V400Q692.6 392.6 700 392.6H1016Q1023.4 392.6 1023.4 400V416Z"/>
+        <rect class="d-tile-b " x="692" y="392" width="332" height="54" rx="8"/>
+        <use class="d-ico " href="#m4-i-ext" x="700" y="395" width="18" height="18"/>
+        <text class="d-kind " x="724" y="408.5">EPP</text>
+        <text class="d-own" x="1014" y="408" text-anchor="end">KServe creates it</text>
+        <text class="d-s" x="704" y="434">picks the pod</text>
+        <rect class="d-pill " x="596.5" y="410.0" width="63" height="18" rx="9"/>
+        <text class="d-pillt " x="628.0" y="422.6" text-anchor="middle">ext_proc</text>
+        <rect class="d-tile" x="28" y="454" width="536" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head px" d="M28.6 478V462Q28.6 454.6 36 454.6H556Q563.4 454.6 563.4 462V478Z"/>
+        <rect class="d-tile-b px" x="28" y="454" width="536" height="54" rx="8"/>
+        <use class="d-ico px" href="#m4-i-hex" x="36" y="457" width="18" height="18"/>
+        <text class="d-kind px" x="60" y="470.5">Upstream connection</text>
+        <text class="d-own" x="554" y="470" text-anchor="end">Praxis</text>
+        <text class="d-s" x="40" y="496">to the picked pod or the workload Service, with TLS from the proxy config</text>
+        <rect class="d-pill " x="354.5" y="537.0" width="203" height="18" rx="9"/>
+        <text class="d-pillt " x="456" y="549.6" text-anchor="middle">to the picked pod, or the Service</text>
+        <rect class="d-tile" x="16" y="570" width="560" height="54" rx="8" filter="url(#m4-sh)"/>
+        <path class="d-head " d="M16.6 594V578Q16.6 570.6 24 570.6H568Q575.4 570.6 575.4 578V594Z"/>
+        <rect class="d-tile-b " x="16" y="570" width="560" height="54" rx="8"/>
+        <use class="d-ico " href="#m4-i-pool" x="24" y="573" width="18" height="18"/>
+        <text class="d-kind " x="48" y="586.5">vLLM pods</text>
+        <text class="d-own" x="566" y="586" text-anchor="end">KServe creates them</text>
+        <text class="d-s" x="28" y="612">behind an InferencePool and a Service</text>
+        <rect class="d-legend" x="16" y="636" width="1008" height="54" rx="8"/>
+        <rect class="d-tile" x="32" y="646.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b px" x="32" y="646.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="655.8">Praxis</text>
+        <rect class="d-grp gw" x="119.4" y="646.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="145.4" y="655.8">the Envoy of the Gateway</text>
+        <rect class="d-grp px" x="313.0" y="646.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="339.0" y="655.8">the Praxis proxy and its filters, in order</text>
+        <line class="d-edge " x1="612.8" y1="652.0" x2="642.8" y2="652.0" marker-end="url(#m4-ah)"/>
+        <text class="d-lg" x="650.8" y="655.8">request, or a call made while it is processed</text>
+        <text class="d-lg" x="32" y="677.8">label on the right of a tile: who writes or installs it</text>
+      </svg>
+    </div>
+    <figcaption>The path of the decision. The Envoy of the tenant Gateway has one route, and the Praxis proxy of the tenant runs its filter chain and connects to the pod. The EPP and the pods are the ones KServe creates today.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>The tenant Gateway keeps the hostname and the listener, so clients keep the URL they use. <code>ai-gateway-controller</code> writes one forwarding route to the Service of the proxy. The route does not exist yet.</li>
+          <li><code>ai-gateway-controller</code> writes the <code>Proxy</code> of the tenant with the routing of each published model, and <code>maas-controller</code> writes the <code>Policy</code>. The split is described in <a href="decision.html">Decision</a>.</li>
+          <li><code>gateway-controller</code> creates a ConfigMap, a Deployment and a Service from the <code>Proxy</code>. The Service is a <code>ClusterIP</code> unless the <code>Proxy</code> names another type (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L947-L952"><code>proxy_controller.go:947-952</code></a>). It renders a referenced <code>Policy</code> into the policy filter and does not mount the policy document into the proxy yet (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L19-L29"><code>README.md:19-29</code></a>).</li>
+          <li>KServe creates the pool, the EPP and the pods as today. It creates no HTTPRoute for the tenant Gateway, and it publishes the backend, the port, the model names and the request paths that go through the EPP in the service status.</li>
+          <li>The EPP is called by a filter of Praxis over <code>ext_proc</code>. That client rejects the EPP's list of fallback endpoints (<a href="https://github.com/praxis-proxy/praxis/issues/1588"><code>praxis#1588</code></a>), does not send response bodies to the EPP (<a href="https://github.com/praxis-proxy/ai/issues/2111"><code>ai#2111</code></a>) and is off in published builds (<a href="https://github.com/praxis-proxy/ai/issues/2112"><code>ai#2112</code></a>). The three issues are open and have no milestone.</li>
+          <li>Nothing writes the status of a route or of the pool, so KServe cannot derive <code>Ready</code> from it.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Praxis in place of the Gateway</h2>
+    <p>Two drafts remove Envoy from the inference path altogether. Neither is part of the decision, which keeps the tenant Gateway so that clients keep the URL they use.</p>
+    <ul>
+      <li>The design document of <code>ai-gateway-controller</code> has a "standard mode" in which Praxis is the tenant-facing gateway, "without Envoy or Istio on the inference path", and the controller compiles the HTTPRoute that KServe generates into Praxis configuration (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/docs/praxis-dataplane-evolution.md?plain=1#L131-L139"><code>praxis-dataplane-evolution.md:131-139</code></a>). The document calls it a draft, and leaves the pool and the EPP out of its first cut (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/docs/praxis-dataplane-evolution.md?plain=1#L170-L172"><code>:170-172</code></a>). The decision takes the routing from the service status and not from an HTTPRoute.</li>
+      <li><code>gateway-controller</code> has an epic that makes it an implementation of Gateway API with <code>InferencePool</code> backends (<a href="https://github.com/praxis-proxy/gateway-controller/issues/97"><code>#97</code></a>, with a spike for a KServe model in <a href="https://github.com/praxis-proxy/gateway-controller/issues/99"><code>#99</code></a>). Both are open and have no milestone.</li>
+      <li>Since 2026-12-03 <code>gateway-controller</code> also has an <code>AIGateway</code> kind with a listener port and a certificate of its own. Its controller validates the object and sets <code>Ready</code>, and creates nothing yet (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/aigateway/aigateway_controller.go#L63-L68"><code>aigateway_controller.go:63-68</code></a>).</li>
+      <li>The draft that replaces Kuadrant lists removing Envoy as a non-goal, because the URL of the Gateway is not under the control of MaaS.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Istio and Praxis across the stack</h2>
+    <p>Envoy does the same work in all modes that are in use, and Praxis does it in the decided one. The first table follows a request and names the component that handles each step. The second lists the objects that exist to configure Istio's Envoy, with what becomes of each when Praxis is the proxy.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Step of a request</th><th>Without MaaS</th><th>MaaS tenant Gateway</th><th>Policy engine, draft</th><th>Praxis as the proxy</th></tr></thead>
+      <tbody>
+        <tr><td>Terminates the connection of the client</td><td>Envoy</td><td>Envoy</td><td>Envoy</td><td>Envoy, which forwards to the proxy</td></tr>
+        <tr><td>Reads the model name from the body</td><td>Not read. The route matches on the path, or on a header the client sends.</td><td>The <code>ipp-pre</code> server</td><td>The Praxis <code>ext_proc</code> deployment</td><td>The Praxis proxy</td></tr>
+        <tr><td>Authenticates and authorizes</td><td>Kuadrant, in the ODH build</td><td>Kuadrant, with <code>maas-api</code></td><td>The Praxis policy engine, with <code>maas-api</code></td><td>The Praxis policy engine</td></tr>
+        <tr><td>Limits tokens</td><td>Nothing</td><td>Limitador, per HTTPRoute</td><td>The Praxis policy engine</td><td>The Praxis policy engine or a Praxis filter, which is open</td></tr>
+        <tr><td>Selects the backend of the model</td><td>Envoy, from the HTTPRoute</td><td>Envoy, from the HTTPRoute</td><td>Envoy, from the HTTPRoute</td><td>Praxis, from the routing in the <code>Proxy</code></td></tr>
+        <tr><td>Asks the EPP for a pod</td><td>Envoy, with the filter Istio adds</td><td>Envoy, with the filter the <code>EnvoyFilter</code> re-inserts</td><td>Envoy</td><td>A Praxis filter</td></tr>
+        <tr><td>Connects to the pod</td><td>Envoy</td><td>Envoy</td><td>Envoy</td><td>Praxis</td></tr>
+        <tr><td>Reports back to KServe</td><td>Istio, in route and pool status</td><td>Istio, in route and pool status</td><td>Istio, in route and pool status</td><td>Nothing</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>Objects that configure Envoy</h3>
+    <p>Each object below is written by one component and read by Istio or by Kuadrant, which then configure the Envoy of the Gateway. With Praxis as the proxy the model requests no longer depend on what these objects configure.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Object</th><th>Written by</th><th>What it does today</th><th>With Praxis as the proxy</th></tr></thead>
+      <tbody>
+        <tr><td>HTTPRoute per model</td><td>KServe</td><td>Istio programs its rules into Envoy. MaaS finds the route by its labels (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/controller/maas/providers_llmisvc.go#L45-L52"><code>providers_llmisvc.go:45-52</code></a>) and attaches the token limit of the model to it.</td><td>Not created for the tenant Gateway. The routing of a model is an entry in the <code>Proxy</code>, and one forwarding route remains on the Gateway.</td></tr>
+        <tr><td>Status of the route and of the pool</td><td>Istio</td><td>KServe derives <code>Ready</code> and the URL from it.</td><td>It has no writer. The changes to KServe readiness are listed in <a href="decision.html">Decision</a>.</td></tr>
+        <tr><td><code>ext_proc</code> filter of the pool</td><td>Istio</td><td>Calls the EPP and passes the picked pod to Envoy's load balancer.</td><td>Replaced by the EPP client of Praxis, which does not cover the protocol yet.</td></tr>
+        <tr><td><code>EnvoyFilter</code> <code>payload-processing</code></td><td><code>ai-gateway-controller</code>, or <code>maas-controller</code> for the payload processor</td><td>Inserts the two payload filters, adds their clusters, moves the filter of the pool and turns the payload filters off on the routes of <code>maas-api</code>, which it addresses by the name Istio gives a route (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L331-L336"><code>envoy-filter.yaml:331-336</code></a>).</td><td>The order of the steps is the filter chain of the <code>Proxy</code>. Unless the payload filters are removed from the Gateway or turned off on the forwarding route, AFAICT they process each request before the proxy does.</td></tr>
+        <tr><td><code>DestinationRule</code> for the EPP, the workload Service and the pool</td><td>KServe, ODH build</td><td>Gives Envoy the TLS settings for its connections to the EPP and to the pods.</td><td>Envoy no longer makes these connections. Praxis needs TLS settings and a trust anchor of its own for them. On today's code KServe keeps writing the rules while the service spec has a route, because it checks the route it would create (<a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L112-L135"><code>router_platform_networking_odh.go:112-135</code></a>).</td></tr>
+        <tr><td><code>ServiceEntry</code> and <code>DestinationRule</code> per provider</td><td><code>ai-gateway-controller</code></td><td>Let Envoy connect to the provider of an external model.</td><td>An upstream cluster in the <code>Proxy</code>, as described in <a href="external-models.html">External models</a>.</td></tr>
+        <tr><td><code>AuthPolicy</code> and <code>TokenRateLimitPolicy</code></td><td><code>maas-controller</code>, and <code>odh-model-controller</code> without MaaS</td><td>Kuadrant adds its filter to the Envoy of the Gateway and applies a rule by the Gateway or the HTTPRoute it targets.</td><td>A <code>Policy</code> that the proxy evaluates. A limit per model needs a scope other than the route (<a href="https://github.com/praxis-proxy/policy/issues/352"><code>policy#352</code></a>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>Differences between the two proxies</h3>
+    <ul>
+      <li>Istio sends configuration to Envoy over xDS. A change of a route does not interrupt requests that are running. A change that rebuilds the listener, which includes an <code>EnvoyFilter</code> that adds or removes an HTTP filter, ends the requests that are still open after the drain time. Both were measured, and the numbers are in <a href="migration.html">Migration</a>. Switching a tenant between the modes that keep Envoy changes the filters of its Gateway.</li>
+      <li>Praxis reads its configuration from a ConfigMap that is mounted into the pod. A change of a filter chain is reloaded without replacing pods, and it arrives when the kubelet has updated the mounted file. A change of a listener replaces the pods (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L5-L17"><code>README.md:5-17</code></a>), and a pod that is replaced has 30 s to finish its requests (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L38"><code>proxy_controller.go:38</code></a>).</li>
+      <li>The <code>EnvoyFilter</code> depends on details of Istio. It anchors on filter names that changed between releases, it carries a copy of the pool filter that Istio generates and has to follow a change to it (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L275-L284"><code>envoy-filter.yaml:275-284</code></a>), and it names routes the way Istio does. A <code>Proxy</code> states the order of its filters directly.</li>
+      <li>Envoy connects to any pod address. A <code>Proxy</code> does not route to private addresses unless <code>insecureOptions.allowPrivateEndpoints</code> is set (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/api/praxis/v1alpha1/proxy_types.go#L174-L178"><code>proxy_types.go:174-178</code></a>). Pods have private addresses, so AFAICT the <code>Proxy</code> of a tenant needs it.</li>
+      <li>The connection from the Envoy of the Gateway to the proxy is new. Its TLS and the TLS from the proxy to the EPP and to the pods are open questions in <a href="decision.html">Decision</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <p>The modes are described from code, manifests and drafts at the commits that are linked. The following was not verified.</p>
+    <ul>
+      <li>Nothing was run on a cluster for this comparison. The only measurements are the ones of requests in flight in <a href="migration.html">Migration</a>.</li>
+      <li>The mode with the policy engine and the two arrangements without Envoy are read from drafts that can change.</li>
+      <li>Which Kuadrant version places its filter where is read from the comments in the <code>EnvoyFilter</code>.</li>
+      <li>Whether the two payload filters stay on a tenant Gateway after its requests are forwarded to the proxy.</li>
+      <li>Whether the connection from the Envoy of the Gateway to the Praxis proxy is affected by Istio's metadata exchange, as the connection to the Praxis <code>ext_proc</code> servers is.</li>
+      <li>That a <code>Proxy</code> needs <code>allowPrivateEndpoints</code> to reach pods is inferred from the description of the field.</li>
+    </ul>
+  </div>
+</section>
+
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Data plane modes
+
+Praxis data plane, repositories read 2026-12-04.
+
+A request for a model served by KServe reaches the pod on one of three paths today, and Envoy is the proxy on all of them. Praxis is either absent or a server that Envoy calls. The decided arrangement makes Praxis the proxy behind the tenant Gateway, which moves every step that depends on the model out of Envoy and leaves the wiring that was written for Istio without a reader.
+
+| Topic | Summary | Detail |
+|---|---|---|
+| In use today | Envoy is the proxy in every mode | Istio deploys the Envoy of the Gateway, programs it from the HTTPRoute of the model and Envoy connects to the pod. On a MaaS tenant Gateway Praxis is an `ext_proc` server that Envoy calls twice for each request. |
+| Decided | Praxis is the proxy behind the tenant Gateway | The Gateway keeps the hostname and forwards with one route. Authentication, token limits, routing by model name, the call to the EPP and the connection to the pod move into the Praxis proxy of the tenant. |
+| What changes across the stack | The objects that configure Envoy lose their purpose | The per-model HTTPRoute, the `EnvoyFilter`, the `DestinationRule`s and the Kuadrant policies all configure Envoy. Each one is replaced by configuration of the proxy or is no longer needed, and nothing writes route and pool status for KServe. |
+
+## The modes
+
+The first three modes exist in code. A tenant Gateway is in the second or the third, selected by an annotation, and a service that is not published through MaaS is in the first. The fourth is a draft decision record that keeps Envoy and replaces Kuadrant. The fifth is the arrangement of [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html). The sixth appears in two drafts and is outside the decision.
+
+| Mode | State | What Praxis is | Connects to the pod | Selected by |
+|---|---|---|---|---|
+| Gateway API on Istio, without MaaS | In use | Not present | Envoy | A service whose Gateway is not a tenant Gateway |
+| MaaS tenant Gateway with the payload processor | In use | Not present. The two `ext_proc` servers are the payload processor of MaaS. | Envoy | `maas.opendatahub.io/payload-processing-type: ipp` on the `MaasTenantConfig` |
+| MaaS tenant Gateway with Praxis as `ext_proc` server | In use, the default | Two `ext_proc` servers per tenant | Envoy | The same annotation, absent or with any other value |
+| Praxis policy engine in place of Kuadrant | Draft | One `ext_proc` deployment per tenant that also authenticates and limits | Envoy | An annotation on the `AITenant`, in the draft |
+| Praxis as the proxy behind the tenant Gateway | Decided, not built | The proxy of the tenant | Praxis | A property of the tenant Gateway, to be confirmed |
+| Praxis in place of the Gateway | Drafts | The entry point itself | Praxis | Not defined |
+
+## Gateway API on Istio, without MaaS
+
+A service that is not published through MaaS is served by the Gateway alone. KServe writes Gateway API objects, Istio turns them into Envoy configuration and reports the result in their status. Every other mode in use adds to this path and keeps it.
+
+![Request path on Gateway API with Istio, for a service that is not published through MaaS](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/mode-gateway-api.png)
+
+The filters of the Gateway's Envoy in the order a request passes them, and the process each one calls. The request leaves Envoy for the pod the EPP picked, or for the workload Service on a rule that does not target the pool.
+
+### Who does what, and why
+
+- KServe writes the HTTPRoute, the `InferencePool`, the EPP and the workload Service. The route exposes the service, and KServe derives `Ready` and the URL from the status that Istio writes on the route and the pool.
+- Istio deploys the Envoy of the Gateway and sends it the routes over xDS. A Gateway with a route to a pool gets one `ext_proc` filter that does nothing on its own ([`filters.go:172-199`](https://github.com/istio/istio/blob/1.29.2/pilot/pkg/xds/filters/filters.go#L172-L199) at Istio 1.29.2), and each route rule that targets a pool turns it on with the EPP of that pool as its target.
+- The EPP picks the pod. Envoy connects to it, so Envoy needs the TLS settings for the EPP and for the pods.
+- The ODH build of KServe writes a `DestinationRule` for the EPP, for the workload Service and for the Service Istio creates for the pool, so that Envoy connects to them with TLS ([`router_platform_networking_odh.go:138-150`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L138-L150)). It does so only when a Gateway of the service is implemented by Istio ([`:58-62`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L58-L62)). Upstream KServe has the hook and writes nothing in it ([`router_platform_networking_default.go:27-31`](https://github.com/kserve/kserve/blob/e593c2801dfa081a8a09a3906b5c03ae13577fbc/pkg/controller/v1alpha2/llmisvc/router_platform_networking_default.go#L27-L31)).
+- In the ODH build `odh-model-controller` attaches one `AuthPolicy` to the Gateway ([`gateway_controller.go:247-252`](https://github.com/opendatahub-io/odh-model-controller/blob/5a7668223b1dceca8019f7fe04de22a339487b34/internal/controller/serving/llm/gateway_controller.go#L247-L252)). Kuadrant enforces it with a filter in the same Envoy, which asks Authorino to review the Kubernetes token and the access of the caller.
+
+## MaaS tenant Gateway
+
+On a tenant Gateway the same path has three more filters. Access and token limits of MaaS are per model, and the model name is in the request body, which Kuadrant does not read. An `ext_proc` filter in front of Kuadrant reads the name into a header, and a second one behind Kuadrant prepares the request for the backend. The two filters call either the payload processor of MaaS or Praxis. The filter names, their order and the Kuadrant policies are the same for both, so one figure covers the two modes.
+
+![Request path on a MaaS tenant Gateway, with the payload processor or Praxis as ext_proc servers](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/mode-maas-extproc.png)
+
+The five steps in the Envoy of a tenant Gateway and the process each one calls. The two servers with the coloured border are the payload processor or Praxis, depending on the annotation of the tenant. Envoy matches the HTTPRoute of the model and connects to the pod, as it does without MaaS.
+
+### Who does what, and why
+
+- The `EnvoyFilter` `payload-processing` inserts the filter `ipp-pre` in front of the Kuadrant filter and `ipp` behind it. It finds the Kuadrant filter by its name, and that name differs between Istio releases and Kuadrant versions, so the resource carries one pair of patches for each variant. The references are to the manifests that `ai-gateway-controller` installs for Praxis ([`envoy-filter.yaml:6-13`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L6-L13)).
+- The first server copies the `model` field of the body into the header `X-Gateway-Model-Name` ([`configmap.yaml:30-45`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/base/config/configmap.yaml#L30-L45)). KServe's rules for a model match on [an exact path and that header](https://github.com/kserve/kserve/blob/cdbe9860583e36f29d46a58179d86299e8faa41d/config/llmisvcconfig/config-llm-router-route.yaml#L193-L200), so the header decides which HTTPRoute the request follows.
+- Kuadrant authenticates with one `AuthPolicy` on the Gateway, which `maas-controller` writes. Authorino asks `maas-api` to validate the key and to select the subscription ([`maasauthpolicy_controller.go:921-922`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L921-L922)).
+- Token limits are enforced by Limitador. Each model has a `TokenRateLimitPolicy` that targets the HTTPRoute of the model and is owned by it ([`maassubscription_controller.go:806-818`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/controller/maas/maassubscription_controller.go#L806-L818)). A policy on the Gateway allows 0 tokens on a route that has none ([`gateway-default-deny.yaml:36-45`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/deployment/base/maas-controller/policies/gateway-default-deny.yaml#L36-L45)).
+- The second server removes the credentials of the client and the internal MaaS headers before the request leaves the Gateway ([`configmap.yaml:70-111`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/base/config/configmap.yaml#L70-L111)). For an external model it also chooses the provider and adds its credential, which is described in [External models](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html).
+- The same `EnvoyFilter` removes the `ext_proc` filter that Istio adds for pools and inserts a copy of it in front of the router ([`envoy-filter.yaml:264-330`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L264-L330)). The filter reads its target from the route that is matched when it runs. With a Kuadrant version that places its filter next to the router, Istio's position is ahead of `ipp-pre`, the model header is not set yet, the EPP is never asked and Envoy spreads the requests over the pods of the pool.
+
+### The payload processor and Praxis compared
+
+The annotation `maas.opendatahub.io/payload-processing-type` on the `MaasTenantConfig` of a tenant selects which servers run behind the two filters. The request path is the same. What differs is the controller that installs them and the way Envoy connects to them.
+
+| | Payload processor | Praxis |
+|---|---|---|
+| Selected by | The value `ipp`. | No annotation, or any other value ([`platform_context.go:119-127`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/platform/tenantreconcile/platform_context.go#L119-L127)). |
+| Installed by | `maas-controller`, together with its own `EnvoyFilter`. | `ai-gateway-controller`, from the manifests of `praxis-extproc`, one copy per tenant in the namespace of the Gateway ([`DESIGN.md:14-21`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/DESIGN.md?plain=1#L14-L21), [`:319-324`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/DESIGN.md?plain=1#L319-L324)). `maas-controller` then leaves its own servers and filter out. |
+| What runs | Plugins of the payload processor, such as `model-extractor`, `maas-headers-guard` and `apikey-injection` ([`plugins-configmap.yaml:12-46`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/deployment/base/payload-processing/manager/plugins-configmap.yaml#L12-L46)). | Praxis filters in a gRPC server. Its configuration has no listeners and no clusters, "because Envoy owns networking" ([`config.rs:7`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/src/config.rs#L7)), so this deployment cannot become the proxy. |
+| How Envoy connects | Through the cluster Istio generates for the Service of each server ([`envoy-filter.yaml:44-49`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/deployment/base/payload-processing/manager/envoy-filter.yaml#L44-L49)). | Through two clusters that the `EnvoyFilter` adds, with TLS verified against the service CA of the cluster. Istio's own clusters add its metadata exchange to the connection, and Praxis rejects that as a protocol error ([`envoy-filter.yaml:406-410`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L406-L410)). |
+
+The payload processor and Praxis use the same resource names in the namespace of the Gateway, so a tenant cannot run both. The two controllers hand the names over through a second annotation, `maas.opendatahub.io/payload-processing-status`, with the values `cleanup-complete` and `steady` ([`DESIGN.md:367-408`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/DESIGN.md?plain=1#L367-L408)).
+
+## Praxis policy engine in place of Kuadrant
+
+A draft decision record replaces Kuadrant on the inference path with the policy engine of Praxis and keeps Envoy as the listener ([`architecture-decision-records#192`](https://github.com/opendatahub-io/architecture-decision-records/pull/192), read at `7a3b3d4e48`). The three steps around authentication become one Praxis deployment per tenant, which reads the model name, runs the policy engine and then the payload filters. The HTTPRoutes, the filter of the pool and the connection to the pod are not part of the draft.
+
+![Request path in the draft that replaces Kuadrant with the Praxis policy engine](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/mode-policy-engine.png)
+
+The path of the draft. One Praxis deployment takes the place of the two servers and of Kuadrant, and it asks `maas-api` for the key and the subscription. Envoy still matches the HTTPRoute of the model, asks the EPP and connects to the pod.
+
+### Who does what, and why
+
+- `maas-controller` renders the policy document of a tenant, first into a ConfigMap that is mounted into the Praxis deployment and later through a `Policy`. `maas-api` stays the place where keys and subscriptions are looked up at first.
+- `ai-gateway-controller` renders the data plane of a tenant according to an annotation on the `AITenant` that selects Kuadrant or the policy engine. The annotation is independent of the one that selects the payload processor.
+- Kuadrant stays installed while tenants move. The Kuadrant policies of a tenant are removed after the policy engine is confirmed to enforce.
+- The per-model token limit has no equivalent yet. It is attached to the HTTPRoute of the model today, and route matching in the policy engine cannot use headers ([`policy#352`](https://github.com/praxis-proxy/policy/issues/352), open, milestone 0.9.0).
+- The draft does not say how Envoy calls the single deployment, or where the filter of the pool runs relative to it. Today that position is set by the `EnvoyFilter` relative to the two payload filters and the Kuadrant filter.
+
+The draft changes the order of the [migration stages](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html). There Kuadrant is removed last, after the per-model routes. In the draft Kuadrant is removed first, while the per-model routes and Envoy stay.
+
+## Praxis as the proxy behind the tenant Gateway
+
+In the decided arrangement the tenant Gateway stays the entry point, and its Envoy forwards every model request of the tenant to a Praxis proxy with one route. Every step that depends on the model moves into the proxy: authentication and token limits, the choice of the backend, the call to the EPP and the connection to the pod. Istio still terminates the connection of the client and no longer knows which model a request is for.
+
+![Request path with Praxis as the proxy behind the tenant Gateway](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/mode-proxy.png)
+
+The path of the decision. The Envoy of the tenant Gateway has one route, and the Praxis proxy of the tenant runs its filter chain and connects to the pod. The EPP and the pods are the ones KServe creates today.
+
+### Who does what, and why
+
+- The tenant Gateway keeps the hostname and the listener, so clients keep the URL they use. `ai-gateway-controller` writes one forwarding route to the Service of the proxy. The route does not exist yet.
+- `ai-gateway-controller` writes the `Proxy` of the tenant with the routing of each published model, and `maas-controller` writes the `Policy`. The split is described in [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html).
+- `gateway-controller` creates a ConfigMap, a Deployment and a Service from the `Proxy`. The Service is a `ClusterIP` unless the `Proxy` names another type ([`proxy_controller.go:947-952`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L947-L952)). It renders a referenced `Policy` into the policy filter and does not mount the policy document into the proxy yet ([`README.md:19-29`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L19-L29)).
+- KServe creates the pool, the EPP and the pods as today. It creates no HTTPRoute for the tenant Gateway, and it publishes the backend, the port, the model names and the request paths that go through the EPP in the service status.
+- The EPP is called by a filter of Praxis over `ext_proc`. That client rejects the EPP's list of fallback endpoints ([`praxis#1588`](https://github.com/praxis-proxy/praxis/issues/1588)), does not send response bodies to the EPP ([`ai#2111`](https://github.com/praxis-proxy/ai/issues/2111)) and is off in published builds ([`ai#2112`](https://github.com/praxis-proxy/ai/issues/2112)). The three issues are open and have no milestone.
+- Nothing writes the status of a route or of the pool, so KServe cannot derive `Ready` from it.
+
+## Praxis in place of the Gateway
+
+Two drafts remove Envoy from the inference path altogether. Neither is part of the decision, which keeps the tenant Gateway so that clients keep the URL they use.
+
+- The design document of `ai-gateway-controller` has a "standard mode" in which Praxis is the tenant-facing gateway, "without Envoy or Istio on the inference path", and the controller compiles the HTTPRoute that KServe generates into Praxis configuration ([`praxis-dataplane-evolution.md:131-139`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/docs/praxis-dataplane-evolution.md?plain=1#L131-L139)). The document calls it a draft, and leaves the pool and the EPP out of its first cut ([`:170-172`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/docs/praxis-dataplane-evolution.md?plain=1#L170-L172)). The decision takes the routing from the service status and not from an HTTPRoute.
+- `gateway-controller` has an epic that makes it an implementation of Gateway API with `InferencePool` backends ([`#97`](https://github.com/praxis-proxy/gateway-controller/issues/97), with a spike for a KServe model in [`#99`](https://github.com/praxis-proxy/gateway-controller/issues/99)). Both are open and have no milestone.
+- Since 2026-12-03 `gateway-controller` also has an `AIGateway` kind with a listener port and a certificate of its own. Its controller validates the object and sets `Ready`, and creates nothing yet ([`aigateway_controller.go:63-68`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/aigateway/aigateway_controller.go#L63-L68)).
+- The draft that replaces Kuadrant lists removing Envoy as a non-goal, because the URL of the Gateway is not under the control of MaaS.
+
+## Istio and Praxis across the stack
+
+Envoy does the same work in all modes that are in use, and Praxis does it in the decided one. The first table follows a request and names the component that handles each step. The second lists the objects that exist to configure Istio's Envoy, with what becomes of each when Praxis is the proxy.
+
+| Step of a request | Without MaaS | MaaS tenant Gateway | Policy engine, draft | Praxis as the proxy |
+|---|---|---|---|---|
+| Terminates the connection of the client | Envoy | Envoy | Envoy | Envoy, which forwards to the proxy |
+| Reads the model name from the body | Not read. The route matches on the path, or on a header the client sends. | The `ipp-pre` server | The Praxis `ext_proc` deployment | The Praxis proxy |
+| Authenticates and authorizes | Kuadrant, in the ODH build | Kuadrant, with `maas-api` | The Praxis policy engine, with `maas-api` | The Praxis policy engine |
+| Limits tokens | Nothing | Limitador, per HTTPRoute | The Praxis policy engine | The Praxis policy engine or a Praxis filter, which is open |
+| Selects the backend of the model | Envoy, from the HTTPRoute | Envoy, from the HTTPRoute | Envoy, from the HTTPRoute | Praxis, from the routing in the `Proxy` |
+| Asks the EPP for a pod | Envoy, with the filter Istio adds | Envoy, with the filter the `EnvoyFilter` re-inserts | Envoy | A Praxis filter |
+| Connects to the pod | Envoy | Envoy | Envoy | Praxis |
+| Reports back to KServe | Istio, in route and pool status | Istio, in route and pool status | Istio, in route and pool status | Nothing |
+
+### Objects that configure Envoy
+
+Each object below is written by one component and read by Istio or by Kuadrant, which then configure the Envoy of the Gateway. With Praxis as the proxy the model requests no longer depend on what these objects configure.
+
+| Object | Written by | What it does today | With Praxis as the proxy |
+|---|---|---|---|
+| HTTPRoute per model | KServe | Istio programs its rules into Envoy. MaaS finds the route by its labels ([`providers_llmisvc.go:45-52`](https://github.com/opendatahub-io/models-as-a-service/blob/4ac1f1c453f02259278bcb394f52b3899b20a17a/maas-controller/pkg/controller/maas/providers_llmisvc.go#L45-L52)) and attaches the token limit of the model to it. | Not created for the tenant Gateway. The routing of a model is an entry in the `Proxy`, and one forwarding route remains on the Gateway. |
+| Status of the route and of the pool | Istio | KServe derives `Ready` and the URL from it. | It has no writer. The changes to KServe readiness are listed in [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html). |
+| `ext_proc` filter of the pool | Istio | Calls the EPP and passes the picked pod to Envoy's load balancer. | Replaced by the EPP client of Praxis, which does not cover the protocol yet. |
+| `EnvoyFilter` `payload-processing` | `ai-gateway-controller`, or `maas-controller` for the payload processor | Inserts the two payload filters, adds their clusters, moves the filter of the pool and turns the payload filters off on the routes of `maas-api`, which it addresses by the name Istio gives a route ([`envoy-filter.yaml:331-336`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L331-L336)). | The order of the steps is the filter chain of the `Proxy`. Unless the payload filters are removed from the Gateway or turned off on the forwarding route, AFAICT they process each request before the proxy does. |
+| `DestinationRule` for the EPP, the workload Service and the pool | KServe, ODH build | Gives Envoy the TLS settings for its connections to the EPP and to the pods. | Envoy no longer makes these connections. Praxis needs TLS settings and a trust anchor of its own for them. On today's code KServe keeps writing the rules while the service spec has a route, because it checks the route it would create ([`router_platform_networking_odh.go:112-135`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L112-L135)). |
+| `ServiceEntry` and `DestinationRule` per provider | `ai-gateway-controller` | Let Envoy connect to the provider of an external model. | An upstream cluster in the `Proxy`, as described in [External models](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html). |
+| `AuthPolicy` and `TokenRateLimitPolicy` | `maas-controller`, and `odh-model-controller` without MaaS | Kuadrant adds its filter to the Envoy of the Gateway and applies a rule by the Gateway or the HTTPRoute it targets. | A `Policy` that the proxy evaluates. A limit per model needs a scope other than the route ([`policy#352`](https://github.com/praxis-proxy/policy/issues/352)). |
+
+### Differences between the two proxies
+
+- Istio sends configuration to Envoy over xDS. A change of a route does not interrupt requests that are running. A change that rebuilds the listener, which includes an `EnvoyFilter` that adds or removes an HTTP filter, ends the requests that are still open after the drain time. Both were measured, and the numbers are in [Migration](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html). Switching a tenant between the modes that keep Envoy changes the filters of its Gateway.
+- Praxis reads its configuration from a ConfigMap that is mounted into the pod. A change of a filter chain is reloaded without replacing pods, and it arrives when the kubelet has updated the mounted file. A change of a listener replaces the pods ([`README.md:5-17`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L5-L17)), and a pod that is replaced has 30 s to finish its requests ([`proxy_controller.go:38`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L38)).
+- The `EnvoyFilter` depends on details of Istio. It anchors on filter names that changed between releases, it carries a copy of the pool filter that Istio generates and has to follow a change to it ([`envoy-filter.yaml:275-284`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L275-L284)), and it names routes the way Istio does. A `Proxy` states the order of its filters directly.
+- Envoy connects to any pod address. A `Proxy` does not route to private addresses unless `insecureOptions.allowPrivateEndpoints` is set ([`proxy_types.go:174-178`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/api/praxis/v1alpha1/proxy_types.go#L174-L178)). Pods have private addresses, so AFAICT the `Proxy` of a tenant needs it.
+- The connection from the Envoy of the Gateway to the proxy is new. Its TLS and the TLS from the proxy to the EPP and to the pods are open questions in [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html).
+
+## Not verified
+
+The modes are described from code, manifests and drafts at the commits that are linked. The following was not verified.
+
+- Nothing was run on a cluster for this comparison. The only measurements are the ones of requests in flight in [Migration](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html).
+- The mode with the policy engine and the two arrangements without Envoy are read from drafts that can change.
+- Which Kuadrant version places its filter where is read from the comments in the `EnvoyFilter`.
+- Whether the two payload filters stay on a tenant Gateway after its requests are forwarded to the proxy.
+- Whether the connection from the Envoy of the Gateway to the Praxis proxy is affected by Istio's metadata exchange, as the connection to the Praxis `ext_proc` servers is.
+- That a `Proxy` needs `allowPrivateEndpoints` to reach pods is inferred from the description of the field.
+</pre>
+</div>
+
+<script>
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    function show(name) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    view.querySelector(".md-copy").addEventListener("click", function () {
+      function done(ok) { status.textContent = ok ? "Copied" : "Select the text and copy it"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(source.textContent).then(function () { done(true); }, function () { done(false); });
+        return;
+      }
+      var range = document.createRange();
+      range.selectNodeContents(source);
+      var selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      done(ok);
+    });
+    control.hidden = false;
+    show(location.hash === "#markdown" ? "markdown" : "page");
+  })();
+</script>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+</script>
+</body>
+</html>

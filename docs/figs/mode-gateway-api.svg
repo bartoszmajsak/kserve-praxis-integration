@@ -1,0 +1,135 @@
+<svg viewBox="0 0 1040 500" role="img" aria-label="Request path of a KServe service on Gateway API with Istio, without MaaS. The request passes the Envoy of the Gateway, where a Kuadrant filter authenticates it in the ODH build, an ext_proc filter that Istio adds asks the EPP for a pod, and the router follows the HTTPRoute of the service to the picked pod or to the workload Service." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="m1-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="m1-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="m1-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="m1-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="m1-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="m1-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="m1-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="m1-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="m1-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="m1-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="m1-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+</defs>
+<style>
+.d-tile { fill: #ffffff; }
+.d-tile-b { fill: none; stroke: #8492a2; stroke-width: 1.2; }
+.d-tile-b.gw { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.px { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.warn { stroke: #c0352b; stroke-width: 1.6; }
+.d-head { fill: #eaeef3; }
+.d-head.gw { fill: #e3e9f3; }
+.d-head.px { fill: #dfeeea; }
+.d-head.warn { fill: #f7e5e3; }
+.d-kind { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12.5px; font-weight: 600; }
+.d-kind.gw { fill: #2459a6; } .d-kind.px { fill: #0b7d60; } .d-kind.warn { fill: #c0352b; }
+.d-own { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; }
+.d-ico { color: #586574; }
+.d-ico.gw { color: #2459a6; } .d-ico.px { color: #0b7d60; } .d-ico.warn { color: #c0352b; }
+.d-grp { fill: #e3e8ed; stroke: #8492a2; stroke-width: 1.2; stroke-dasharray: 7 4; }
+.d-grp.gw { fill: #dee5ef; stroke: #2459a6; }
+.d-grp.px { fill: #dce8e9; stroke: #0b7d60; }
+.d-tab { fill: #8492a2; } .d-tab.gw { fill: #2459a6; } .d-tab.px { fill: #0b7d60; }
+.d-tabt { fill: #ffffff; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight: 600; }
+.d-pill { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-pill.warn { stroke: #c0352b; } .d-pill.px { stroke: #0b7d60; }
+.d-pillt { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; font-weight: 500; }
+.d-pillt.warn { fill: #c0352b; } .d-pillt.px { fill: #0b7d60; }
+.d-t { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 13px; font-weight: 600; }
+.d-s { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; }
+.d-moved { fill: #c0352b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; font-weight: 600; }
+.d-title { font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+.d-title.gw { fill: #2459a6; } .d-title.px { fill: #0b7d60; } .d-title.warn { fill: #c0352b; }
+.d-edge { stroke: #16202b; stroke-width: 1.3; fill: none; }
+.d-edge.warn { stroke: #c0352b; stroke-width: 2; }
+.d-edge.px { stroke: #0b7d60; stroke-width: 2; }
+.d-edge.dash { stroke-dasharray: 5 4; }
+.d-ah { fill: #16202b; } .d-ah.warn { fill: #c0352b; } .d-ah.px { fill: #0b7d60; }
+.d-rule { stroke: #d6dce4; stroke-width: 1; }
+.d-legend { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-lg { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; }
+.d-tile-b.ks { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.maas { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.gc { stroke: #6b46c1; stroke-width: 1.6; }
+.d-tile-b.agc { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.ks { fill: #e3e9f3; }
+.d-head.maas { fill: #dfeeea; }
+.d-head.gc { fill: #ece7f7; }
+.d-head.agc { fill: #ede7d9; }
+.d-kind.ks { fill: #2459a6; } .d-kind.maas { fill: #0b7d60; }
+.d-kind.gc { fill: #6b46c1; } .d-kind.agc { fill: #8a6100; }
+.d-pill.maas { stroke: #0b7d60; }
+.d-pillt.maas { fill: #0b7d60; }
+.d-edge.maas { stroke: #0b7d60; stroke-width: 2; }
+.d-ah.maas { fill: #0b7d60; }
+.d-rail { stroke: #8492a2; stroke-width: 1.5; fill: none; }
+.d-rail.warn { stroke: #c0352b; stroke-width: 2; }
+</style>
+<rect width="1040" height="500" fill="#ffffff"/>
+<rect class="d-grp gw" x="16" y="104" width="560" height="216" rx="12"/>
+<polyline class="d-edge " points="456,72 456,104" marker-end="url(#m1-ah)"/>
+<polyline class="d-edge " points="564,155.0 692,155.0" marker-start="url(#m1-ah)" marker-end="url(#m1-ah)"/>
+<polyline class="d-edge " points="564,217.0 692,217.0" marker-start="url(#m1-ah)" marker-end="url(#m1-ah)"/>
+<polyline class="d-edge " points="456,320 456,368" marker-end="url(#m1-ah)"/>
+<text class="d-title gw" x="16" y="20">GATEWAY API ON ISTIO, WITHOUT MAAS</text>
+<rect class="d-tile" x="396" y="36" width="120" height="36" rx="8" filter="url(#m1-sh)"/>
+<rect class="d-tile-b" x="396" y="36" width="120" height="36" rx="8"/>
+<text class="d-t" x="456.0" y="58.5" text-anchor="middle">Client</text>
+<rect class="d-tab gw" x="30" y="94" width="236" height="20" rx="5"/>
+<text class="d-tabt" x="148.0" y="108" text-anchor="middle">Gateway (Envoy, deployed by Istio)</text>
+<rect class="d-tile" x="28" y="128" width="536" height="54" rx="8" filter="url(#m1-sh)"/>
+<path class="d-head " d="M28.6 152V136Q28.6 128.6 36 128.6H556Q563.4 128.6 563.4 136V152Z"/>
+<rect class="d-tile-b " x="28" y="128" width="536" height="54" rx="8"/>
+<use class="d-ico " href="#m1-i-shield" x="36" y="131" width="18" height="18"/>
+<text class="d-kind " x="60" y="144.5">Kuadrant filter</text>
+<text class="d-own" x="554" y="144" text-anchor="end">ODH build: odh-model-controller</text>
+<text class="d-s" x="40" y="170">one AuthPolicy on the Gateway, with Kubernetes token and access review</text>
+<rect class="d-tile" x="692" y="128" width="332" height="54" rx="8" filter="url(#m1-sh)"/>
+<path class="d-head " d="M692.6 152V136Q692.6 128.6 700 128.6H1016Q1023.4 128.6 1023.4 136V152Z"/>
+<rect class="d-tile-b " x="692" y="128" width="332" height="54" rx="8"/>
+<use class="d-ico " href="#m1-i-shield" x="700" y="131" width="18" height="18"/>
+<text class="d-kind " x="724" y="144.5">Authorino</text>
+<text class="d-own" x="1014" y="144" text-anchor="end">Kuadrant</text>
+<text class="d-s" x="704" y="170">asks the Kubernetes API</text>
+<rect class="d-pill " x="608.0" y="146.0" width="40" height="18" rx="9"/>
+<text class="d-pillt " x="628.0" y="158.6" text-anchor="middle">gRPC</text>
+<rect class="d-tile" x="28" y="190" width="536" height="54" rx="8" filter="url(#m1-sh)"/>
+<path class="d-head " d="M28.6 214V198Q28.6 190.6 36 190.6H556Q563.4 190.6 563.4 198V214Z"/>
+<rect class="d-tile-b " x="28" y="190" width="536" height="54" rx="8"/>
+<use class="d-ico " href="#m1-i-ext" x="36" y="193" width="18" height="18"/>
+<text class="d-kind " x="60" y="206.5">ext_proc filter of the pool</text>
+<text class="d-own" x="554" y="206" text-anchor="end">Istio adds it</text>
+<text class="d-s" x="40" y="232">active on the route rules that target an InferencePool</text>
+<rect class="d-tile" x="692" y="190" width="332" height="54" rx="8" filter="url(#m1-sh)"/>
+<path class="d-head " d="M692.6 214V198Q692.6 190.6 700 190.6H1016Q1023.4 190.6 1023.4 198V214Z"/>
+<rect class="d-tile-b " x="692" y="190" width="332" height="54" rx="8"/>
+<use class="d-ico " href="#m1-i-ext" x="700" y="193" width="18" height="18"/>
+<text class="d-kind " x="724" y="206.5">EPP</text>
+<text class="d-own" x="1014" y="206" text-anchor="end">KServe creates it</text>
+<text class="d-s" x="704" y="232">picks the pod</text>
+<rect class="d-pill " x="596.5" y="208.0" width="63" height="18" rx="9"/>
+<text class="d-pillt " x="628.0" y="220.6" text-anchor="middle">ext_proc</text>
+<rect class="d-tile" x="28" y="252" width="536" height="54" rx="8" filter="url(#m1-sh)"/>
+<path class="d-head " d="M28.6 276V260Q28.6 252.6 36 252.6H556Q563.4 252.6 563.4 260V276Z"/>
+<rect class="d-tile-b " x="28" y="252" width="536" height="54" rx="8"/>
+<use class="d-ico " href="#m1-i-route" x="36" y="255" width="18" height="18"/>
+<text class="d-kind " x="60" y="268.5">Router and the HTTPRoute of the service</text>
+<text class="d-own" x="554" y="268" text-anchor="end">KServe writes the route</text>
+<text class="d-s" x="40" y="294">path and model header rules, to the InferencePool or the Service</text>
+<rect class="d-pill " x="354.5" y="335.0" width="203" height="18" rx="9"/>
+<text class="d-pillt " x="456" y="347.6" text-anchor="middle">to the picked pod, or the Service</text>
+<rect class="d-tile" x="16" y="368" width="560" height="54" rx="8" filter="url(#m1-sh)"/>
+<path class="d-head " d="M16.6 392V376Q16.6 368.6 24 368.6H568Q575.4 368.6 575.4 376V392Z"/>
+<rect class="d-tile-b " x="16" y="368" width="560" height="54" rx="8"/>
+<use class="d-ico " href="#m1-i-pool" x="24" y="371" width="18" height="18"/>
+<text class="d-kind " x="48" y="384.5">vLLM pods</text>
+<text class="d-own" x="566" y="384" text-anchor="end">KServe creates them</text>
+<text class="d-s" x="28" y="410">behind an InferencePool and a Service</text>
+<rect class="d-legend" x="16" y="434" width="1008" height="54" rx="8"/>
+<rect class="d-grp gw" x="32" y="444.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="58" y="453.8">the Envoy of the Gateway and its filters, in the order a request passes them</text>
+<line class="d-edge " x1="532.4000000000001" y1="450.0" x2="562.4000000000001" y2="450.0" marker-end="url(#m1-ah)"/>
+<text class="d-lg" x="570.4000000000001" y="453.8">request, or a call made while it is processed</text>
+<text class="d-lg" x="32" y="475.8">label on the right of a tile: who writes or installs it</text>
+</svg>

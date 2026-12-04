@@ -309,6 +309,174 @@ def migration_stages():
     return f
 
 
+# --- modes -----------------------------------------------------------------------
+
+EPP = ("ext_proc", "EPP", "KServe creates it", "picks the pod", "", "ext")
+MODE_LEGEND = (
+    ("line", "", "request, or a call made while it is processed"),
+    (None, "", "label on the right of a tile: who writes or installs it"),
+)
+
+
+def request_path_of_mode(pfx, label, title, accent, layers, to_pods, legend):
+    """The request path of one mode. The layers a request passes are stacked on the left in
+    the order it passes them, and a process that a layer calls is on the right of it.
+
+    A layer is (group label, accent, rows, label of the hop that leaves it). A row is
+    (kind, owner, text, accent, icon, side), and a row without a kind is a line of text
+    in an empty slot. A side is (label of the call, kind, owner, text, accent, icon). A
+    side without a label is called by the process above it and not by the row."""
+    L, GW, TW, SX, SW, ROW, TH = 16, 560, 536, 692, 332, 62, 54
+    # The request runs down a line right of the group labels, which would cover an arrowhead.
+    cx, edge_x = L + GW - 120, L + 12 + TW
+    f = Fig(pfx, 1040, 0, label)
+    f.title(L, 20, title, accent)
+    f.plain(cx - 60, 36, 120, 36, "Client")
+    y, prev, hop = 104, 72, None
+    for name, group_accent, rows, leaves in layers:
+        f.edge([(cx, prev), (cx, y)])
+        if hop:
+            f.pill(cx, (prev + y) / 2, hop)
+        h = len(rows) * ROW + 30
+        f.group(L, y, GW, h, name, group_accent)
+        for i, (kind, owner, text, tile_accent, icon, side) in enumerate(rows):
+            ty = y + 24 + i * ROW
+            mid = ty + TH / 2
+            if kind:
+                f.tile(L + 12, ty, TW, TH, kind, owner, [text], accent=tile_accent, icon=icon)
+            else:
+                f.text(L + GW / 2, mid + 4, text, anchor="middle")
+            if side:
+                call, side_kind, side_owner, side_text, side_accent, side_icon = side
+                f.tile(SX, ty, SW, TH, side_kind, side_owner, [side_text], accent=side_accent, icon=side_icon)
+                if call:
+                    f.edge([(edge_x, mid), (SX, mid)], both=True)
+                    f.pill((edge_x + SX) / 2, mid, call)
+                else:
+                    f.edge([(SX + SW / 2, ty - (ROW - TH)), (SX + SW / 2, ty)])
+        prev, hop = y + h, leaves
+        y = prev + 48
+    f.edge([(cx, prev), (cx, y)])
+    f.pill(cx, (prev + y) / 2, to_pods)
+    f.tile(L, y, GW, TH, "vLLM pods", "KServe creates them", ["behind an InferencePool and a Service"], icon="pool")
+    f.h = y + TH + 8
+    f.legend(legend)
+    return f
+
+
+@figure("mode-gateway-api", "Request path on Gateway API with Istio, for a service that is not published through MaaS")
+def mode_gateway_api():
+    return request_path_of_mode(
+        "m1",
+        "Request path of a KServe service on Gateway API with Istio, without MaaS. The request passes the Envoy "
+        "of the Gateway, where a Kuadrant filter authenticates it in the ODH build, an ext_proc filter that "
+        "Istio adds asks the EPP for a pod, and the router follows the HTTPRoute of the service to the picked "
+        "pod or to the workload Service.",
+        "GATEWAY API ON ISTIO, WITHOUT MAAS", "gw",
+        [("Gateway (Envoy, deployed by Istio)", "gw", [
+            ("Kuadrant filter", "ODH build: odh-model-controller",
+             "one AuthPolicy on the Gateway, with Kubernetes token and access review", "", "shield",
+             ("gRPC", "Authorino", "Kuadrant", "asks the Kubernetes API", "", "shield")),
+            ("ext_proc filter of the pool", "Istio adds it",
+             "active on the route rules that target an InferencePool", "", "ext", EPP),
+            ("Router and the HTTPRoute of the service", "KServe writes the route",
+             "path and model header rules, to the InferencePool or the Service", "", "route", None),
+        ], None)],
+        "to the picked pod, or the Service",
+        [("group", "gw", "the Envoy of the Gateway and its filters, in the order a request passes them"), *MODE_LEGEND],
+    )
+
+
+@figure("mode-maas-extproc", "Request path on a MaaS tenant Gateway, with the payload processor or Praxis as ext_proc servers")
+def mode_maas_extproc():
+    return request_path_of_mode(
+        "m2",
+        "Request path on a MaaS tenant Gateway. The Envoy of the Gateway runs five steps in order: an ext_proc "
+        "filter that calls a server which reads the model name from the body, the Kuadrant filter that calls "
+        "Authorino and Limitador, a second ext_proc filter that calls a server which removes credentials, the "
+        "ext_proc filter that asks the EPP, and the router that follows the HTTPRoute of the model. The two "
+        "servers are the payload processor or Praxis.",
+        "MAAS TENANT GATEWAY: PAYLOAD PROCESSING AS EXT_PROC", "gw",
+        [("Gateway (Envoy, deployed by Istio)", "gw", [
+            ("ext_proc filter ipp-pre", "EnvoyFilter payload-processing",
+             "request headers and the buffered body, before authentication", "", "ext",
+             ("ext_proc, TLS", "payload-pre-processing", "IPP or Praxis",
+              "sets X-Gateway-Model-Name from the body", "px", "ext")),
+            ("Kuadrant filter", "Kuadrant, from the MaaS policies",
+             "one AuthPolicy on the Gateway, one token limit per model HTTPRoute", "", "shield",
+             ("gRPC", "Authorino, Limitador", "Kuadrant",
+              "Authorino asks maas-api: key, subscription", "", "shield")),
+            ("ext_proc filter ipp", "EnvoyFilter payload-processing",
+             "request and response, after authentication", "", "ext",
+             ("ext_proc, TLS", "payload-processing", "IPP or Praxis",
+              "removes credentials and MaaS headers", "px", "ext")),
+            ("ext_proc filter of the pool", "Istio's, re-inserted by the EnvoyFilter",
+             "moved in front of the router, so it runs after the model header is set", "", "ext", EPP),
+            ("Router and the HTTPRoute of the model", "KServe writes the route",
+             "matches the model header, to the InferencePool or the Service", "", "route", None),
+        ], None)],
+        "to the picked pod, or the Service",
+        [("tile", "px", "Praxis, or the payload processor it replaces"),
+         ("group", "gw", "the Envoy of the Gateway and its filters, in order"), *MODE_LEGEND],
+    )
+
+
+@figure("mode-policy-engine", "Request path in the draft that replaces Kuadrant with the Praxis policy engine")
+def mode_policy_engine():
+    return request_path_of_mode(
+        "m3",
+        "Request path in the draft that replaces Kuadrant with the Praxis policy engine. The Envoy of the "
+        "Gateway calls one Praxis deployment over ext_proc, which reads the model name, runs the policy engine "
+        "and the payload filters, and asks maas-api for the key and the subscription. No Kuadrant filter is on "
+        "the path. The ext_proc filter of the pool and the router with the HTTPRoute of the model are as today.",
+        "DRAFT: THE PRAXIS POLICY ENGINE IN PLACE OF KUADRANT", "gw",
+        [("Gateway (Envoy, deployed by Istio)", "gw", [
+            ("ext_proc filter", "ai-gateway-controller",
+             "calls one Praxis deployment; the draft does not describe the Envoy side", "", "ext",
+             ("ext_proc", "Praxis ext_proc", "one per tenant",
+              "model name, policy engine, payload filters", "px", "ext")),
+            (None, None, "no Kuadrant filter on the inference path", "", None,
+             (None, "maas-api", "MaaS", "asked by the policy engine: key, subscription", "", "hex")),
+            ("ext_proc filter of the pool", "Istio adds it",
+             "where it runs relative to the Praxis filter is not described", "", "ext", EPP),
+            ("Router and the HTTPRoute of the model", "KServe writes the route",
+             "as today: Envoy follows the route and connects to the pod", "", "route", None),
+        ], None)],
+        "to the picked pod, or the Service",
+        [("tile", "px", "Praxis"),
+         ("group", "gw", "the Envoy of the Gateway and its filters, in order"), *MODE_LEGEND],
+    )
+
+
+@figure("mode-proxy", "Request path with Praxis as the proxy behind the tenant Gateway")
+def mode_proxy():
+    return request_path_of_mode(
+        "m4",
+        "Request path with Praxis as the proxy behind the tenant Gateway. The Envoy of the Gateway has one "
+        "forwarding route to the Service of the Praxis proxy of the tenant. The proxy runs a policy filter, "
+        "selects the backend by the model name in the body, asks the EPP over ext_proc and connects to the "
+        "picked pod or to the workload Service.",
+        "DECIDED: PRAXIS AS THE PROXY BEHIND THE TENANT GATEWAY", "px",
+        [("Tenant Gateway (Envoy, deployed by Istio)", "gw", [
+            ("Router and one forwarding route", "ai-gateway-controller writes the route",
+             "every model request of the tenant, to the Service of the proxy", "", "route", None),
+        ], "HTTP to the Service of the proxy"),
+         ("Praxis proxy of the tenant (deployed by gateway-controller)", "px", [
+            ("Policy filter", "maas-controller writes the Policy",
+             "authentication and token limits, inside the proxy process", "px", "shield", None),
+            ("Routing by model name", "ai-gateway-controller writes it",
+             "reads the model from the body and selects the backend of that model", "px", "route", None),
+            ("EPP client", "a Praxis filter",
+             "for the request paths that KServe reports as going through the EPP", "px", "ext", EPP),
+            ("Upstream connection", "Praxis",
+             "to the picked pod or the workload Service, with TLS from the proxy config", "px", "hex", None),
+         ], None)],
+        "to the picked pod, or the Service",
+        [("tile", "px", "Praxis"), ("group", "gw", "the Envoy of the Gateway"),
+         ("group", "px", "the Praxis proxy and its filters, in order"), *MODE_LEGEND],
+    )
+
+
 # --- cr-relationships ------------------------------------------------------------
 
 @figure("relationships-today", "Custom resources today, on Gateway API with Kuadrant")
