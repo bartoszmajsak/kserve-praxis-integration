@@ -1,0 +1,204 @@
+<svg viewBox="0 0 1040 616" role="img" aria-label="The processes behind one request. The Envoy of the Gateway runs up to six steps. Five of them call another process: the two shared Praxis ext_proc servers, Authorino and Limitador, the Praxis server for external models and the EPP. Authorino calls maas-api, which needs Postgres and the Kubernetes API. The Praxis servers need NeMo Guardrails and the files AGC renders. The last step connects to the pod or to the provider." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="c2-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="c2-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="c2-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="c2-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="c2-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="c2-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="c2-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="c2-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="c2-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="c2-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="c2-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+</defs>
+<style>
+.d-tile { fill: #ffffff; }
+.d-tile-b { fill: none; stroke: #8492a2; stroke-width: 1.2; }
+.d-tile-b.gw { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.px { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.warn { stroke: #c0352b; stroke-width: 1.6; }
+.d-head { fill: #eaeef3; }
+.d-head.gw { fill: #e3e9f3; }
+.d-head.px { fill: #dfeeea; }
+.d-head.warn { fill: #f7e5e3; }
+.d-kind { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12.5px; font-weight: 600; }
+.d-kind.gw { fill: #2459a6; } .d-kind.px { fill: #0b7d60; } .d-kind.warn { fill: #c0352b; }
+.d-own { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; }
+.d-ico { color: #586574; }
+.d-ico.gw { color: #2459a6; } .d-ico.px { color: #0b7d60; } .d-ico.warn { color: #c0352b; }
+.d-grp { fill: #e3e8ed; stroke: #8492a2; stroke-width: 1.2; stroke-dasharray: 7 4; }
+.d-grp.gw { fill: #dee5ef; stroke: #2459a6; }
+.d-grp.px { fill: #dce8e9; stroke: #0b7d60; }
+.d-tab { fill: #8492a2; } .d-tab.gw { fill: #2459a6; } .d-tab.px { fill: #0b7d60; }
+.d-tabt { fill: #ffffff; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight: 600; }
+.d-pill { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-pill.warn { stroke: #c0352b; } .d-pill.px { stroke: #0b7d60; }
+.d-pillt { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; font-weight: 500; }
+.d-pillt.warn { fill: #c0352b; } .d-pillt.px { fill: #0b7d60; }
+.d-t { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 13px; font-weight: 600; }
+.d-s { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; }
+.d-moved { fill: #c0352b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; font-weight: 600; }
+.d-title { font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+.d-title.gw { fill: #2459a6; } .d-title.px { fill: #0b7d60; } .d-title.warn { fill: #c0352b; }
+.d-edge { stroke: #16202b; stroke-width: 1.3; fill: none; }
+.d-edge.warn { stroke: #c0352b; stroke-width: 2; }
+.d-edge.px { stroke: #0b7d60; stroke-width: 2; }
+.d-edge.dash { stroke-dasharray: 5 4; }
+.d-ah { fill: #16202b; } .d-ah.warn { fill: #c0352b; } .d-ah.px { fill: #0b7d60; }
+.d-rule { stroke: #d6dce4; stroke-width: 1; }
+.d-legend { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-lg { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; }
+.d-tile-b.ks { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.maas { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.gc { stroke: #6b46c1; stroke-width: 1.6; }
+.d-tile-b.agc { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.ks { fill: #e3e9f3; }
+.d-head.maas { fill: #dfeeea; }
+.d-head.gc { fill: #ece7f7; }
+.d-head.agc { fill: #ede7d9; }
+.d-kind.ks { fill: #2459a6; } .d-kind.maas { fill: #0b7d60; }
+.d-kind.gc { fill: #6b46c1; } .d-kind.agc { fill: #8a6100; }
+.d-pill.maas { stroke: #0b7d60; }
+.d-pillt.maas { fill: #0b7d60; }
+.d-edge.maas { stroke: #0b7d60; stroke-width: 2; }
+.d-ah.maas { fill: #0b7d60; }
+.d-rail { stroke: #8492a2; stroke-width: 1.5; fill: none; }
+.d-rail.warn { stroke: #c0352b; stroke-width: 2; }
+</style>
+<rect width="1040" height="616" fill="#ffffff"/>
+<rect class="d-grp " x="728" y="44" width="296" height="512" rx="12"/>
+<rect class="d-grp " x="372" y="44" width="320" height="512" rx="12"/>
+<rect class="d-grp " x="16" y="44" width="320" height="512" rx="12"/>
+<polyline class="d-edge " points="324,101 384,101" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="324,183 384,183" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="324,265 384,265" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="324,347 384,347" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="324,429 384,429" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="324,511 384,511" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="680,183 740,183" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="680,265 740,265" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="680,347 740,347" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="680,429 740,429" marker-end="url(#c2-ah)"/>
+<polyline class="d-edge " points="876.0,150 876.0,134" marker-end="url(#c2-ah)"/>
+<rect class="d-tile" x="28" y="68" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M28.6 92V76Q28.6 68.6 36 68.6H316Q323.4 68.6 323.4 76V92Z"/>
+<rect class="d-tile-b " x="28" y="68" width="296" height="66" rx="8"/>
+<text class="d-kind " x="40" y="84.5">ext_proc ipp-pre</text>
+<text class="d-s" x="40" y="110">fails closed, body buffered</text>
+<rect class="d-tile" x="384" y="68" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head agc" d="M384.6 92V76Q384.6 68.6 392 68.6H672Q679.4 68.6 679.4 76V92Z"/>
+<rect class="d-tile-b agc" x="384" y="68" width="296" height="66" rx="8"/>
+<text class="d-kind agc" x="396" y="84.5">payload-pre-processing</text>
+<text class="d-own" x="670" y="84" text-anchor="end">Praxis</text>
+<text class="d-s" x="396" y="110">model name from the body</text>
+<text class="d-s" x="396" y="126">into a header</text>
+<rect class="d-tile" x="28" y="150" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M28.6 174V158Q28.6 150.6 36 150.6H316Q323.4 150.6 323.4 158V174Z"/>
+<rect class="d-tile-b " x="28" y="150" width="296" height="66" rx="8"/>
+<text class="d-kind " x="40" y="166.5">Kuadrant filter</text>
+<text class="d-s" x="40" y="192">authentication, then token limit</text>
+<rect class="d-tile" x="384" y="150" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M384.6 174V158Q384.6 150.6 392 150.6H672Q679.4 150.6 679.4 158V174Z"/>
+<rect class="d-tile-b " x="384" y="150" width="296" height="66" rx="8"/>
+<text class="d-kind " x="396" y="166.5">Authorino, Limitador</text>
+<text class="d-own" x="670" y="166" text-anchor="end">Kuadrant</text>
+<text class="d-s" x="396" y="192">one AuthPolicy per Gateway,</text>
+<text class="d-s" x="396" y="208">one token limit per model</text>
+<rect class="d-tile" x="28" y="232" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M28.6 256V240Q28.6 232.6 36 232.6H316Q323.4 232.6 323.4 240V256Z"/>
+<rect class="d-tile-b " x="28" y="232" width="296" height="66" rx="8"/>
+<text class="d-kind " x="40" y="248.5">ext_proc ipp</text>
+<text class="d-s" x="40" y="274">fails closed, response streamed</text>
+<rect class="d-tile" x="384" y="232" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head agc" d="M384.6 256V240Q384.6 232.6 392 232.6H672Q679.4 232.6 679.4 240V256Z"/>
+<rect class="d-tile-b agc" x="384" y="232" width="296" height="66" rx="8"/>
+<text class="d-kind agc" x="396" y="248.5">payload-processing</text>
+<text class="d-own" x="670" y="248" text-anchor="end">Praxis</text>
+<text class="d-s" x="396" y="274">strips MaaS headers, usage,</text>
+<text class="d-s" x="396" y="290">guardrails, API translation</text>
+<rect class="d-tile" x="28" y="314" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M28.6 338V322Q28.6 314.6 36 314.6H316Q323.4 314.6 323.4 322V338Z"/>
+<rect class="d-tile-b " x="28" y="314" width="296" height="66" rx="8"/>
+<text class="d-kind " x="40" y="330.5">ext_proc external-model</text>
+<text class="d-s" x="40" y="356">two filters, only on routes</text>
+<text class="d-s" x="40" y="372">of external models</text>
+<rect class="d-tile" x="384" y="314" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head agc" d="M384.6 338V322Q384.6 314.6 392 314.6H672Q679.4 314.6 679.4 322V338Z"/>
+<rect class="d-tile-b agc" x="384" y="314" width="296" height="66" rx="8"/>
+<text class="d-kind agc" x="396" y="330.5">external-model ext_proc</text>
+<text class="d-own" x="670" y="330" text-anchor="end">Praxis</text>
+<text class="d-s" x="396" y="356">picks the provider,</text>
+<text class="d-s" x="396" y="372">injects its credential</text>
+<rect class="d-tile" x="28" y="396" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M28.6 420V404Q28.6 396.6 36 396.6H316Q323.4 396.6 323.4 404V420Z"/>
+<rect class="d-tile-b " x="28" y="396" width="296" height="66" rx="8"/>
+<text class="d-kind " x="40" y="412.5">ext_proc of the pool</text>
+<text class="d-s" x="40" y="438">only on routes to an InferencePool</text>
+<rect class="d-tile" x="384" y="396" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head ks" d="M384.6 420V404Q384.6 396.6 392 396.6H672Q679.4 396.6 679.4 404V420Z"/>
+<rect class="d-tile-b ks" x="384" y="396" width="296" height="66" rx="8"/>
+<text class="d-kind ks" x="396" y="412.5">EPP</text>
+<text class="d-own" x="670" y="412" text-anchor="end">KServe</text>
+<text class="d-s" x="396" y="438">picks the pod, fails open</text>
+<rect class="d-tile" x="28" y="478" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M28.6 502V486Q28.6 478.6 36 478.6H316Q323.4 478.6 323.4 486V502Z"/>
+<rect class="d-tile-b " x="28" y="478" width="296" height="66" rx="8"/>
+<text class="d-kind " x="40" y="494.5">Router</text>
+<text class="d-s" x="40" y="520">HTTPRoute of the model</text>
+<rect class="d-tile" x="384" y="478" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M384.6 502V486Q384.6 478.6 392 478.6H672Q679.4 478.6 679.4 486V502Z"/>
+<rect class="d-tile-b " x="384" y="478" width="296" height="66" rx="8"/>
+<text class="d-kind " x="396" y="494.5">vLLM pod, or the provider</text>
+<text class="d-s" x="396" y="520">Envoy opens this connection</text>
+<rect class="d-tab " x="30" y="34" width="148" height="20" rx="5"/>
+<text class="d-tabt" x="104.0" y="48" text-anchor="middle">Envoy of the Gateway</text>
+<rect class="d-tab " x="386" y="34" width="167" height="20" rx="5"/>
+<text class="d-tabt" x="469.5" y="48" text-anchor="middle">Called for each request</text>
+<rect class="d-tab " x="742" y="34" width="116" height="20" rx="5"/>
+<text class="d-tabt" x="800.0" y="48" text-anchor="middle">What those need</text>
+<rect class="d-tile" x="740" y="68" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M740.6 92V76Q740.6 68.6 748 68.6H1004Q1011.4 68.6 1011.4 76V92Z"/>
+<rect class="d-tile-b " x="740" y="68" width="272" height="66" rx="8"/>
+<text class="d-kind " x="752" y="84.5">Postgres</text>
+<text class="d-s" x="752" y="110">API key lookup by hash</text>
+<rect class="d-tile" x="740" y="150" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head maas" d="M740.6 174V158Q740.6 150.6 748 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
+<rect class="d-tile-b maas" x="740" y="150" width="272" height="66" rx="8"/>
+<text class="d-kind maas" x="752" y="166.5">maas-api</text>
+<text class="d-own" x="1002" y="166" text-anchor="end">MaaS</text>
+<text class="d-s" x="752" y="192">validates the key, selects the</text>
+<text class="d-s" x="752" y="208">subscription, cached 60 s</text>
+<rect class="d-tile" x="740" y="232" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M740.6 256V240Q740.6 232.6 748 232.6H1004Q1011.4 232.6 1011.4 240V256Z"/>
+<rect class="d-tile-b " x="740" y="232" width="272" height="66" rx="8"/>
+<text class="d-kind " x="752" y="248.5">NeMo Guardrails</text>
+<text class="d-s" x="752" y="274">when a guardrail is attached</text>
+<rect class="d-tile" x="740" y="314" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head agc" d="M740.6 338V322Q740.6 314.6 748 314.6H1004Q1011.4 314.6 1011.4 322V338Z"/>
+<rect class="d-tile-b agc" x="740" y="314" width="272" height="66" rx="8"/>
+<text class="d-kind agc" x="752" y="330.5">Overlay and credentials</text>
+<text class="d-own" x="1002" y="330" text-anchor="end">AGC</text>
+<text class="d-s" x="752" y="356">a ConfigMap and the Secrets</text>
+<text class="d-s" x="752" y="372">of the providers, mounted</text>
+<rect class="d-tile" x="740" y="396" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+<path class="d-head " d="M740.6 420V404Q740.6 396.6 748 396.6H1004Q1011.4 396.6 1011.4 404V420Z"/>
+<rect class="d-tile-b " x="740" y="396" width="272" height="66" rx="8"/>
+<text class="d-kind " x="752" y="412.5">Kubernetes API</text>
+<text class="d-s" x="752" y="438">EPP and maas-api informers,</text>
+<text class="d-s" x="752" y="454">token review by Authorino</text>
+<rect class="d-legend" x="16" y="572" width="1008" height="32" rx="8"/>
+<rect class="d-tile" x="32" y="582.0" width="18" height="12" rx="3"/>
+<rect class="d-tile-b agc" x="32" y="582.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="58" y="591.8">applied by AGC</text>
+<rect class="d-tile" x="166.60000000000002" y="582.0" width="18" height="12" rx="3"/>
+<rect class="d-tile-b ks" x="166.60000000000002" y="582.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="192.60000000000002" y="591.8">applied by KServe</text>
+<rect class="d-tile" x="318.90000000000003" y="582.0" width="18" height="12" rx="3"/>
+<rect class="d-tile-b maas" x="318.90000000000003" y="582.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="344.90000000000003" y="591.8">applied by maas-controller</text>
+<line class="d-edge " x1="524.3000000000001" y1="588.0" x2="554.3000000000001" y2="588.0" marker-end="url(#c2-ah)"/>
+<text class="d-lg" x="562.3000000000001" y="591.8">calls or reads</text>
+<rect class="d-grp " x="670.9000000000001" y="582.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="696.9000000000001" y="591.8">where it runs in the path</text>
+</svg>

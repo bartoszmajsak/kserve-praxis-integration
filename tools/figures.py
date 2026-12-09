@@ -864,3 +864,111 @@ def resources_external_status():
         ("group", "", "namespace"),
     ])
     return f
+
+
+@figure("install-chain", "Which operator installs which controller, and what each controller applies per tenant")
+def install_chain():
+    f = Fig("c1", 1040, 530,
+            "Who installs whom. The DataScienceCluster makes opendatahub-operator create the AIGateway resource "
+            "and install KServe and odh-model-controller. ai-gateway-operator installs maas-controller and "
+            "ai-gateway-controller together, and the Grid operator. Per tenant, maas-controller applies maas-api "
+            "and the policies, and ai-gateway-controller applies the Praxis ext_proc servers. Istio, Kuadrant, "
+            "Postgres and NeMo Guardrails are installed separately.")
+    w, h = 220, 70
+    xs = (20, 280, 540, 800)
+    f.tile(xs[0], 30, w, h, "DataScienceCluster", "admin", ["components.aigateway: Managed"])
+    f.tile(xs[1], 30, w, h, "opendatahub-operator", None, ["creates the AIGateway resource"])
+    f.tile(xs[2], 30, w, h, "AIGateway", None, ["modelsAsAService, aiGrid,", "batchGateway"])
+    f.tile(xs[3], 30, w, h, "ai-gateway-operator", None, ["applies vendored manifests,", "pinned per branch"])
+    for a, b in zip(xs, xs[1:]):
+        f.edge([(a + w, 65), (b, 65)])
+
+    f.group(8, 150, 244, 240, "Model serving")
+    f.tile(xs[0], 174, w, h, "KServe controller", None, ["LLMInferenceService: route,", "pool, EPP, workload"], "ks")
+    f.tile(xs[0], 304, w, h, "odh-model-controller", None, ["gateway auth for KServe,", "Grid InferenceProvider"], "gc")
+    f.edge([(xs[1] + 30, 100), (xs[1] + 30, 124), (130, 124), (130, 150)])
+
+    f.group(268, 150, 764, 110, "Installed by ai-gateway-operator")
+    f.tile(xs[1], 174, w, h, "maas-controller", "modelsAsAService", ["tenants, policies, model status"], "maas")
+    f.tile(xs[2], 174, w, h, "ai-gateway-controller", "same toggle", ["Praxis ext_proc, external models"], "agc")
+    f.tile(xs[3], 174, w, h, "Grid operator", "aiGrid", ["grid.praxis.fast resources"])
+    f.edge([(xs[3] + 110, 100), (xs[3] + 110, 150)])
+
+    f.group(268, 284, 504, 106, "Applied per tenant")
+    f.tile(xs[1], 304, w, h, "maas-api and policies", "MaaS", ["payload processor when the", "tenant selects ipp"], "maas")
+    f.tile(xs[2], 304, w, h, "Praxis ext_proc", "AGC", ["two Deployments, a third for", "external models, EnvoyFilters"], "agc")
+    f.edge([(xs[1] + 110, 244), (xs[1] + 110, 304)])
+    f.edge([(xs[2] + 110, 244), (xs[2] + 110, 304)])
+
+    f.group(8, 420, 1024, 90, "Needed on the cluster, installed separately")
+    f.tile(xs[0], 440, w, 54, "Gateway API on Istio", None, ["implements the Gateway"])
+    f.tile(xs[1], 440, w, 54, "Kuadrant", None, ["Authorino and Limitador"])
+    f.tile(xs[2], 440, w, 54, "Postgres", None, ["API keys of maas-api"])
+    f.tile(xs[3], 440, w, 54, "NeMo Guardrails", None, ["only for guardrails"])
+    f.h = 520
+    f.legend([
+        ("tile", "ks", "KServe"),
+        ("tile", "gc", "odh-model-controller"),
+        ("tile", "maas", "MaaS, and what it applies"),
+        ("tile", "agc", "AGC, and what it applies"),
+        ("line", "", "creates, installs or applies"),
+    ])
+    return f
+
+
+@figure("runtime-deps", "Processes behind one request on a MaaS tenant Gateway and what each of them needs")
+def runtime_deps():
+    f = Fig("c2", 1040, 580,
+            "The processes behind one request. The Envoy of the Gateway runs up to six steps. Five of them "
+            "call another process: the two shared Praxis ext_proc servers, Authorino and "
+            "Limitador, the Praxis server for external models and the EPP. Authorino calls maas-api, which "
+            "needs Postgres and the Kubernetes API. The Praxis servers need NeMo Guardrails and the files AGC "
+            "renders. The last step connects to the pod or to the provider.")
+    c1, c2, c3, w, w3, h, pitch, y0 = 28, 384, 740, 296, 272, 66, 82, 68
+    rows = [
+        ("ext_proc ipp-pre", ["fails closed, body buffered"], "",
+         "payload-pre-processing", "Praxis", ["model name from the body", "into a header"], "agc"),
+        ("Kuadrant filter", ["authentication, then token limit"], "",
+         "Authorino, Limitador", "Kuadrant", ["one AuthPolicy per Gateway,", "one token limit per model"], ""),
+        ("ext_proc ipp", ["fails closed, response streamed"], "",
+         "payload-processing", "Praxis", ["strips MaaS headers, usage,", "guardrails, API translation"], "agc"),
+        ("ext_proc external-model", ["two filters, only on routes", "of external models"], "",
+         "external-model ext_proc", "Praxis", ["picks the provider,", "injects its credential"], "agc"),
+        ("ext_proc of the pool", ["only on routes to an InferencePool"], "",
+         "EPP", "KServe", ["picks the pod, fails open"], "ks"),
+        ("Router", ["HTTPRoute of the model"], "",
+         "vLLM pod, or the provider", None, ["Envoy opens this connection"], ""),
+    ]
+    for i, (k1, s1, a1, k2, o2, s2, a2) in enumerate(rows):
+        y = y0 + i * pitch
+        f.tile(c1, y, w, h, k1, None, s1, a1)
+        f.tile(c2, y, w, h, k2, o2, s2, a2)
+        f.edge([(c1 + w, y + 33), (c2, y + 33)])
+    bottom = y0 + 6 * pitch - (pitch - h) + 12
+    f.group(16, 44, 320, bottom - 44, "Envoy of the Gateway")
+    f.group(372, 44, 320, bottom - 44, "Called for each request")
+    f.group(728, 44, 296, bottom - 44, "What those need")
+
+    def need(row, kind, owner, subs, accent=""):
+        y = y0 + row * pitch
+        f.tile(c3, y, w3, h, kind, owner, subs, accent)
+        return y
+
+    pg = need(0, "Postgres", None, ["API key lookup by hash"])
+    api = need(1, "maas-api", "MaaS", ["validates the key, selects the", "subscription, cached 60 s"], "maas")
+    need(2, "NeMo Guardrails", None, ["when a guardrail is attached"])
+    need(3, "Overlay and credentials", "AGC", ["a ConfigMap and the Secrets", "of the providers, mounted"], "agc")
+    need(4, "Kubernetes API", None, ["EPP and maas-api informers,", "token review by Authorino"])
+    for row in (1, 2, 3, 4):
+        y = y0 + row * pitch + 33
+        f.edge([(c2 + w, y), (c3, y)])
+    f.edge([(c3 + w3 / 2, api), (c3 + w3 / 2, pg + h)])
+    f.h = bottom + 12
+    f.legend([
+        ("tile", "agc", "applied by AGC"),
+        ("tile", "ks", "applied by KServe"),
+        ("tile", "maas", "applied by maas-controller"),
+        ("line", "", "calls or reads"),
+        ("group", "", "where it runs in the path"),
+    ])
+    return f

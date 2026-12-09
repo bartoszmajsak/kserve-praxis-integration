@@ -1,6 +1,7 @@
 {
   "external-control-plane": "462786d2556fb5a7248145fcba53eada95f153af116071249f0d2531f4dc0e7c",
   "external-request-path": "8aeca3d73bcfd7ab3977187906839b033f9cb2e26568ed5882d66ec805cd1b23",
+  "install-chain": "f1d39ace82b6e1c8fe1dc84ac9576cceb43400fc9bb413a44218f6650024ccaf",
   "migration-stages": "d2153fceefeede6ef09fc2fc5c34280b01ba94d0728579e350e37cdc7ef32d95",
   "mode-gateway-api": "4a568bc3f28d2f06836b17989d712d2fd5b911ad048636238554d59435ba93f1",
   "mode-maas-extproc": "31b58e0cdd4eb0dce70d649b9c350a1697918925f6c57f9011258d7944b0a0e5",
@@ -13,5 +14,6 @@
   "request-path": "01b47b7f1835aae1cd06546d30704f4b924fddbf040f9716ce9835cf5cbe98f2",
   "resources-external-status": "cf4c3a95ebd30f0379df0e4eb8cbec0029b4b07a7f146e82277f16bb79926140",
   "resources-model-extras": "69aa7885806a2d0e6e43987f32390c2fd40e1e7c5702998c13d76744977979b9",
-  "resources-tenant": "ce7b450c1cda5313bf1b3789a91d5b3e6bcfd675783675aa4705e77540ac823b"
+  "resources-tenant": "ce7b450c1cda5313bf1b3789a91d5b3e6bcfd675783675aa4705e77540ac823b",
+  "runtime-deps": "e181d288ebfac6bf81f6a469b17aaa20323bb222926e45719a27ac722b321dab"
 }

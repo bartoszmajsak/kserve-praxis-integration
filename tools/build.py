@@ -80,6 +80,12 @@ PAGES = (
         "Envoy to Praxis means for the objects that configure Istio.",
     ),
     Page(
+        "components",
+        "The controllers and servers behind a MaaS tenant: who installs which, which Praxis repositories are "
+        "involved, the processes a request passes and what happens when one of them does not answer.",
+        COMPONENT_MAP_TITLE,
+    ),
+    Page(
         "resources",
         "The custom resources of MaaS, KServe, AGC and odh-model-controller as they are today: who writes "
         "which object for a tenant and for a model, which controller reacts to which change, and what one "

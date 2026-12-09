@@ -1,0 +1,207 @@
+<title>Components</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Component map · repositories read 2026-12-05</div>
+  <h1>Components and runtime dependencies</h1>
+  <p class="lede">A model on a MaaS tenant is served by five controllers and, for each request, by up to nine processes besides Envoy. Praxis is two or three of them, as <code>ext_proc</code> servers and not as the proxy.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Install</span>
+    <span class="a">One toggle installs two controllers</span>
+    <p><code>modelsAsAService</code> on the <code>AIGateway</code> resource installs maas-controller and AGC together. Neither is complete without the other on a tenant that uses Praxis.</p>
+  </div>
+  <div>
+    <span class="q">Request</span>
+    <span class="a">The <code>ext_proc</code> servers fail closed, the EPP fails open</span>
+    <p>A Praxis server that does not answer fails the request. An EPP that does not answer is skipped. The answers of <code>maas-api</code> are cached for 60 seconds.</p>
+  </div>
+  <div>
+    <span class="q">Praxis</span>
+    <span class="a">Praxis runs as <code>ext_proc</code> servers, not as the proxy</span>
+    <p>The filters of Praxis run inside <code>praxis-extproc</code> behind the Envoy of the Gateway. The proxy itself and its gateway controller are not deployed on a tenant.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>The components</h2>
+    <p>Three repositories hold most of the code: MaaS, AGC and KServe. The others are either a server that one of those controllers applies or an operator that installs them.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Component</th><th>Repository</th><th>What it does</th><th>How it runs</th></tr></thead>
+      <tbody>
+        <tr><td>maas-controller</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go"><code>models-as-a-service</code></a></td><td>Reconciles <code>AITenant</code>, <code>MaasTenantConfig</code>, <code>MaaSModelRef</code>, <code>MaaSAuthPolicy</code> and <code>MaaSSubscription</code>. Applies <code>maas-api</code> and the Kuadrant policies per tenant, and the payload processor for a tenant that selects it.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>maas-api</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go"><code>models-as-a-service</code></a></td><td>Serves API keys, subscriptions and the model list. Authorino calls it for every request that is not cached.</td><td>One Deployment per tenant, applied by maas-controller.</td></tr>
+        <tr><td>maas-discovery</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-discovery/README.md"><code>models-as-a-service</code></a></td><td>Lists tenants and their Gateway addresses on <code>GET /v1/tenants</code>.</td><td>Off by default (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/deployment/base/maas-controller/default/params.env#L7"><code>params.env:7</code></a>).</td></tr>
+        <tr><td>ai-gateway-controller (AGC)</td><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go"><code>ai-gateway-controller</code></a></td><td>Applies the Praxis <code>ext_proc</code> servers per tenant. Reconciles <code>ExternalModel</code>, <code>ExternalProvider</code> and <code>AIGuardrail</code>, and the sign-in proxy of the consumer portal.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>praxis-extproc</td><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml"><code>praxis-extproc</code></a></td><td>An Envoy <code>ext_proc</code> server that runs Praxis filter chains. It reads its chains from files that AGC renders.</td><td>Two Deployments per tenant, and a third while the tenant serves an external model. Applied by AGC.</td></tr>
+        <tr><td>Payload processor (IPP)</td><td><a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/cmd/controllers.go"><code>ai-gateway-payload-processing</code></a></td><td>The <code>ext_proc</code> server that Praxis replaces. It also runs reconcilers for <code>ExternalModel</code> and <code>ExternalProvider</code> in the same process.</td><td>Applied by maas-controller for a tenant annotated <code>ipp</code>.</td></tr>
+        <tr><td>KServe LLMInferenceService controller</td><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go"><code>kserve</code></a> and <a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go"><code>opendatahub-io/kserve</code></a></td><td>Reconciles a <code>LLMInferenceService</code> into the workload, the <code>InferencePool</code>, the EPP and the HTTPRoute. The ODH build adds Istio <code>DestinationRule</code>s and the check for the <code>AuthPolicy</code> CRD.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>odh-model-controller</td><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go"><code>odh-model-controller</code></a></td><td>Writes authentication for KServe on a Gateway (<code>AuthPolicy</code>, <code>EnvoyFilter</code>), the anonymous route policy, and the Grid <code>InferenceProvider</code> of a service.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>ai-gateway-operator</td><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go"><code>ai-gateway-operator</code></a></td><td>Reconciles the <code>AIGateway</code> resource and applies the manifests of maas-controller, AGC, the Grid operator and the batch gateway, each vendored at a pinned commit.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>EPP</td><td>llm-d router</td><td>The endpoint picker of a service. Envoy asks it which pod serves a request.</td><td>One Deployment per service whose scheduler KServe manages, that is with a scheduler template and no referenced pool (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/scheduler.go#L210-L216"><code>scheduler.go:210-216</code></a>).</td></tr>
+        <tr><td>Platform</td><td>installed separately</td><td>Gateway API on Istio implements the Gateway. Kuadrant turns <code>AuthPolicy</code> and <code>TokenRateLimitPolicy</code> into Authorino and Limitador configuration and a wasm filter in Envoy. Postgres stores the API keys. NeMo Guardrails runs the checks of an <code>AIGuardrail</code>.</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Praxis repositories</h2>
+    <p>"Praxis" names six repositories. One of them runs in a MaaS tenant today, and it embeds two more.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Repository</th><th>What it is</th><th>In a MaaS tenant today</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/praxis-proxy/praxis/blob/77fbb7f518f9f0d099e780a7a20202884f9eca1f/README.md"><code>praxis-proxy/praxis</code></a></td><td>The proxy framework and its core filters.</td><td>As a library inside praxis-extproc, version 0.7.4 (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L65-L66"><code>Cargo.toml:65-66</code></a>). Not as a proxy.</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/llmisvc_model_provider_resolver.md"><code>praxis-proxy/ai</code></a></td><td>The AI filters: API translation, credentials, guardrails, usage, routing between providers.</td><td>Inside praxis-extproc, at the tag <code>v0.9.0</code> (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L58-L59"><code>Cargo.toml:58-59</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L16-L38"><code>opendatahub-io/praxis-extproc</code></a></td><td>The <code>ext_proc</code> server. A default <code>cargo build</code> includes <code>aws-sigv4</code>, <code>policy-engine</code> and <code>responses-full</code>. The container image is built with the FIPS set, <code>responses</code>, <code>aws-sigv4</code> and <code>store-postgres-cert-auth</code>, so it has no policy engine (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Containerfile#L20-L40"><code>Containerfile:20-40</code></a>).</td><td>Yes. AGC vendors its manifests at <code>242fbfdb</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/hack/scripts/get-manifests.sh#L13"><code>get-manifests.sh:13</code></a>) and takes the image from a flag (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L91-L92"><code>main.go:91-92</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/policy/blob/361af132f52044968567732e5ef34319c67eca20/README.md"><code>praxis-proxy/policy</code></a></td><td>The policy engine, a filter with JWT, OAuth and Valkey plugins.</td><td>Not in the container image, which is built without it. AGC renders no <code>policy</code> filter into the chains.</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/gateway-controller/blob/85ce35ec879ffc51cabb0e72549cce1f8ec1e55a/README.md"><code>praxis-proxy/gateway-controller</code></a></td><td>The control plane for Praxis as a proxy: it reconciles a <code>Proxy</code> resource into a Deployment and its configuration.</td><td>No. It is the subject of the <a href="decision.html">Decision</a>.</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/grid/blob/7ca1f2ffd1f1656b523239ed9377d27331589d61/README.md"><code>praxis-proxy/grid</code></a></td><td>AI Grid Network: an operator that tracks inference providers across clusters and publishes routing state for gateways.</td><td>Only when <code>aiGrid</code> is enabled. ai-gateway-operator installs the operator, and odh-model-controller writes an <code>InferenceProvider</code> per service and Gateway.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Installation</h2>
+    <p>The components are installed by two operators in sequence, and then two of the installed controllers apply more workloads per tenant. We found that AGC has no switch of its own: it follows the toggle of MaaS.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <!-- figure: install-chain -->
+    </div>
+    <figcaption>Which operator installs which controller, and what the controllers apply for a tenant. The bottom row is what has to be on the cluster already.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>The admin sets <code>aigateway</code> to <code>Managed</code> in the <code>DataScienceCluster</code>. opendatahub-operator creates the <code>AIGateway</code> resource <code>default-aigateway</code> (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md#L57"><code>integration-opendatahub-operator.md:57</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L26"><code>aigateway_types.go:26</code></a>).</li>
+          <li>ai-gateway-operator has three toggles: <code>batchGateway</code>, <code>modelsAsAService</code> and <code>aiGrid</code> (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L34-L39"><code>aigateway_types.go:34-39</code></a>). It applies manifests that are copied into its own repository at a pinned commit per component (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L177-L182"><code>get-manifests.sh:177-182</code></a>).</li>
+          <li><code>modelsAsAService</code> adds the manifests of AGC next to those of maas-controller. AGC has no management state of its own. It stays installed while MaaS is removed, because the Praxis servers may still serve traffic (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L324-L329"><code>aigateway.go:324-329</code></a>).</li>
+          <li>maas-controller applies <code>maas-api</code> and the policies for each tenant, and the payload processor only for a tenant that selects it.</li>
+          <li>AGC applies the Praxis servers for each tenant, from manifests of praxis-extproc that are copied into AGC at a pinned commit (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/hack/scripts/get-manifests.sh#L12-L13"><code>get-manifests.sh:12-13</code></a>).</li>
+          <li>KServe and odh-model-controller are installed by opendatahub-operator as part of model serving. They do not know about the <code>AIGateway</code> resource.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="prose">
+    <h3>What is pinned where</h3>
+    <p>What runs on a cluster is the pinned commit, not <code>main</code>. The operator records a pin for ODH and one for the release branch, and its script notes that only the ODH pins are used for packaging today, so those manifests also reach the product image (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L167-L172"><code>get-manifests.sh:167-172</code></a>). In RHOAI 3.5 AGC is not deployed and maas-controller applies the payload processor for every tenant (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md#L250"><code>DESIGN.md:250</code></a>).</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Component</th><th>Read here</th><th>ODH pin</th><th>Release pin</th></tr></thead>
+      <tbody>
+        <tr><td>maas-controller and maas-api</td><td><code>78117478</code></td><td><code>stable@d12ab12f</code>, 2026-12-01</td><td><code>rhoai-3.6@9a990882</code>, 2026-11-26</td></tr>
+        <tr><td>AGC</td><td><code>90795f9b</code></td><td><code>stable@1cde7a6d</code></td><td><code>rhoai-3.6@572aadf1</code></td></tr>
+        <tr><td>praxis-extproc manifests</td><td><code>242fbfdb</code> in AGC</td><td><code>242fbfdb</code> in that AGC commit</td><td><code>242fbfdb</code> in that AGC commit</td></tr>
+        <tr><td>Grid operator</td><td>not read</td><td><code>main@674d3a5f</code></td><td><code>rhoai-3.6@c863e173</code></td></tr>
+        <tr><td>Batch gateway operator</td><td>not read</td><td><code>main@e39d7eb1</code></td><td><code>rhoai-3.7-ea.1@f7e36d07</code></td></tr>
+        <tr><td>maas-discovery</td><td>in the repository, off by default</td><td>cannot be enabled</td><td>cannot be enabled</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The operator removes the <code>MAAS_DISCOVERY_*</code> settings when it copies the MaaS manifests, so maas-discovery cannot be turned on in an install by the operator (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L27-L32"><code>get-manifests.sh:27-32</code></a>).</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>The processes behind a request</h2>
+    <p>The order of the filters in Envoy is covered in <a href="modes.html">Modes</a>. Here we follow the dependencies: which process each step calls, and what that process needs in turn. A request to a KServe model passes five processes besides Envoy and the pod: two Praxis servers, Authorino, Limitador and the EPP. A request to an external model passes four: <code>payload-pre-processing</code>, Authorino, Limitador and the server for external models. <code>payload-processing</code> is added on such a route only when the tenant has guardrails (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L2581-L2593"><code>reconciler.go:2581-2593</code></a>).</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <!-- figure: runtime-deps -->
+    </div>
+    <figcaption>The steps in the Envoy of the Gateway, the process each step calls, and what those processes need. The colour of a tile is the controller that applies it. A row without a tile on the right has no further dependency at request time.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>For a KServe model Envoy runs <code>ipp-pre</code>, the Kuadrant filter, <code>ipp</code>, the filter of the EPP and the router, in that order. One <code>EnvoyFilter</code> of AGC places the two Praxis filters around the Kuadrant filter and moves the EPP filter of Istio behind them (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L4-L13"><code>envoy-filter.yaml:4-13</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L265-L274"><code>envoy-filter.yaml:265-274</code></a>).</li>
+          <li><code>payload-pre-processing</code> reads the model name from the body into <code>X-Gateway-Model-Name</code> before authentication, so that the policy and the route can match on it (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/base/config/configmap.yaml#L36-L45"><code>configmap.yaml:36-45</code></a>).</li>
+          <li>Authorino validates the key and selects the subscription by calling <code>maas-api</code>, and caches both answers. <code>maas-api</code> answers from Postgres and from its informers.</li>
+          <li>Limitador counts tokens per subscription and user for each model. Kuadrant reports the usage from the response body.</li>
+          <li><code>payload-processing</code> removes the headers MaaS set for the policy, adds usage to streamed responses and translates the Anthropic API (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L213-L274"><code>extproc.go:213-274</code></a>). It also calls NeMo Guardrails, through filters that AGC inserts per check (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L502-L540"><code>nemocaller.go:502-540</code></a>).</li>
+          <li>The third Praxis server runs in the tenant namespace and only for external models. It picks the provider from the routing overlay and injects the credential (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L562-L588"><code>extproc.go:562-588</code></a>). On these routes <code>ipp-pre</code> is turned off, and a second filter for external models runs before authentication in its place and calls the same <code>payload-pre-processing</code> server (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L38-L51"><code>external-model-envoy-filter.yaml:38-51</code></a>).</li>
+          <li>The EPP picks the pod for a KServe model. Envoy, not Praxis, opens the connection to the pod or to the provider.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Process</th><th>Called by</th><th>When it does not answer</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>Praxis <code>payload-pre-processing</code></td><td>Envoy, <code>ext_proc</code> with the body buffered</td><td>The request fails. The filter has <code>failure_mode_allow: false</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L36"><code>envoy-filter.yaml:36</code></a>). The routes of <code>maas-api</code> are exempt (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L95-L97"><code>main.go:95-97</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Authorino</td><td>The Kuadrant wasm filter in Envoy</td><td>The request is denied. The call has a deadline of 200 ms by default, and a MaaS install sets 2 s.</td><td>Measured, KB <code>kuadrant-wasm-auth-timeout-default-200ms</code></td></tr>
+        <tr><td><code>maas-api</code></td><td>Authorino, two HTTPS calls: key validation and subscription selection (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L921-L922"><code>maasauthpolicy_controller.go:921-922</code></a>)</td><td>Requests whose result is cached still pass, for 60 s by default (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go#L1148"><code>main.go:1148</code></a>). Other requests are denied. The cache also holds denials and error replies, so a new grant can take up to 60 s.</td><td>Read in code and measured, KB <code>maas-metadata-cache-holds-denials-and-errors</code></td></tr>
+        <tr><td>Postgres</td><td><code>maas-api</code>, to look up a key by its hash (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/service.go#L236"><code>service.go:236</code></a>)</td><td>API keys cannot be validated. <code>maas-api</code> does not start without a database (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go#L245"><code>main.go:245</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Limitador</td><td>The Kuadrant wasm filter, before the request and again with the token count of the response</td><td>Not verified. What is measured: tokens are charged after the response, so the request that crosses a limit still completes.</td><td>Measured, KB <code>kuadrant-trlp-charges-tokens-after-response</code></td></tr>
+        <tr><td>Praxis <code>payload-processing</code></td><td>Envoy, <code>ext_proc</code> with the response streamed (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L70"><code>envoy-filter.yaml:70</code></a>)</td><td>The request fails (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L64"><code>envoy-filter.yaml:64</code></a>). On the route of an external model this filter is off unless the tenant has guardrails.</td><td>Read in code</td></tr>
+        <tr><td>NeMo Guardrails</td><td>The <code>ai_guardrails</code> filter in <code>payload-processing</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L599"><code>nemocaller.go:599</code></a>)</td><td>The request is rejected. The filter defaults to <code>failure_mode: closed</code>, and AGC does not set another mode (<a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L10"><code>ai_guardrails.md:10</code></a>, <a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L30"><code>ai_guardrails.md:30</code></a>). Only requests whose tenant, model or subscription has a guardrail call it.</td><td>Read in the praxis-ai documentation</td></tr>
+        <tr><td>Praxis <code>ext_proc</code> for external models</td><td>Envoy, only on the routes of external models</td><td>The request to an external model fails. AGC adds two filters for these routes, one before and one after the Kuadrant filter, both with <code>failure_mode_allow: false</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L41"><code>external-model-envoy-filter.yaml:41</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L69"><code>external-model-envoy-filter.yaml:69</code></a>). They are turned off for the virtual host and on for the routes of external models only (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L23-L25"><code>external-model-envoy-filter.yaml:23-25</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>EPP</td><td>Envoy, <code>ext_proc</code> of the <code>InferencePool</code></td><td>The request is not failed: the pool preset has <code>failureMode: FailOpen</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml#L10-L11"><code>config-llm-scheduler.yaml:10-11</code></a>). Which pod Envoy then picks is Istio behaviour and was not read. An EPP that runs and finds no ready pod answers 503.</td><td>Read in code, and KB <code>epp-protocol-no-ready-endpoints-503</code></td></tr>
+        <tr><td>Kubernetes API</td><td><code>maas-api</code> and the EPP through informers</td><td>Both serve from their caches. <code>maas-api</code> does not query the API server per request for models, subscriptions or policies (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/config/cluster_config.go#L130-L156"><code>cluster_config.go:130-156</code></a>).</td><td>Read in code</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>What each controller needs</h2>
+    <p>The controllers tolerate each other's absence at start in different ways. Some register a watch later, some check once and need a restart, and one deletes routes.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Controller or server</th><th>Needs</th><th>When it is missing</th></tr></thead>
+      <tbody>
+        <tr><td>maas-controller</td><td>The CRDs of <code>LLMInferenceService</code>, <code>AuthPolicy</code>, <code>TokenRateLimitPolicy</code>, <code>InferenceObjective</code>, <code>ExternalModel</code> and <code>AIGuardrail</code></td><td>It starts without them and checks each at start (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L755"><code>maasmodelref_controller.go:755</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2576"><code>maasauthpolicy_controller.go:2576</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1566-L1580"><code>maassubscription_controller.go:1566-1580</code></a>). Two watches are checked at start only and need a restart: <code>AIGuardrail</code> and the <code>ExternalModel</code> watch of the access policy reconciler (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2562-L2571"><code>maasauthpolicy_controller.go:2562-2571</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2610-L2621"><code>maasauthpolicy_controller.go:2610-2621</code></a>). For the others it registers the watch later, when the CRD appears (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L800"><code>maasmodelref_controller.go:800</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1608"><code>maassubscription_controller.go:1608</code></a>). A CRD that appears while the controller starts can stall the start, KB <code>maas-crd-appears-watch-deadlocks-controller-start</code>.</td></tr>
+        <tr><td><code>maas-api</code></td><td>Postgres, and a Service of the tenant Gateway that exposes port 443</td><td>It exits at start when the Gateway address cannot be resolved (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go#L292-L300"><code>main.go:292-300</code></a>). A Gateway with only an HTTP listener leaves it restarting, KB <code>maas-api-startup-needs-gateway-service-port-443</code>.</td></tr>
+        <tr><td>AGC, tenant reconciler</td><td>An <code>AITenant</code> whose status is current and not failed, its Gateway, and the status annotation <code>steady</code></td><td>It applies nothing until then (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/aitenant.go#L78-L86"><code>aitenant.go:78-86</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60-L69"><code>migration.go:60-69</code></a>). No check for the MaaS CRDs was found in AGC. It relies on the shared toggle of the operator.</td></tr>
+        <tr><td>KServe, ODH build</td><td>The <code>AuthPolicy</code> CRD</td><td>Without it, the HTTPRoute of every service with authentication on is deleted, so the model is not exposed (<a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_preconditions_odh.go#L59-L75"><code>router_preconditions_odh.go:59-75</code></a>). <code>LLMISVC_AUTH_DISABLED</code> turns the check off.</td></tr>
+        <tr><td>odh-model-controller</td><td>The CRDs of Gateway, <code>EnvoyFilter</code>, <code>AuthPolicy</code> and <code>PodMonitor</code></td><td>Each is checked once at start and the matching watch is left out when it is missing (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L949-L971"><code>gateway_controller.go:949-971</code></a>). The Grid reconciler is the same for <code>InferenceProvider</code> (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L112"><code>grid_controller.go:112</code></a>).</td></tr>
+        <tr><td>ai-gateway-operator</td><td>maas-controller and AGC both available</td><td><code>ModelsAsAServiceReady</code> is true only when both Deployments are (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L578-L614"><code>aigateway.go:578-614</code></a>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <ul>
+      <li>What a request gets when Limitador does not answer.</li>
+      <li>The order of <code>ipp</code> and the filter for external models on a tenant with guardrails. Both are anchored after the Kuadrant filter, and the manifests do not fix their order.</li>
+      <li>How opendatahub-operator installs KServe and odh-model-controller. Its repository was not read.</li>
+      <li>Which components RHOAI 3.5 contains besides the statement in the design document of AGC.</li>
+    </ul>
+  </div>
+</section>
+
+</div>

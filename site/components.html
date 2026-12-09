@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Components - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="The controllers and servers behind a MaaS tenant: who installs which, which Praxis repositories are involved, the processes a request passes and what happens when one of them does not answer.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .cases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cases details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+  .cases summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 28px; align-items: baseline; cursor: pointer; padding: 10px 14px; font-size: 14.5px; list-style: none; font-variant-numeric: tabular-nums; }
+  .cases summary::-webkit-details-marker { display: none; }
+  .cases summary:focus-visible { outline: 2px solid var(--gw); outline-offset: 2px; border-radius: 8px; }
+  .cases summary .area { grid-row: span 2; font-weight: 600; padding-left: 16px; position: relative; }
+  .cases summary .area::before { content: ""; position: absolute; left: 0; top: 7px; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .cases details[open] > summary .area::before { transform: rotate(90deg); }
+  .cases summary .total { display: block; color: var(--muted); font-weight: 400; }
+  .cases .suite { display: grid; grid-template-columns: 140px 96px 160px 84px; align-items: baseline; }
+  .cases .suite .k { color: var(--muted); }
+  @media (max-width: 760px) {
+    .cases summary { grid-template-columns: minmax(0, 1fr); }
+    .cases summary .area { grid-row: auto; }
+    .cases .suite { grid-template-columns: 1fr; }
+  }
+  .cases details[open] > summary { border-bottom: 1px solid var(--line); }
+  .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
+  .cases table { table-layout: fixed; min-width: 900px; }
+  .cases th:nth-child(1) { width: 36%; }
+  .cases td strong, .cases td .step { display: block; }
+  .cases td .step { margin-top: 4px; }
+  .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
+  .cases td a { display: block; width: fit-content; max-width: 100%; }
+  .cases td a + a { margin-top: 3px; }
+  /* A coverage label with a mark in front: filled, half filled or empty. */
+  .cov { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .cov::before { content: ""; flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+  .cov.yes { color: var(--px); } .cov.yes::before { background: currentColor; }
+  .cov.part { color: var(--agc); } .cov.part::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .cov.no { color: var(--warn); }
+  .cov.zero { opacity: 0.45; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+  /* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover { background: var(--code-bg); }
+  .md-copy:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav aria-label="Pages">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Decision</a>
+    <a href="alternatives.html">Alternatives</a>
+    <a href="context.html">Context</a>
+    <a href="modes.html">Modes</a>
+    <a href="components.html" aria-current="page">Components</a>
+    <a href="resources.html">Resources</a>
+    <a href="external-models.html">External models</a>
+    <a href="migration.html">Migration</a>
+    <a href="testing.html">Testing</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Component map · repositories read 2026-12-05</div>
+  <h1>Components and runtime dependencies</h1>
+  <p class="lede">A model on a MaaS tenant is served by five controllers and, for each request, by up to nine processes besides Envoy. Praxis is two or three of them, as <code>ext_proc</code> servers and not as the proxy.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Install</span>
+    <span class="a">One toggle installs two controllers</span>
+    <p><code>modelsAsAService</code> on the <code>AIGateway</code> resource installs maas-controller and AGC together. Neither is complete without the other on a tenant that uses Praxis.</p>
+  </div>
+  <div>
+    <span class="q">Request</span>
+    <span class="a">The <code>ext_proc</code> servers fail closed, the EPP fails open</span>
+    <p>A Praxis server that does not answer fails the request. An EPP that does not answer is skipped. The answers of <code>maas-api</code> are cached for 60 seconds.</p>
+  </div>
+  <div>
+    <span class="q">Praxis</span>
+    <span class="a">Praxis runs as <code>ext_proc</code> servers, not as the proxy</span>
+    <p>The filters of Praxis run inside <code>praxis-extproc</code> behind the Envoy of the Gateway. The proxy itself and its gateway controller are not deployed on a tenant.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>The components</h2>
+    <p>Three repositories hold most of the code: MaaS, AGC and KServe. The others are either a server that one of those controllers applies or an operator that installs them.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Component</th><th>Repository</th><th>What it does</th><th>How it runs</th></tr></thead>
+      <tbody>
+        <tr><td>maas-controller</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go"><code>models-as-a-service</code></a></td><td>Reconciles <code>AITenant</code>, <code>MaasTenantConfig</code>, <code>MaaSModelRef</code>, <code>MaaSAuthPolicy</code> and <code>MaaSSubscription</code>. Applies <code>maas-api</code> and the Kuadrant policies per tenant, and the payload processor for a tenant that selects it.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>maas-api</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go"><code>models-as-a-service</code></a></td><td>Serves API keys, subscriptions and the model list. Authorino calls it for every request that is not cached.</td><td>One Deployment per tenant, applied by maas-controller.</td></tr>
+        <tr><td>maas-discovery</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-discovery/README.md"><code>models-as-a-service</code></a></td><td>Lists tenants and their Gateway addresses on <code>GET /v1/tenants</code>.</td><td>Off by default (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/deployment/base/maas-controller/default/params.env#L7"><code>params.env:7</code></a>).</td></tr>
+        <tr><td>ai-gateway-controller (AGC)</td><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go"><code>ai-gateway-controller</code></a></td><td>Applies the Praxis <code>ext_proc</code> servers per tenant. Reconciles <code>ExternalModel</code>, <code>ExternalProvider</code> and <code>AIGuardrail</code>, and the sign-in proxy of the consumer portal.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>praxis-extproc</td><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml"><code>praxis-extproc</code></a></td><td>An Envoy <code>ext_proc</code> server that runs Praxis filter chains. It reads its chains from files that AGC renders.</td><td>Two Deployments per tenant, and a third while the tenant serves an external model. Applied by AGC.</td></tr>
+        <tr><td>Payload processor (IPP)</td><td><a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/cmd/controllers.go"><code>ai-gateway-payload-processing</code></a></td><td>The <code>ext_proc</code> server that Praxis replaces. It also runs reconcilers for <code>ExternalModel</code> and <code>ExternalProvider</code> in the same process.</td><td>Applied by maas-controller for a tenant annotated <code>ipp</code>.</td></tr>
+        <tr><td>KServe LLMInferenceService controller</td><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go"><code>kserve</code></a> and <a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go"><code>opendatahub-io/kserve</code></a></td><td>Reconciles a <code>LLMInferenceService</code> into the workload, the <code>InferencePool</code>, the EPP and the HTTPRoute. The ODH build adds Istio <code>DestinationRule</code>s and the check for the <code>AuthPolicy</code> CRD.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>odh-model-controller</td><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go"><code>odh-model-controller</code></a></td><td>Writes authentication for KServe on a Gateway (<code>AuthPolicy</code>, <code>EnvoyFilter</code>), the anonymous route policy, and the Grid <code>InferenceProvider</code> of a service.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>ai-gateway-operator</td><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go"><code>ai-gateway-operator</code></a></td><td>Reconciles the <code>AIGateway</code> resource and applies the manifests of maas-controller, AGC, the Grid operator and the batch gateway, each vendored at a pinned commit.</td><td>One Deployment for the cluster.</td></tr>
+        <tr><td>EPP</td><td>llm-d router</td><td>The endpoint picker of a service. Envoy asks it which pod serves a request.</td><td>One Deployment per service whose scheduler KServe manages, that is with a scheduler template and no referenced pool (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/scheduler.go#L210-L216"><code>scheduler.go:210-216</code></a>).</td></tr>
+        <tr><td>Platform</td><td>installed separately</td><td>Gateway API on Istio implements the Gateway. Kuadrant turns <code>AuthPolicy</code> and <code>TokenRateLimitPolicy</code> into Authorino and Limitador configuration and a wasm filter in Envoy. Postgres stores the API keys. NeMo Guardrails runs the checks of an <code>AIGuardrail</code>.</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Praxis repositories</h2>
+    <p>"Praxis" names six repositories. One of them runs in a MaaS tenant today, and it embeds two more.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Repository</th><th>What it is</th><th>In a MaaS tenant today</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/praxis-proxy/praxis/blob/77fbb7f518f9f0d099e780a7a20202884f9eca1f/README.md"><code>praxis-proxy/praxis</code></a></td><td>The proxy framework and its core filters.</td><td>As a library inside praxis-extproc, version 0.7.4 (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L65-L66"><code>Cargo.toml:65-66</code></a>). Not as a proxy.</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/llmisvc_model_provider_resolver.md"><code>praxis-proxy/ai</code></a></td><td>The AI filters: API translation, credentials, guardrails, usage, routing between providers.</td><td>Inside praxis-extproc, at the tag <code>v0.9.0</code> (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L58-L59"><code>Cargo.toml:58-59</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L16-L38"><code>opendatahub-io/praxis-extproc</code></a></td><td>The <code>ext_proc</code> server. A default <code>cargo build</code> includes <code>aws-sigv4</code>, <code>policy-engine</code> and <code>responses-full</code>. The container image is built with the FIPS set, <code>responses</code>, <code>aws-sigv4</code> and <code>store-postgres-cert-auth</code>, so it has no policy engine (<a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Containerfile#L20-L40"><code>Containerfile:20-40</code></a>).</td><td>Yes. AGC vendors its manifests at <code>242fbfdb</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/hack/scripts/get-manifests.sh#L13"><code>get-manifests.sh:13</code></a>) and takes the image from a flag (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L91-L92"><code>main.go:91-92</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/policy/blob/361af132f52044968567732e5ef34319c67eca20/README.md"><code>praxis-proxy/policy</code></a></td><td>The policy engine, a filter with JWT, OAuth and Valkey plugins.</td><td>Not in the container image, which is built without it. AGC renders no <code>policy</code> filter into the chains.</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/gateway-controller/blob/85ce35ec879ffc51cabb0e72549cce1f8ec1e55a/README.md"><code>praxis-proxy/gateway-controller</code></a></td><td>The control plane for Praxis as a proxy: it reconciles a <code>Proxy</code> resource into a Deployment and its configuration.</td><td>No. It is the subject of the <a href="decision.html">Decision</a>.</td></tr>
+        <tr><td><a href="https://github.com/praxis-proxy/grid/blob/7ca1f2ffd1f1656b523239ed9377d27331589d61/README.md"><code>praxis-proxy/grid</code></a></td><td>AI Grid Network: an operator that tracks inference providers across clusters and publishes routing state for gateways.</td><td>Only when <code>aiGrid</code> is enabled. ai-gateway-operator installs the operator, and odh-model-controller writes an <code>InferenceProvider</code> per service and Gateway.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Installation</h2>
+    <p>The components are installed by two operators in sequence, and then two of the installed controllers apply more workloads per tenant. We found that AGC has no switch of its own: it follows the toggle of MaaS.</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1040 568" role="img" aria-label="Who installs whom. The DataScienceCluster makes opendatahub-operator create the AIGateway resource and install KServe and odh-model-controller. ai-gateway-operator installs maas-controller and ai-gateway-controller together, and the Grid operator. Per tenant, maas-controller applies maas-api and the policies, and ai-gateway-controller applies the Praxis ext_proc servers. Istio, Kuadrant, Postgres and NeMo Guardrails are installed separately.">
+        <defs>
+        <marker id="c1-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="c1-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="c1-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="c1-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="c1-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="c1-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="c1-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="c1-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="c1-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="c1-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="c1-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        </defs>
+        <rect class="d-grp " x="8" y="420" width="1024" height="90" rx="12"/>
+        <rect class="d-grp " x="268" y="284" width="504" height="106" rx="12"/>
+        <rect class="d-grp " x="268" y="150" width="764" height="110" rx="12"/>
+        <rect class="d-grp " x="8" y="150" width="244" height="240" rx="12"/>
+        <polyline class="d-edge " points="240,65 280,65" marker-end="url(#c1-ah)"/>
+        <polyline class="d-edge " points="500,65 540,65" marker-end="url(#c1-ah)"/>
+        <polyline class="d-edge " points="760,65 800,65" marker-end="url(#c1-ah)"/>
+        <polyline class="d-edge " points="310,100 310,124 130,124 130,150" marker-end="url(#c1-ah)"/>
+        <polyline class="d-edge " points="910,100 910,150" marker-end="url(#c1-ah)"/>
+        <polyline class="d-edge " points="390,244 390,304" marker-end="url(#c1-ah)"/>
+        <polyline class="d-edge " points="650,244 650,304" marker-end="url(#c1-ah)"/>
+        <rect class="d-tile" x="20" y="30" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M20.6 54V38Q20.6 30.6 28 30.6H232Q239.4 30.6 239.4 38V54Z"/>
+        <rect class="d-tile-b " x="20" y="30" width="220" height="70" rx="8"/>
+        <text class="d-kind " x="32" y="46.5">DataScienceCluster</text>
+        <text class="d-own" x="230" y="46" text-anchor="end">admin</text>
+        <text class="d-s" x="32" y="72">components.aigateway: Managed</text>
+        <rect class="d-tile" x="280" y="30" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M280.6 54V38Q280.6 30.6 288 30.6H492Q499.4 30.6 499.4 38V54Z"/>
+        <rect class="d-tile-b " x="280" y="30" width="220" height="70" rx="8"/>
+        <text class="d-kind " x="292" y="46.5">opendatahub-operator</text>
+        <text class="d-s" x="292" y="72">creates the AIGateway resource</text>
+        <rect class="d-tile" x="540" y="30" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M540.6 54V38Q540.6 30.6 548 30.6H752Q759.4 30.6 759.4 38V54Z"/>
+        <rect class="d-tile-b " x="540" y="30" width="220" height="70" rx="8"/>
+        <text class="d-kind " x="552" y="46.5">AIGateway</text>
+        <text class="d-s" x="552" y="72">modelsAsAService, aiGrid,</text>
+        <text class="d-s" x="552" y="88">batchGateway</text>
+        <rect class="d-tile" x="800" y="30" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M800.6 54V38Q800.6 30.6 808 30.6H1012Q1019.4 30.6 1019.4 38V54Z"/>
+        <rect class="d-tile-b " x="800" y="30" width="220" height="70" rx="8"/>
+        <text class="d-kind " x="812" y="46.5">ai-gateway-operator</text>
+        <text class="d-s" x="812" y="72">applies vendored manifests,</text>
+        <text class="d-s" x="812" y="88">pinned per branch</text>
+        <rect class="d-tab " x="22" y="140" width="104" height="20" rx="5"/>
+        <text class="d-tabt" x="74.0" y="154" text-anchor="middle">Model serving</text>
+        <rect class="d-tile" x="20" y="174" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head ks" d="M20.6 198V182Q20.6 174.6 28 174.6H232Q239.4 174.6 239.4 182V198Z"/>
+        <rect class="d-tile-b ks" x="20" y="174" width="220" height="70" rx="8"/>
+        <text class="d-kind ks" x="32" y="190.5">KServe controller</text>
+        <text class="d-s" x="32" y="216">LLMInferenceService: route,</text>
+        <text class="d-s" x="32" y="232">pool, EPP, workload</text>
+        <rect class="d-tile" x="20" y="304" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head gc" d="M20.6 328V312Q20.6 304.6 28 304.6H232Q239.4 304.6 239.4 312V328Z"/>
+        <rect class="d-tile-b gc" x="20" y="304" width="220" height="70" rx="8"/>
+        <text class="d-kind gc" x="32" y="320.5">odh-model-controller</text>
+        <text class="d-s" x="32" y="346">gateway auth for KServe,</text>
+        <text class="d-s" x="32" y="362">Grid InferenceProvider</text>
+        <rect class="d-tab " x="282" y="140" width="224" height="20" rx="5"/>
+        <text class="d-tabt" x="394.0" y="154" text-anchor="middle">Installed by ai-gateway-operator</text>
+        <rect class="d-tile" x="280" y="174" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head maas" d="M280.6 198V182Q280.6 174.6 288 174.6H492Q499.4 174.6 499.4 182V198Z"/>
+        <rect class="d-tile-b maas" x="280" y="174" width="220" height="70" rx="8"/>
+        <text class="d-kind maas" x="292" y="190.5">maas-controller</text>
+        <text class="d-own" x="490" y="190" text-anchor="end">modelsAsAService</text>
+        <text class="d-s" x="292" y="216">tenants, policies, model status</text>
+        <rect class="d-tile" x="540" y="174" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head agc" d="M540.6 198V182Q540.6 174.6 548 174.6H752Q759.4 174.6 759.4 182V198Z"/>
+        <rect class="d-tile-b agc" x="540" y="174" width="220" height="70" rx="8"/>
+        <text class="d-kind agc" x="552" y="190.5">ai-gateway-controller</text>
+        <text class="d-own" x="750" y="190" text-anchor="end">same toggle</text>
+        <text class="d-s" x="552" y="216">Praxis ext_proc, external models</text>
+        <rect class="d-tile" x="800" y="174" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M800.6 198V182Q800.6 174.6 808 174.6H1012Q1019.4 174.6 1019.4 182V198Z"/>
+        <rect class="d-tile-b " x="800" y="174" width="220" height="70" rx="8"/>
+        <text class="d-kind " x="812" y="190.5">Grid operator</text>
+        <text class="d-own" x="1010" y="190" text-anchor="end">aiGrid</text>
+        <text class="d-s" x="812" y="216">grid.praxis.fast resources</text>
+        <rect class="d-tab " x="282" y="274" width="135" height="20" rx="5"/>
+        <text class="d-tabt" x="349.5" y="288" text-anchor="middle">Applied per tenant</text>
+        <rect class="d-tile" x="280" y="304" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head maas" d="M280.6 328V312Q280.6 304.6 288 304.6H492Q499.4 304.6 499.4 312V328Z"/>
+        <rect class="d-tile-b maas" x="280" y="304" width="220" height="70" rx="8"/>
+        <text class="d-kind maas" x="292" y="320.5">maas-api and policies</text>
+        <text class="d-own" x="490" y="320" text-anchor="end">MaaS</text>
+        <text class="d-s" x="292" y="346">payload processor when the</text>
+        <text class="d-s" x="292" y="362">tenant selects ipp</text>
+        <rect class="d-tile" x="540" y="304" width="220" height="70" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head agc" d="M540.6 328V312Q540.6 304.6 548 304.6H752Q759.4 304.6 759.4 312V328Z"/>
+        <rect class="d-tile-b agc" x="540" y="304" width="220" height="70" rx="8"/>
+        <text class="d-kind agc" x="552" y="320.5">Praxis ext_proc</text>
+        <text class="d-own" x="750" y="320" text-anchor="end">AGC</text>
+        <text class="d-s" x="552" y="346">two Deployments, a third for</text>
+        <text class="d-s" x="552" y="362">external models, EnvoyFilters</text>
+        <rect class="d-tab " x="22" y="410" width="293" height="20" rx="5"/>
+        <text class="d-tabt" x="168.5" y="424" text-anchor="middle">Needed on the cluster, installed separately</text>
+        <rect class="d-tile" x="20" y="440" width="220" height="54" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M20.6 464V448Q20.6 440.6 28 440.6H232Q239.4 440.6 239.4 448V464Z"/>
+        <rect class="d-tile-b " x="20" y="440" width="220" height="54" rx="8"/>
+        <text class="d-kind " x="32" y="456.5">Gateway API on Istio</text>
+        <text class="d-s" x="32" y="482">implements the Gateway</text>
+        <rect class="d-tile" x="280" y="440" width="220" height="54" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M280.6 464V448Q280.6 440.6 288 440.6H492Q499.4 440.6 499.4 448V464Z"/>
+        <rect class="d-tile-b " x="280" y="440" width="220" height="54" rx="8"/>
+        <text class="d-kind " x="292" y="456.5">Kuadrant</text>
+        <text class="d-s" x="292" y="482">Authorino and Limitador</text>
+        <rect class="d-tile" x="540" y="440" width="220" height="54" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M540.6 464V448Q540.6 440.6 548 440.6H752Q759.4 440.6 759.4 448V464Z"/>
+        <rect class="d-tile-b " x="540" y="440" width="220" height="54" rx="8"/>
+        <text class="d-kind " x="552" y="456.5">Postgres</text>
+        <text class="d-s" x="552" y="482">API keys of maas-api</text>
+        <rect class="d-tile" x="800" y="440" width="220" height="54" rx="8" filter="url(#c1-sh)"/>
+        <path class="d-head " d="M800.6 464V448Q800.6 440.6 808 440.6H1012Q1019.4 440.6 1019.4 448V464Z"/>
+        <rect class="d-tile-b " x="800" y="440" width="220" height="54" rx="8"/>
+        <text class="d-kind " x="812" y="456.5">NeMo Guardrails</text>
+        <text class="d-s" x="812" y="482">only for guardrails</text>
+        <rect class="d-legend" x="16" y="524" width="1008" height="32" rx="8"/>
+        <rect class="d-tile" x="32" y="534.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b ks" x="32" y="534.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="543.8">KServe</text>
+        <rect class="d-tile" x="119.4" y="534.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b gc" x="119.4" y="534.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="145.4" y="543.8">odh-model-controller</text>
+        <rect class="d-tile" x="289.4" y="534.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b maas" x="289.4" y="534.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="315.4" y="543.8">MaaS, and what it applies</text>
+        <rect class="d-tile" x="488.9" y="534.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b agc" x="488.9" y="534.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="514.9" y="543.8">AGC, and what it applies</text>
+        <line class="d-edge " x1="682.5" y1="540.0" x2="712.5" y2="540.0" marker-end="url(#c1-ah)"/>
+        <text class="d-lg" x="720.5" y="543.8">creates, installs or applies</text>
+      </svg>
+    </div>
+    <figcaption>Which operator installs which controller, and what the controllers apply for a tenant. The bottom row is what has to be on the cluster already.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>The admin sets <code>aigateway</code> to <code>Managed</code> in the <code>DataScienceCluster</code>. opendatahub-operator creates the <code>AIGateway</code> resource <code>default-aigateway</code> (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md#L57"><code>integration-opendatahub-operator.md:57</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L26"><code>aigateway_types.go:26</code></a>).</li>
+          <li>ai-gateway-operator has three toggles: <code>batchGateway</code>, <code>modelsAsAService</code> and <code>aiGrid</code> (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L34-L39"><code>aigateway_types.go:34-39</code></a>). It applies manifests that are copied into its own repository at a pinned commit per component (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L177-L182"><code>get-manifests.sh:177-182</code></a>).</li>
+          <li><code>modelsAsAService</code> adds the manifests of AGC next to those of maas-controller. AGC has no management state of its own. It stays installed while MaaS is removed, because the Praxis servers may still serve traffic (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L324-L329"><code>aigateway.go:324-329</code></a>).</li>
+          <li>maas-controller applies <code>maas-api</code> and the policies for each tenant, and the payload processor only for a tenant that selects it.</li>
+          <li>AGC applies the Praxis servers for each tenant, from manifests of praxis-extproc that are copied into AGC at a pinned commit (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/hack/scripts/get-manifests.sh#L12-L13"><code>get-manifests.sh:12-13</code></a>).</li>
+          <li>KServe and odh-model-controller are installed by opendatahub-operator as part of model serving. They do not know about the <code>AIGateway</code> resource.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="prose">
+    <h3>What is pinned where</h3>
+    <p>What runs on a cluster is the pinned commit, not <code>main</code>. The operator records a pin for ODH and one for the release branch, and its script notes that only the ODH pins are used for packaging today, so those manifests also reach the product image (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L167-L172"><code>get-manifests.sh:167-172</code></a>). In RHOAI 3.5 AGC is not deployed and maas-controller applies the payload processor for every tenant (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md#L250"><code>DESIGN.md:250</code></a>).</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Component</th><th>Read here</th><th>ODH pin</th><th>Release pin</th></tr></thead>
+      <tbody>
+        <tr><td>maas-controller and maas-api</td><td><code>78117478</code></td><td><code>stable@d12ab12f</code>, 2026-12-01</td><td><code>rhoai-3.6@9a990882</code>, 2026-11-26</td></tr>
+        <tr><td>AGC</td><td><code>90795f9b</code></td><td><code>stable@1cde7a6d</code></td><td><code>rhoai-3.6@572aadf1</code></td></tr>
+        <tr><td>praxis-extproc manifests</td><td><code>242fbfdb</code> in AGC</td><td><code>242fbfdb</code> in that AGC commit</td><td><code>242fbfdb</code> in that AGC commit</td></tr>
+        <tr><td>Grid operator</td><td>not read</td><td><code>main@674d3a5f</code></td><td><code>rhoai-3.6@c863e173</code></td></tr>
+        <tr><td>Batch gateway operator</td><td>not read</td><td><code>main@e39d7eb1</code></td><td><code>rhoai-3.7-ea.1@f7e36d07</code></td></tr>
+        <tr><td>maas-discovery</td><td>in the repository, off by default</td><td>cannot be enabled</td><td>cannot be enabled</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The operator removes the <code>MAAS_DISCOVERY_*</code> settings when it copies the MaaS manifests, so maas-discovery cannot be turned on in an install by the operator (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L27-L32"><code>get-manifests.sh:27-32</code></a>).</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>The processes behind a request</h2>
+    <p>The order of the filters in Envoy is covered in <a href="modes.html">Modes</a>. Here we follow the dependencies: which process each step calls, and what that process needs in turn. A request to a KServe model passes five processes besides Envoy and the pod: two Praxis servers, Authorino, Limitador and the EPP. A request to an external model passes four: <code>payload-pre-processing</code>, Authorino, Limitador and the server for external models. <code>payload-processing</code> is added on such a route only when the tenant has guardrails (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L2581-L2593"><code>reconciler.go:2581-2593</code></a>).</p>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1040 616" role="img" aria-label="The processes behind one request. The Envoy of the Gateway runs up to six steps. Five of them call another process: the two shared Praxis ext_proc servers, Authorino and Limitador, the Praxis server for external models and the EPP. Authorino calls maas-api, which needs Postgres and the Kubernetes API. The Praxis servers need NeMo Guardrails and the files AGC renders. The last step connects to the pod or to the provider.">
+        <defs>
+        <marker id="c2-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="c2-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="c2-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="c2-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="c2-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="c2-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="c2-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="c2-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="c2-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="c2-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="c2-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        </defs>
+        <rect class="d-grp " x="728" y="44" width="296" height="512" rx="12"/>
+        <rect class="d-grp " x="372" y="44" width="320" height="512" rx="12"/>
+        <rect class="d-grp " x="16" y="44" width="320" height="512" rx="12"/>
+        <polyline class="d-edge " points="324,101 384,101" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="324,183 384,183" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="324,265 384,265" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="324,347 384,347" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="324,429 384,429" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="324,511 384,511" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="680,183 740,183" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="680,265 740,265" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="680,347 740,347" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="680,429 740,429" marker-end="url(#c2-ah)"/>
+        <polyline class="d-edge " points="876.0,150 876.0,134" marker-end="url(#c2-ah)"/>
+        <rect class="d-tile" x="28" y="68" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M28.6 92V76Q28.6 68.6 36 68.6H316Q323.4 68.6 323.4 76V92Z"/>
+        <rect class="d-tile-b " x="28" y="68" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="40" y="84.5">ext_proc ipp-pre</text>
+        <text class="d-s" x="40" y="110">fails closed, body buffered</text>
+        <rect class="d-tile" x="384" y="68" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head agc" d="M384.6 92V76Q384.6 68.6 392 68.6H672Q679.4 68.6 679.4 76V92Z"/>
+        <rect class="d-tile-b agc" x="384" y="68" width="296" height="66" rx="8"/>
+        <text class="d-kind agc" x="396" y="84.5">payload-pre-processing</text>
+        <text class="d-own" x="670" y="84" text-anchor="end">Praxis</text>
+        <text class="d-s" x="396" y="110">model name from the body</text>
+        <text class="d-s" x="396" y="126">into a header</text>
+        <rect class="d-tile" x="28" y="150" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M28.6 174V158Q28.6 150.6 36 150.6H316Q323.4 150.6 323.4 158V174Z"/>
+        <rect class="d-tile-b " x="28" y="150" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="40" y="166.5">Kuadrant filter</text>
+        <text class="d-s" x="40" y="192">authentication, then token limit</text>
+        <rect class="d-tile" x="384" y="150" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M384.6 174V158Q384.6 150.6 392 150.6H672Q679.4 150.6 679.4 158V174Z"/>
+        <rect class="d-tile-b " x="384" y="150" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="396" y="166.5">Authorino, Limitador</text>
+        <text class="d-own" x="670" y="166" text-anchor="end">Kuadrant</text>
+        <text class="d-s" x="396" y="192">one AuthPolicy per Gateway,</text>
+        <text class="d-s" x="396" y="208">one token limit per model</text>
+        <rect class="d-tile" x="28" y="232" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M28.6 256V240Q28.6 232.6 36 232.6H316Q323.4 232.6 323.4 240V256Z"/>
+        <rect class="d-tile-b " x="28" y="232" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="40" y="248.5">ext_proc ipp</text>
+        <text class="d-s" x="40" y="274">fails closed, response streamed</text>
+        <rect class="d-tile" x="384" y="232" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head agc" d="M384.6 256V240Q384.6 232.6 392 232.6H672Q679.4 232.6 679.4 240V256Z"/>
+        <rect class="d-tile-b agc" x="384" y="232" width="296" height="66" rx="8"/>
+        <text class="d-kind agc" x="396" y="248.5">payload-processing</text>
+        <text class="d-own" x="670" y="248" text-anchor="end">Praxis</text>
+        <text class="d-s" x="396" y="274">strips MaaS headers, usage,</text>
+        <text class="d-s" x="396" y="290">guardrails, API translation</text>
+        <rect class="d-tile" x="28" y="314" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M28.6 338V322Q28.6 314.6 36 314.6H316Q323.4 314.6 323.4 322V338Z"/>
+        <rect class="d-tile-b " x="28" y="314" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="40" y="330.5">ext_proc external-model</text>
+        <text class="d-s" x="40" y="356">two filters, only on routes</text>
+        <text class="d-s" x="40" y="372">of external models</text>
+        <rect class="d-tile" x="384" y="314" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head agc" d="M384.6 338V322Q384.6 314.6 392 314.6H672Q679.4 314.6 679.4 322V338Z"/>
+        <rect class="d-tile-b agc" x="384" y="314" width="296" height="66" rx="8"/>
+        <text class="d-kind agc" x="396" y="330.5">external-model ext_proc</text>
+        <text class="d-own" x="670" y="330" text-anchor="end">Praxis</text>
+        <text class="d-s" x="396" y="356">picks the provider,</text>
+        <text class="d-s" x="396" y="372">injects its credential</text>
+        <rect class="d-tile" x="28" y="396" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M28.6 420V404Q28.6 396.6 36 396.6H316Q323.4 396.6 323.4 404V420Z"/>
+        <rect class="d-tile-b " x="28" y="396" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="40" y="412.5">ext_proc of the pool</text>
+        <text class="d-s" x="40" y="438">only on routes to an InferencePool</text>
+        <rect class="d-tile" x="384" y="396" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head ks" d="M384.6 420V404Q384.6 396.6 392 396.6H672Q679.4 396.6 679.4 404V420Z"/>
+        <rect class="d-tile-b ks" x="384" y="396" width="296" height="66" rx="8"/>
+        <text class="d-kind ks" x="396" y="412.5">EPP</text>
+        <text class="d-own" x="670" y="412" text-anchor="end">KServe</text>
+        <text class="d-s" x="396" y="438">picks the pod, fails open</text>
+        <rect class="d-tile" x="28" y="478" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M28.6 502V486Q28.6 478.6 36 478.6H316Q323.4 478.6 323.4 486V502Z"/>
+        <rect class="d-tile-b " x="28" y="478" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="40" y="494.5">Router</text>
+        <text class="d-s" x="40" y="520">HTTPRoute of the model</text>
+        <rect class="d-tile" x="384" y="478" width="296" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M384.6 502V486Q384.6 478.6 392 478.6H672Q679.4 478.6 679.4 486V502Z"/>
+        <rect class="d-tile-b " x="384" y="478" width="296" height="66" rx="8"/>
+        <text class="d-kind " x="396" y="494.5">vLLM pod, or the provider</text>
+        <text class="d-s" x="396" y="520">Envoy opens this connection</text>
+        <rect class="d-tab " x="30" y="34" width="148" height="20" rx="5"/>
+        <text class="d-tabt" x="104.0" y="48" text-anchor="middle">Envoy of the Gateway</text>
+        <rect class="d-tab " x="386" y="34" width="167" height="20" rx="5"/>
+        <text class="d-tabt" x="469.5" y="48" text-anchor="middle">Called for each request</text>
+        <rect class="d-tab " x="742" y="34" width="116" height="20" rx="5"/>
+        <text class="d-tabt" x="800.0" y="48" text-anchor="middle">What those need</text>
+        <rect class="d-tile" x="740" y="68" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M740.6 92V76Q740.6 68.6 748 68.6H1004Q1011.4 68.6 1011.4 76V92Z"/>
+        <rect class="d-tile-b " x="740" y="68" width="272" height="66" rx="8"/>
+        <text class="d-kind " x="752" y="84.5">Postgres</text>
+        <text class="d-s" x="752" y="110">API key lookup by hash</text>
+        <rect class="d-tile" x="740" y="150" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head maas" d="M740.6 174V158Q740.6 150.6 748 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
+        <rect class="d-tile-b maas" x="740" y="150" width="272" height="66" rx="8"/>
+        <text class="d-kind maas" x="752" y="166.5">maas-api</text>
+        <text class="d-own" x="1002" y="166" text-anchor="end">MaaS</text>
+        <text class="d-s" x="752" y="192">validates the key, selects the</text>
+        <text class="d-s" x="752" y="208">subscription, cached 60 s</text>
+        <rect class="d-tile" x="740" y="232" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M740.6 256V240Q740.6 232.6 748 232.6H1004Q1011.4 232.6 1011.4 240V256Z"/>
+        <rect class="d-tile-b " x="740" y="232" width="272" height="66" rx="8"/>
+        <text class="d-kind " x="752" y="248.5">NeMo Guardrails</text>
+        <text class="d-s" x="752" y="274">when a guardrail is attached</text>
+        <rect class="d-tile" x="740" y="314" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head agc" d="M740.6 338V322Q740.6 314.6 748 314.6H1004Q1011.4 314.6 1011.4 322V338Z"/>
+        <rect class="d-tile-b agc" x="740" y="314" width="272" height="66" rx="8"/>
+        <text class="d-kind agc" x="752" y="330.5">Overlay and credentials</text>
+        <text class="d-own" x="1002" y="330" text-anchor="end">AGC</text>
+        <text class="d-s" x="752" y="356">a ConfigMap and the Secrets</text>
+        <text class="d-s" x="752" y="372">of the providers, mounted</text>
+        <rect class="d-tile" x="740" y="396" width="272" height="66" rx="8" filter="url(#c2-sh)"/>
+        <path class="d-head " d="M740.6 420V404Q740.6 396.6 748 396.6H1004Q1011.4 396.6 1011.4 404V420Z"/>
+        <rect class="d-tile-b " x="740" y="396" width="272" height="66" rx="8"/>
+        <text class="d-kind " x="752" y="412.5">Kubernetes API</text>
+        <text class="d-s" x="752" y="438">EPP and maas-api informers,</text>
+        <text class="d-s" x="752" y="454">token review by Authorino</text>
+        <rect class="d-legend" x="16" y="572" width="1008" height="32" rx="8"/>
+        <rect class="d-tile" x="32" y="582.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b agc" x="32" y="582.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="58" y="591.8">applied by AGC</text>
+        <rect class="d-tile" x="166.60000000000002" y="582.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b ks" x="166.60000000000002" y="582.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="192.60000000000002" y="591.8">applied by KServe</text>
+        <rect class="d-tile" x="318.90000000000003" y="582.0" width="18" height="12" rx="3"/>
+        <rect class="d-tile-b maas" x="318.90000000000003" y="582.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="344.90000000000003" y="591.8">applied by maas-controller</text>
+        <line class="d-edge " x1="524.3000000000001" y1="588.0" x2="554.3000000000001" y2="588.0" marker-end="url(#c2-ah)"/>
+        <text class="d-lg" x="562.3000000000001" y="591.8">calls or reads</text>
+        <rect class="d-grp " x="670.9000000000001" y="582.0" width="18" height="12" rx="3"/>
+        <text class="d-lg" x="696.9000000000001" y="591.8">where it runs in the path</text>
+      </svg>
+    </div>
+    <figcaption>The steps in the Envoy of the Gateway, the process each step calls, and what those processes need. The colour of a tile is the controller that applies it. A row without a tile on the right has no further dependency at request time.</figcaption>
+    <div class="who">
+      <div>
+        <h3>Who does what, and why</h3>
+        <ul>
+          <li>For a KServe model Envoy runs <code>ipp-pre</code>, the Kuadrant filter, <code>ipp</code>, the filter of the EPP and the router, in that order. One <code>EnvoyFilter</code> of AGC places the two Praxis filters around the Kuadrant filter and moves the EPP filter of Istio behind them (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L4-L13"><code>envoy-filter.yaml:4-13</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L265-L274"><code>envoy-filter.yaml:265-274</code></a>).</li>
+          <li><code>payload-pre-processing</code> reads the model name from the body into <code>X-Gateway-Model-Name</code> before authentication, so that the policy and the route can match on it (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/base/config/configmap.yaml#L36-L45"><code>configmap.yaml:36-45</code></a>).</li>
+          <li>Authorino validates the key and selects the subscription by calling <code>maas-api</code>, and caches both answers. <code>maas-api</code> answers from Postgres and from its informers.</li>
+          <li>Limitador counts tokens per subscription and user for each model. Kuadrant reports the usage from the response body.</li>
+          <li><code>payload-processing</code> removes the headers MaaS set for the policy, adds usage to streamed responses and translates the Anthropic API (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L213-L274"><code>extproc.go:213-274</code></a>). It also calls NeMo Guardrails, through filters that AGC inserts per check (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L502-L540"><code>nemocaller.go:502-540</code></a>).</li>
+          <li>The third Praxis server runs in the tenant namespace and only for external models. It picks the provider from the routing overlay and injects the credential (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L562-L588"><code>extproc.go:562-588</code></a>). On these routes <code>ipp-pre</code> is turned off, and a second filter for external models runs before authentication in its place and calls the same <code>payload-pre-processing</code> server (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L38-L51"><code>external-model-envoy-filter.yaml:38-51</code></a>).</li>
+          <li>The EPP picks the pod for a KServe model. Envoy, not Praxis, opens the connection to the pod or to the provider.</li>
+        </ul>
+      </div>
+    </div>
+  </figure>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Process</th><th>Called by</th><th>When it does not answer</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>Praxis <code>payload-pre-processing</code></td><td>Envoy, <code>ext_proc</code> with the body buffered</td><td>The request fails. The filter has <code>failure_mode_allow: false</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L36"><code>envoy-filter.yaml:36</code></a>). The routes of <code>maas-api</code> are exempt (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L95-L97"><code>main.go:95-97</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Authorino</td><td>The Kuadrant wasm filter in Envoy</td><td>The request is denied. The call has a deadline of 200 ms by default, and a MaaS install sets 2 s.</td><td>Measured, KB <code>kuadrant-wasm-auth-timeout-default-200ms</code></td></tr>
+        <tr><td><code>maas-api</code></td><td>Authorino, two HTTPS calls: key validation and subscription selection (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L921-L922"><code>maasauthpolicy_controller.go:921-922</code></a>)</td><td>Requests whose result is cached still pass, for 60 s by default (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go#L1148"><code>main.go:1148</code></a>). Other requests are denied. The cache also holds denials and error replies, so a new grant can take up to 60 s.</td><td>Read in code and measured, KB <code>maas-metadata-cache-holds-denials-and-errors</code></td></tr>
+        <tr><td>Postgres</td><td><code>maas-api</code>, to look up a key by its hash (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/service.go#L236"><code>service.go:236</code></a>)</td><td>API keys cannot be validated. <code>maas-api</code> does not start without a database (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go#L245"><code>main.go:245</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Limitador</td><td>The Kuadrant wasm filter, before the request and again with the token count of the response</td><td>Not verified. What is measured: tokens are charged after the response, so the request that crosses a limit still completes.</td><td>Measured, KB <code>kuadrant-trlp-charges-tokens-after-response</code></td></tr>
+        <tr><td>Praxis <code>payload-processing</code></td><td>Envoy, <code>ext_proc</code> with the response streamed (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L70"><code>envoy-filter.yaml:70</code></a>)</td><td>The request fails (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L64"><code>envoy-filter.yaml:64</code></a>). On the route of an external model this filter is off unless the tenant has guardrails.</td><td>Read in code</td></tr>
+        <tr><td>NeMo Guardrails</td><td>The <code>ai_guardrails</code> filter in <code>payload-processing</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L599"><code>nemocaller.go:599</code></a>)</td><td>The request is rejected. The filter defaults to <code>failure_mode: closed</code>, and AGC does not set another mode (<a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L10"><code>ai_guardrails.md:10</code></a>, <a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L30"><code>ai_guardrails.md:30</code></a>). Only requests whose tenant, model or subscription has a guardrail call it.</td><td>Read in the praxis-ai documentation</td></tr>
+        <tr><td>Praxis <code>ext_proc</code> for external models</td><td>Envoy, only on the routes of external models</td><td>The request to an external model fails. AGC adds two filters for these routes, one before and one after the Kuadrant filter, both with <code>failure_mode_allow: false</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L41"><code>external-model-envoy-filter.yaml:41</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L69"><code>external-model-envoy-filter.yaml:69</code></a>). They are turned off for the virtual host and on for the routes of external models only (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L23-L25"><code>external-model-envoy-filter.yaml:23-25</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>EPP</td><td>Envoy, <code>ext_proc</code> of the <code>InferencePool</code></td><td>The request is not failed: the pool preset has <code>failureMode: FailOpen</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml#L10-L11"><code>config-llm-scheduler.yaml:10-11</code></a>). Which pod Envoy then picks is Istio behaviour and was not read. An EPP that runs and finds no ready pod answers 503.</td><td>Read in code, and KB <code>epp-protocol-no-ready-endpoints-503</code></td></tr>
+        <tr><td>Kubernetes API</td><td><code>maas-api</code> and the EPP through informers</td><td>Both serve from their caches. <code>maas-api</code> does not query the API server per request for models, subscriptions or policies (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/config/cluster_config.go#L130-L156"><code>cluster_config.go:130-156</code></a>).</td><td>Read in code</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>What each controller needs</h2>
+    <p>The controllers tolerate each other's absence at start in different ways. Some register a watch later, some check once and need a restart, and one deletes routes.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Controller or server</th><th>Needs</th><th>When it is missing</th></tr></thead>
+      <tbody>
+        <tr><td>maas-controller</td><td>The CRDs of <code>LLMInferenceService</code>, <code>AuthPolicy</code>, <code>TokenRateLimitPolicy</code>, <code>InferenceObjective</code>, <code>ExternalModel</code> and <code>AIGuardrail</code></td><td>It starts without them and checks each at start (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L755"><code>maasmodelref_controller.go:755</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2576"><code>maasauthpolicy_controller.go:2576</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1566-L1580"><code>maassubscription_controller.go:1566-1580</code></a>). Two watches are checked at start only and need a restart: <code>AIGuardrail</code> and the <code>ExternalModel</code> watch of the access policy reconciler (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2562-L2571"><code>maasauthpolicy_controller.go:2562-2571</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2610-L2621"><code>maasauthpolicy_controller.go:2610-2621</code></a>). For the others it registers the watch later, when the CRD appears (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L800"><code>maasmodelref_controller.go:800</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1608"><code>maassubscription_controller.go:1608</code></a>). A CRD that appears while the controller starts can stall the start, KB <code>maas-crd-appears-watch-deadlocks-controller-start</code>.</td></tr>
+        <tr><td><code>maas-api</code></td><td>Postgres, and a Service of the tenant Gateway that exposes port 443</td><td>It exits at start when the Gateway address cannot be resolved (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go#L292-L300"><code>main.go:292-300</code></a>). A Gateway with only an HTTP listener leaves it restarting, KB <code>maas-api-startup-needs-gateway-service-port-443</code>.</td></tr>
+        <tr><td>AGC, tenant reconciler</td><td>An <code>AITenant</code> whose status is current and not failed, its Gateway, and the status annotation <code>steady</code></td><td>It applies nothing until then (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/aitenant.go#L78-L86"><code>aitenant.go:78-86</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60-L69"><code>migration.go:60-69</code></a>). No check for the MaaS CRDs was found in AGC. It relies on the shared toggle of the operator.</td></tr>
+        <tr><td>KServe, ODH build</td><td>The <code>AuthPolicy</code> CRD</td><td>Without it, the HTTPRoute of every service with authentication on is deleted, so the model is not exposed (<a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_preconditions_odh.go#L59-L75"><code>router_preconditions_odh.go:59-75</code></a>). <code>LLMISVC_AUTH_DISABLED</code> turns the check off.</td></tr>
+        <tr><td>odh-model-controller</td><td>The CRDs of Gateway, <code>EnvoyFilter</code>, <code>AuthPolicy</code> and <code>PodMonitor</code></td><td>Each is checked once at start and the matching watch is left out when it is missing (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L949-L971"><code>gateway_controller.go:949-971</code></a>). The Grid reconciler is the same for <code>InferenceProvider</code> (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L112"><code>grid_controller.go:112</code></a>).</td></tr>
+        <tr><td>ai-gateway-operator</td><td>maas-controller and AGC both available</td><td><code>ModelsAsAServiceReady</code> is true only when both Deployments are (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L578-L614"><code>aigateway.go:578-614</code></a>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <ul>
+      <li>What a request gets when Limitador does not answer.</li>
+      <li>The order of <code>ipp</code> and the filter for external models on a tenant with guardrails. Both are anchored after the Kuadrant filter, and the manifests do not fix their order.</li>
+      <li>How opendatahub-operator installs KServe and odh-model-controller. Its repository was not read.</li>
+      <li>Which components RHOAI 3.5 contains besides the statement in the design document of AGC.</li>
+    </ul>
+  </div>
+</section>
+
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Components and runtime dependencies
+
+Component map, repositories read 2026-12-05.
+
+A model on a MaaS tenant is served by five controllers and, for each request, by up to nine processes besides Envoy. Praxis is two or three of them, as `ext_proc` servers and not as the proxy.
+
+| Topic | Summary | Detail |
+|---|---|---|
+| Install | One toggle installs two controllers | `modelsAsAService` on the `AIGateway` resource installs maas-controller and AGC together. Neither is complete without the other on a tenant that uses Praxis. |
+| Request | The `ext_proc` servers fail closed, the EPP fails open | A Praxis server that does not answer fails the request. An EPP that does not answer is skipped. The answers of `maas-api` are cached for 60 seconds. |
+| Praxis | Praxis runs as `ext_proc` servers, not as the proxy | The filters of Praxis run inside `praxis-extproc` behind the Envoy of the Gateway. The proxy itself and its gateway controller are not deployed on a tenant. |
+
+## The components
+
+Three repositories hold most of the code: MaaS, AGC and KServe. The others are either a server that one of those controllers applies or an operator that installs them.
+
+| Component | Repository | What it does | How it runs |
+|---|---|---|---|
+| maas-controller | [`models-as-a-service`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go) | Reconciles `AITenant`, `MaasTenantConfig`, `MaaSModelRef`, `MaaSAuthPolicy` and `MaaSSubscription`. Applies `maas-api` and the Kuadrant policies per tenant, and the payload processor for a tenant that selects it. | One Deployment for the cluster. |
+| maas-api | [`models-as-a-service`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go) | Serves API keys, subscriptions and the model list. Authorino calls it for every request that is not cached. | One Deployment per tenant, applied by maas-controller. |
+| maas-discovery | [`models-as-a-service`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-discovery/README.md) | Lists tenants and their Gateway addresses on `GET /v1/tenants`. | Off by default ([`params.env:7`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/deployment/base/maas-controller/default/params.env#L7)). |
+| ai-gateway-controller (AGC) | [`ai-gateway-controller`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go) | Applies the Praxis `ext_proc` servers per tenant. Reconciles `ExternalModel`, `ExternalProvider` and `AIGuardrail`, and the sign-in proxy of the consumer portal. | One Deployment for the cluster. |
+| praxis-extproc | [`praxis-extproc`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml) | An Envoy `ext_proc` server that runs Praxis filter chains. It reads its chains from files that AGC renders. | Two Deployments per tenant, and a third while the tenant serves an external model. Applied by AGC. |
+| Payload processor (IPP) | [`ai-gateway-payload-processing`](https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/cmd/controllers.go) | The `ext_proc` server that Praxis replaces. It also runs reconcilers for `ExternalModel` and `ExternalProvider` in the same process. | Applied by maas-controller for a tenant annotated `ipp`. |
+| KServe LLMInferenceService controller | [`kserve`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go) and [`opendatahub-io/kserve`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go) | Reconciles a `LLMInferenceService` into the workload, the `InferencePool`, the EPP and the HTTPRoute. The ODH build adds Istio `DestinationRule`s and the check for the `AuthPolicy` CRD. | One Deployment for the cluster. |
+| odh-model-controller | [`odh-model-controller`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go) | Writes authentication for KServe on a Gateway (`AuthPolicy`, `EnvoyFilter`), the anonymous route policy, and the Grid `InferenceProvider` of a service. | One Deployment for the cluster. |
+| ai-gateway-operator | [`ai-gateway-operator`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go) | Reconciles the `AIGateway` resource and applies the manifests of maas-controller, AGC, the Grid operator and the batch gateway, each vendored at a pinned commit. | One Deployment for the cluster. |
+| EPP | llm-d router | The endpoint picker of a service. Envoy asks it which pod serves a request. | One Deployment per service whose scheduler KServe manages, that is with a scheduler template and no referenced pool ([`scheduler.go:210-216`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/scheduler.go#L210-L216)). |
+| Platform | installed separately | Gateway API on Istio implements the Gateway. Kuadrant turns `AuthPolicy` and `TokenRateLimitPolicy` into Authorino and Limitador configuration and a wasm filter in Envoy. Postgres stores the API keys. NeMo Guardrails runs the checks of an `AIGuardrail`. | |
+
+## Praxis repositories
+
+"Praxis" names six repositories. One of them runs in a MaaS tenant today, and it embeds two more.
+
+| Repository | What it is | In a MaaS tenant today |
+|---|---|---|
+| [`praxis-proxy/praxis`](https://github.com/praxis-proxy/praxis/blob/77fbb7f518f9f0d099e780a7a20202884f9eca1f/README.md) | The proxy framework and its core filters. | As a library inside praxis-extproc, version 0.7.4 ([`Cargo.toml:65-66`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L65-L66)). Not as a proxy. |
+| [`praxis-proxy/ai`](https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/llmisvc_model_provider_resolver.md) | The AI filters: API translation, credentials, guardrails, usage, routing between providers. | Inside praxis-extproc, at the tag `v0.9.0` ([`Cargo.toml:58-59`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L58-L59)). |
+| [`opendatahub-io/praxis-extproc`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L16-L38) | The `ext_proc` server. A default `cargo build` includes `aws-sigv4`, `policy-engine` and `responses-full`. The container image is built with the FIPS set, `responses`, `aws-sigv4` and `store-postgres-cert-auth`, so it has no policy engine ([`Containerfile:20-40`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Containerfile#L20-L40)). | Yes. AGC vendors its manifests at `242fbfdb` ([`get-manifests.sh:13`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/hack/scripts/get-manifests.sh#L13)) and takes the image from a flag ([`main.go:91-92`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L91-L92)). |
+| [`praxis-proxy/policy`](https://github.com/praxis-proxy/policy/blob/361af132f52044968567732e5ef34319c67eca20/README.md) | The policy engine, a filter with JWT, OAuth and Valkey plugins. | Not in the container image, which is built without it. AGC renders no `policy` filter into the chains. |
+| [`praxis-proxy/gateway-controller`](https://github.com/praxis-proxy/gateway-controller/blob/85ce35ec879ffc51cabb0e72549cce1f8ec1e55a/README.md) | The control plane for Praxis as a proxy: it reconciles a `Proxy` resource into a Deployment and its configuration. | No. It is the subject of the [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html). |
+| [`praxis-proxy/grid`](https://github.com/praxis-proxy/grid/blob/7ca1f2ffd1f1656b523239ed9377d27331589d61/README.md) | AI Grid Network: an operator that tracks inference providers across clusters and publishes routing state for gateways. | Only when `aiGrid` is enabled. ai-gateway-operator installs the operator, and odh-model-controller writes an `InferenceProvider` per service and Gateway. |
+
+## Installation
+
+The components are installed by two operators in sequence, and then two of the installed controllers apply more workloads per tenant. We found that AGC has no switch of its own: it follows the toggle of MaaS.
+
+![Which operator installs which controller, and what each controller applies per tenant](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/install-chain.png)
+
+Which operator installs which controller, and what the controllers apply for a tenant. The bottom row is what has to be on the cluster already.
+
+### Who does what, and why
+
+- The admin sets `aigateway` to `Managed` in the `DataScienceCluster`. opendatahub-operator creates the `AIGateway` resource `default-aigateway` ([`integration-opendatahub-operator.md:57`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md#L57), [`aigateway_types.go:26`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L26)).
+- ai-gateway-operator has three toggles: `batchGateway`, `modelsAsAService` and `aiGrid` ([`aigateway_types.go:34-39`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L34-L39)). It applies manifests that are copied into its own repository at a pinned commit per component ([`get-manifests.sh:177-182`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L177-L182)).
+- `modelsAsAService` adds the manifests of AGC next to those of maas-controller. AGC has no management state of its own. It stays installed while MaaS is removed, because the Praxis servers may still serve traffic ([`aigateway.go:324-329`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L324-L329)).
+- maas-controller applies `maas-api` and the policies for each tenant, and the payload processor only for a tenant that selects it.
+- AGC applies the Praxis servers for each tenant, from manifests of praxis-extproc that are copied into AGC at a pinned commit ([`get-manifests.sh:12-13`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/hack/scripts/get-manifests.sh#L12-L13)).
+- KServe and odh-model-controller are installed by opendatahub-operator as part of model serving. They do not know about the `AIGateway` resource.
+
+### What is pinned where
+
+What runs on a cluster is the pinned commit, not `main`. The operator records a pin for ODH and one for the release branch, and its script notes that only the ODH pins are used for packaging today, so those manifests also reach the product image ([`get-manifests.sh:167-172`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L167-L172)). In RHOAI 3.5 AGC is not deployed and maas-controller applies the payload processor for every tenant ([`DESIGN.md:250`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md#L250)).
+
+| Component | Read here | ODH pin | Release pin |
+|---|---|---|---|
+| maas-controller and maas-api | `78117478` | `stable@d12ab12f`, 2026-12-01 | `rhoai-3.6@9a990882`, 2026-11-26 |
+| AGC | `90795f9b` | `stable@1cde7a6d` | `rhoai-3.6@572aadf1` |
+| praxis-extproc manifests | `242fbfdb` in AGC | `242fbfdb` in that AGC commit | `242fbfdb` in that AGC commit |
+| Grid operator | not read | `main@674d3a5f` | `rhoai-3.6@c863e173` |
+| Batch gateway operator | not read | `main@e39d7eb1` | `rhoai-3.7-ea.1@f7e36d07` |
+| maas-discovery | in the repository, off by default | cannot be enabled | cannot be enabled |
+
+The operator removes the `MAAS_DISCOVERY_*` settings when it copies the MaaS manifests, so maas-discovery cannot be turned on in an install by the operator ([`get-manifests.sh:27-32`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L27-L32)).
+
+## The processes behind a request
+
+The order of the filters in Envoy is covered in [Modes](https://bartoszmajsak.github.io/kserve-praxis-integration/modes.html). Here we follow the dependencies: which process each step calls, and what that process needs in turn. A request to a KServe model passes five processes besides Envoy and the pod: two Praxis servers, Authorino, Limitador and the EPP. A request to an external model passes four: `payload-pre-processing`, Authorino, Limitador and the server for external models. `payload-processing` is added on such a route only when the tenant has guardrails ([`reconciler.go:2581-2593`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L2581-L2593)).
+
+![Processes behind one request on a MaaS tenant Gateway and what each of them needs](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/runtime-deps.png)
+
+The steps in the Envoy of the Gateway, the process each step calls, and what those processes need. The colour of a tile is the controller that applies it. A row without a tile on the right has no further dependency at request time.
+
+### Who does what, and why
+
+- For a KServe model Envoy runs `ipp-pre`, the Kuadrant filter, `ipp`, the filter of the EPP and the router, in that order. One `EnvoyFilter` of AGC places the two Praxis filters around the Kuadrant filter and moves the EPP filter of Istio behind them ([`envoy-filter.yaml:4-13`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L4-L13), [`envoy-filter.yaml:265-274`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L265-L274)).
+- `payload-pre-processing` reads the model name from the body into `X-Gateway-Model-Name` before authentication, so that the policy and the route can match on it ([`configmap.yaml:36-45`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/base/config/configmap.yaml#L36-L45)).
+- Authorino validates the key and selects the subscription by calling `maas-api`, and caches both answers. `maas-api` answers from Postgres and from its informers.
+- Limitador counts tokens per subscription and user for each model. Kuadrant reports the usage from the response body.
+- `payload-processing` removes the headers MaaS set for the policy, adds usage to streamed responses and translates the Anthropic API ([`extproc.go:213-274`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L213-L274)). It also calls NeMo Guardrails, through filters that AGC inserts per check ([`nemocaller.go:502-540`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L502-L540)).
+- The third Praxis server runs in the tenant namespace and only for external models. It picks the provider from the routing overlay and injects the credential ([`extproc.go:562-588`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L562-L588)). On these routes `ipp-pre` is turned off, and a second filter for external models runs before authentication in its place and calls the same `payload-pre-processing` server ([`external-model-envoy-filter.yaml:38-51`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L38-L51)).
+- The EPP picks the pod for a KServe model. Envoy, not Praxis, opens the connection to the pod or to the provider.
+
+| Process | Called by | When it does not answer | Basis |
+|---|---|---|---|
+| Praxis `payload-pre-processing` | Envoy, `ext_proc` with the body buffered | The request fails. The filter has `failure_mode_allow: false` ([`envoy-filter.yaml:36`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L36)). The routes of `maas-api` are exempt ([`main.go:95-97`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L95-L97)). | Read in code |
+| Authorino | The Kuadrant wasm filter in Envoy | The request is denied. The call has a deadline of 200 ms by default, and a MaaS install sets 2 s. | Measured, KB `kuadrant-wasm-auth-timeout-default-200ms` |
+| `maas-api` | Authorino, two HTTPS calls: key validation and subscription selection ([`maasauthpolicy_controller.go:921-922`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L921-L922)) | Requests whose result is cached still pass, for 60 s by default ([`main.go:1148`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go#L1148)). Other requests are denied. The cache also holds denials and error replies, so a new grant can take up to 60 s. | Read in code and measured, KB `maas-metadata-cache-holds-denials-and-errors` |
+| Postgres | `maas-api`, to look up a key by its hash ([`service.go:236`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/service.go#L236)) | API keys cannot be validated. `maas-api` does not start without a database ([`main.go:245`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go#L245)). | Read in code |
+| Limitador | The Kuadrant wasm filter, before the request and again with the token count of the response | Not verified. What is measured: tokens are charged after the response, so the request that crosses a limit still completes. | Measured, KB `kuadrant-trlp-charges-tokens-after-response` |
+| Praxis `payload-processing` | Envoy, `ext_proc` with the response streamed ([`envoy-filter.yaml:70`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L70)) | The request fails ([`envoy-filter.yaml:64`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L64)). On the route of an external model this filter is off unless the tenant has guardrails. | Read in code |
+| NeMo Guardrails | The `ai_guardrails` filter in `payload-processing` ([`nemocaller.go:599`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L599)) | The request is rejected. The filter defaults to `failure_mode: closed`, and AGC does not set another mode ([`ai_guardrails.md:10`](https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L10), [`ai_guardrails.md:30`](https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L30)). Only requests whose tenant, model or subscription has a guardrail call it. | Read in the praxis-ai documentation |
+| Praxis `ext_proc` for external models | Envoy, only on the routes of external models | The request to an external model fails. AGC adds two filters for these routes, one before and one after the Kuadrant filter, both with `failure_mode_allow: false` ([`external-model-envoy-filter.yaml:41`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L41), [`external-model-envoy-filter.yaml:69`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L69)). They are turned off for the virtual host and on for the routes of external models only ([`external-model-envoy-filter.yaml:23-25`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/external-model/overlays/odh/external-model-envoy-filter.yaml#L23-L25)). | Read in code |
+| EPP | Envoy, `ext_proc` of the `InferencePool` | The request is not failed: the pool preset has `failureMode: FailOpen` ([`config-llm-scheduler.yaml:10-11`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml#L10-L11)). Which pod Envoy then picks is Istio behaviour and was not read. An EPP that runs and finds no ready pod answers 503. | Read in code, and KB `epp-protocol-no-ready-endpoints-503` |
+| Kubernetes API | `maas-api` and the EPP through informers | Both serve from their caches. `maas-api` does not query the API server per request for models, subscriptions or policies ([`cluster_config.go:130-156`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/config/cluster_config.go#L130-L156)). | Read in code |
+
+## What each controller needs
+
+The controllers tolerate each other's absence at start in different ways. Some register a watch later, some check once and need a restart, and one deletes routes.
+
+| Controller or server | Needs | When it is missing |
+|---|---|---|
+| maas-controller | The CRDs of `LLMInferenceService`, `AuthPolicy`, `TokenRateLimitPolicy`, `InferenceObjective`, `ExternalModel` and `AIGuardrail` | It starts without them and checks each at start ([`maasmodelref_controller.go:755`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L755), [`maasauthpolicy_controller.go:2576`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2576), [`maassubscription_controller.go:1566-1580`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1566-L1580)). Two watches are checked at start only and need a restart: `AIGuardrail` and the `ExternalModel` watch of the access policy reconciler ([`maasauthpolicy_controller.go:2562-2571`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2562-L2571), [`maasauthpolicy_controller.go:2610-2621`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2610-L2621)). For the others it registers the watch later, when the CRD appears ([`maasmodelref_controller.go:800`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L800), [`maassubscription_controller.go:1608`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1608)). A CRD that appears while the controller starts can stall the start, KB `maas-crd-appears-watch-deadlocks-controller-start`. |
+| `maas-api` | Postgres, and a Service of the tenant Gateway that exposes port 443 | It exits at start when the Gateway address cannot be resolved ([`main.go:292-300`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/cmd/main.go#L292-L300)). A Gateway with only an HTTP listener leaves it restarting, KB `maas-api-startup-needs-gateway-service-port-443`. |
+| AGC, tenant reconciler | An `AITenant` whose status is current and not failed, its Gateway, and the status annotation `steady` | It applies nothing until then ([`aitenant.go:78-86`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/aitenant.go#L78-L86), [`migration.go:60-69`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60-L69)). No check for the MaaS CRDs was found in AGC. It relies on the shared toggle of the operator. |
+| KServe, ODH build | The `AuthPolicy` CRD | Without it, the HTTPRoute of every service with authentication on is deleted, so the model is not exposed ([`router_preconditions_odh.go:59-75`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_preconditions_odh.go#L59-L75)). `LLMISVC_AUTH_DISABLED` turns the check off. |
+| odh-model-controller | The CRDs of Gateway, `EnvoyFilter`, `AuthPolicy` and `PodMonitor` | Each is checked once at start and the matching watch is left out when it is missing ([`gateway_controller.go:949-971`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L949-L971)). The Grid reconciler is the same for `InferenceProvider` ([`grid_controller.go:112`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L112)). |
+| ai-gateway-operator | maas-controller and AGC both available | `ModelsAsAServiceReady` is true only when both Deployments are ([`aigateway.go:578-614`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L578-L614)). |
+
+## Not verified
+
+- What a request gets when Limitador does not answer.
+- The order of `ipp` and the filter for external models on a tenant with guardrails. Both are anchored after the Kuadrant filter, and the manifests do not fix their order.
+- How opendatahub-operator installs KServe and odh-model-controller. Its repository was not read.
+- Which components RHOAI 3.5 contains besides the statement in the design document of AGC.
+</pre>
+</div>
+
+<script>
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    function show(name) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    view.querySelector(".md-copy").addEventListener("click", function () {
+      function done(ok) { status.textContent = ok ? "Copied" : "Select the text and copy it"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(source.textContent).then(function () { done(true); }, function () { done(false); });
+        return;
+      }
+      var range = document.createRange();
+      range.selectNodeContents(source);
+      var selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      done(ok);
+    });
+    control.hidden = false;
+    show(location.hash === "#markdown" ? "markdown" : "page");
+  })();
+</script>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+</script>
+</body>
+</html>
