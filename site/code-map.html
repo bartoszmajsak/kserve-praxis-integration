@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code map - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="Where to read the code: entry points per repository and, for each flow between MaaS, KServe, AGC and odh-model-controller, the functions to open in order, linked at the commit that was read.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .cases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cases details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+  .cases summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 28px; align-items: baseline; cursor: pointer; padding: 10px 14px; font-size: 14.5px; list-style: none; font-variant-numeric: tabular-nums; }
+  .cases summary::-webkit-details-marker { display: none; }
+  .cases summary:focus-visible { outline: 2px solid var(--gw); outline-offset: 2px; border-radius: 8px; }
+  .cases summary .area { grid-row: span 2; font-weight: 600; padding-left: 16px; position: relative; }
+  .cases summary .area::before { content: ""; position: absolute; left: 0; top: 7px; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .cases details[open] > summary .area::before { transform: rotate(90deg); }
+  .cases summary .total { display: block; color: var(--muted); font-weight: 400; }
+  .cases .suite { display: grid; grid-template-columns: 140px 96px 160px 84px; align-items: baseline; }
+  .cases .suite .k { color: var(--muted); }
+  @media (max-width: 760px) {
+    .cases summary { grid-template-columns: minmax(0, 1fr); }
+    .cases summary .area { grid-row: auto; }
+    .cases .suite { grid-template-columns: 1fr; }
+  }
+  .cases details[open] > summary { border-bottom: 1px solid var(--line); }
+  .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
+  .cases table { table-layout: fixed; min-width: 900px; }
+  .cases th:nth-child(1) { width: 36%; }
+  .cases td strong, .cases td .step { display: block; }
+  .cases td .step { margin-top: 4px; }
+  .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
+  .cases td a { display: block; width: fit-content; max-width: 100%; }
+  .cases td a + a { margin-top: 3px; }
+  /* A coverage label with a mark in front: filled, half filled or empty. */
+  .cov { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .cov::before { content: ""; flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+  .cov.yes { color: var(--px); } .cov.yes::before { background: currentColor; }
+  .cov.part { color: var(--agc); } .cov.part::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .cov.no { color: var(--warn); }
+  .cov.zero { opacity: 0.45; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+  /* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover { background: var(--code-bg); }
+  .md-copy:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav aria-label="Pages">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Decision</a>
+    <a href="alternatives.html">Alternatives</a>
+    <a href="context.html">Context</a>
+    <a href="modes.html">Modes</a>
+    <a href="components.html">Components</a>
+    <a href="resources.html">Resources</a>
+    <a href="features.html">Features</a>
+    <a href="code-map.html" aria-current="page">Code map</a>
+    <a href="external-models.html">External models</a>
+    <a href="migration.html">Migration</a>
+    <a href="testing.html">Testing</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Component map · repositories read 2026-12-05</div>
+  <h1>Reading the code</h1>
+  <p class="lede">The flows between MaaS, KServe, AGC and odh-model-controller are spread over seven repositories. Each flow is given as a reading order: the function to open, and what it shows. Every link is pinned to the commit that was read.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Start</span>
+    <span class="a">The watch registrations are the map</span>
+    <p><code>SetupWithManager</code> of each reconciler lists every kind it reacts to. Reading them gives the reactions table of <a href="resources.html">Resources</a>.</p>
+  </div>
+  <div>
+    <span class="q">Contract</span>
+    <span class="a">One function defines the request contract</span>
+    <p><code>buildGatewayAuthPolicySpec</code> in maas-controller holds the authentication rules, the calls to <code>maas-api</code>, the header names and the cache keys.</p>
+  </div>
+  <div>
+    <span class="q">Protocol</span>
+    <span class="a">The hand-off is implemented twice</span>
+    <p><code>pipeline.go</code> in MaaS and <code>migration.go</code> in AGC implement the two halves of the same annotation protocol.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>Entry points</h2>
+    <p>For each repository: where the reconcilers are registered and the flags defined, the RBAC file that lists every kind the controller touches, and the design document that is closest to the code.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Repository</th><th>Start at</th><th>RBAC</th><th>Design documents</th></tr></thead>
+      <tbody>
+        <tr><td>MaaS</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go#L1130-L1155"><code>main.go</code></a></td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/deployment/base/maas-controller/rbac/clusterrole.yaml"><code>clusterrole.yaml</code></a></td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/docs/content/architecture-internals/controller-architecture.md"><code>controller-architecture.md</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/docs/content/architecture-internals/reconciliation-flow.md"><code>reconciliation-flow.md</code></a></td></tr>
+        <tr><td>AGC</td><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L85-L124"><code>main.go</code></a></td><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/self/rbac/clusterrole.yaml"><code>clusterrole.yaml</code></a></td><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md"><code>DESIGN.md</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/docs/praxis-dataplane-evolution.md"><code>praxis-dataplane-evolution.md</code></a></td></tr>
+        <tr><td>praxis-extproc</td><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L16-L38"><code>Cargo.toml</code></a></td><td>a ClusterRole for token and access reviews on its metrics endpoint, and none for configuration</td><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/docs/architecture.md"><code>architecture.md</code></a>, <a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/docs/migration-ipp-to-praxis.md"><code>migration-ipp-to-praxis.md</code></a></td></tr>
+        <tr><td>KServe</td><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L499"><code>controller.go: SetupWithManager</code></a></td><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/rbac/llmisvc/role.yaml"><code>role.yaml</code></a></td><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml"><code>the presets</code></a></td></tr>
+        <tr><td>odh-model-controller</td><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L948"><code>gateway_controller.go: SetupWithManager</code></a></td><td>kubebuilder markers on each reconciler</td><td></td></tr>
+        <tr><td>ai-gateway-operator</td><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L175"><code>aigateway.go: NewModule</code></a></td><td></td><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md"><code>integration-opendatahub-operator.md</code></a></td></tr>
+        <tr><td>Payload processor</td><td><a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/cmd/controllers.go#L44-L98"><code>controllers.go</code></a></td><td></td><td><a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/plugins/plugins.go#L31-L41"><code>plugins.go</code></a></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The watch registrations, by reconciler: MaaS <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/aitenant_controller.go#L354"><code>aitenant_controller.go:354</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/tenant_controller.go#L364"><code>tenant_controller.go:364</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L702"><code>maasmodelref_controller.go:702</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2496"><code>maasauthpolicy_controller.go:2496</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1487"><code>maassubscription_controller.go:1487</code></a>. AGC <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/reconciler.go#L284"><code>reconciler.go:284</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L122"><code>reconciler.go:122</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/guardrail/reconciler.go#L154"><code>reconciler.go:154</code></a>. KServe <a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L499"><code>controller.go:499</code></a> and <a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go#L50"><code>controller_setup_odh.go:50</code></a>. odh-model-controller <a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L948"><code>gateway_controller.go:948</code></a>, <a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/llm_inferenceservice_controller.go#L158"><code>llm_inferenceservice_controller.go:158</code></a>, <a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L102"><code>grid_controller.go:102</code></a>.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Flows</h2>
+    <p>The numbers after a function name are line numbers in the same file.</p>
+  </div>
+
+  <div class="prose">
+    <h3>A tenant is created</h3>
+    <p>From the <code>AITenant</code> to a ready tenant with its servers.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/aitenant_controller.go#L147"><code>aitenant_controller.go:147</code></a> <code>Reconcile</code></td><td>The order: status references, the Gateway check and claim (479), then the namespace (<code>ensureTenantNamespace</code>, 434) and the <code>MaasTenantConfig</code> (<code>ensureTenantConfig</code>, 894) together, admin Roles, status. The default tenant creates namespace and configuration before the Gateway check.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/tenant_controller.go#L158"><code>tenant_controller.go:158</code></a> <code>Reconcile</code></td><td>The second reconciler, on the <code>MaasTenantConfig</code>. It builds the platform context and calls the pipeline.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/pipeline.go#L59"><code>pipeline.go:59</code></a> <code>RunPlatform</code></td><td>What is rendered and applied for a tenant, and the two readiness checks <code>MaasAPIDeploymentReady</code> (578) and <code>PayloadProcessingEnvoyFilterReady</code> (610).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/apply.go#L20"><code>apply.go:20</code></a> <code>ssaFieldOwner</code></td><td>Server-side apply with forced ownership, and the skip for objects marked as not managed.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/reconciler.go#L431"><code>reconciler.go:431</code></a> <code>Reconcile</code></td><td>The AGC side on the same object: <code>preparePraxisOwnerForApply</code> (591) and <code>reconcilePraxis</code> (643).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L186"><code>extproc.go:186</code></a> <code>sharedExtProcConfig</code></td><td>The Praxis filter chain as AGC writes it, filter by filter.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>The hand-off between the payload processor and Praxis</h3>
+    <p>Two files, one per controller, implement the same protocol.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/constants.go#L65"><code>constants.go:65</code></a> <code>annotations</code></td><td>The comment block defines the values and who may write each.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/pipeline.go#L346"><code>pipeline.go:346</code></a> <code>reconcilePayloadProcessingSwitch</code></td><td>The MaaS side: <code>cleanupIPPResources</code> (883), <code>ensureLegacyMayDeploy</code> (698), <code>claimLegacySteady</code> (726).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60"><code>migration.go:60</code></a> <code>EnsurePraxisMayDeploy</code></td><td>The AGC side, with the optimistic claim in <code>claimPraxisSteady</code> (82).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/reconciler.go#L1454"><code>reconciler.go:1454</code></a> <code>reconcileNotPraxis</code></td><td>What AGC deletes when the tenant selects the payload processor, and the finalizer.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/ownership.go#L66"><code>ownership.go:66</code></a> <code>shouldDeletePraxisResource</code></td><td>The field manager check that keeps AGC from deleting objects of MaaS.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>A KServe model is published</h3>
+    <p>KServe first, then the lookup of MaaS.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L312"><code>controller.go:312</code></a> <code>reconcile</code></td><td>The top level: presets are merged, then workload, scheduler and router are reconciled.</td></tr>
+        <tr><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/config_merge.go#L436"><code>config_merge.go:436</code></a> <code>reconcileBaseRefs</code></td><td>How presets and the user spec are combined, and <code>expandLoRAAdapterMatches</code> (1181) for the route matches.</td></tr>
+        <tr><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router.go#L208"><code>router.go:208</code></a> <code>reconcileHTTPRoutes</code></td><td>The managed route (<code>expectedHTTPRoute</code>, 358) and referenced routes (<code>collectReferencedRoutes</code>, 328).</td></tr>
+        <tr><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/scheduler.go#L77"><code>scheduler.go:77</code></a> <code>reconcileScheduler</code></td><td>The EPP Deployment, its Service and the <code>InferencePool</code> (<code>expectedSchedulerInferencePool</code>, 393).</td></tr>
+        <tr><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router.go#L472"><code>router.go:472</code></a> <code>updateRoutingStatus</code></td><td>How <code>status.addresses</code> and the model IDs are produced, with <code>DiscoverURLs</code> in <a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router_discovery.go#L137"><code>router_discovery.go:137</code></a>.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L101"><code>router_platform_networking_odh.go:101</code></a> <code>reconcileRouterPlatformNetworking</code></td><td>The ODH additions: <code>DestinationRule</code>s for the Istio Gateway, and the <code>AuthPolicy</code> precondition in <a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_preconditions_odh.go#L51"><code>router_preconditions_odh.go:51</code></a>.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L157"><code>maasmodelref_controller.go:157</code></a> <code>Reconcile</code></td><td>The MaaS side: backend lookup, then <code>checkGovernanceAttached</code> (274) and <code>deriveModelPhase</code> (354).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_llmisvc.go#L45"><code>providers_llmisvc.go:45</code></a> <code>validateLLMISvcHTTPRoute</code></td><td>The label lookup, then <code>GetModelEndpoint</code> (154), <code>selectAddress</code> (264) and <code>ResolveModelAlias</code> (330).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>Access policy and token limit</h3>
+    <p>From the two MaaS resources to the Kuadrant policies.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L615"><code>maasauthpolicy_controller.go:615</code></a> <code>Reconcile</code></td><td>It makes sure the one <code>AuthPolicy</code> of the Gateway exists, in <code>reconcileGatewayAuthPolicy</code> (1783). The subjects of an access policy are not written into it.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L913"><code>maasauthpolicy_controller.go:913</code></a> <code>buildGatewayAuthPolicySpec</code></td><td>The whole policy: authentication rules, the two calls to <code>maas-api</code>, the authorization rules and the response headers. Six hundred lines that define the request contract.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L485"><code>maassubscription_controller.go:485</code></a> <code>Reconcile</code></td><td>Then <code>reconcileTRLPForModel</code> (660), which merges all subscriptions of a model into one policy.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/ratetier.go#L146"><code>ratetier.go:146</code></a> <code>counters</code></td><td>The limit names and the counter expression, which decide what shares a budget.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_inferenceobjective.go#L316"><code>maassubscription_inferenceobjective.go:316</code></a> <code>resolveFlowControl</code></td><td>Priority: the pool lookup (<code>resolveModelInferencePool</code>, 177) and <code>buildInferenceObjective</code> (472).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>A request at run time</h3>
+    <p>The code that runs per request is small, and most of it is in <code>maas-api</code>.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/handler.go#L784"><code>handler.go:784</code></a> <code>ValidateAPIKeyHandler</code></td><td>Called by Authorino. The lookup is <code>ValidateAPIKey</code> in <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/service.go#L216"><code>service.go:216</code></a>.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/subscription/handler.go#L73"><code>handler.go:73</code></a> <code>SelectSubscription</code></td><td>Called by Authorino. It always answers 200 and puts the outcome into the body, which the policy then evaluates.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/models/discovery.go#L154-L200"><code>discovery.go:154-200</code></a></td><td>The model list of <code>GET /v1/models</code>: models from the informer on <code>MaaSModelRef</code>, filtered by readiness and subscription, without a probe of the backend.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/config/cluster_config.go#L130"><code>cluster_config.go:130</code></a> <code>informers</code></td><td>What <code>maas-api</code> watches, and the lookup of the Gateway Service (240).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L4-L13"><code>envoy-filter.yaml:4-13</code></a></td><td>Where the filters are placed in Envoy. The comments explain each anchor and the move of the EPP filter (265).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>An external model</h3>
+    <p>AGC reconciles the two kinds in one file, and the attachment to other Gateways in a second.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L785"><code>reconciler.go:785</code></a> <code>reconcileModel</code></td><td>Then <code>reconcileHomeModel</code> (835) for the Gateway of the tenant the model lives in.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L1754"><code>reconciler.go:1754</code></a> <code>applyProviderTransport</code></td><td>The Service, ServiceEntry and DestinationRule of a provider.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L476"><code>attachment.go:476</code></a> <code>reconcileAttachedModel</code></td><td>Models attached through <code>gatewayRefs</code>, and the status write in <code>applyModelStatus</code> (736).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/envelope/envelope.go#L507"><code>envelope.go:507</code></a> <code>StrategyFor</code></td><td>Which credentials AGC can render.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L532"><code>extproc.go:532</code></a> <code>extprocPostAuthConfig</code></td><td>The filter chain of the server for external models.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L66"><code>providers_external.go:66</code></a> <code>ReconcileRoute</code></td><td>What MaaS reads back: <code>externalModelGatewayRoutes</code> (299) and <code>selectGatewayRoute</code> (331).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/controller/common/agc_managed.go#L85"><code>agc_managed.go:85</code></a> <code>IsAGCServed</code></td><td>How the reconciler inside the payload processor stays away from a model AGC serves.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>Guardrails</h3>
+    <p>Three components take part.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/guardrail/reconciler.go#L275"><code>reconciler.go:275</code></a> <code>Reconcile</code></td><td>Validation of an <code>AIGuardrail</code> and its status.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/guardrail/check_id.go#L24"><code>check_id.go:24</code></a> <code>header name</code></td><td>The header per check, which MaaS imports.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1550"><code>maasauthpolicy_controller.go:1550</code></a> <code>selectedGuardrailHeader</code></td><td>How MaaS sets a header per selected check, with the Rego in <code>selectedGuardrailChecksRego</code> (1563).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L502"><code>nemocaller.go:502</code></a> <code>compileNemoExtproc</code></td><td>The <code>ai_guardrails</code> filters that read those headers (<code>nemoFilterEntry</code>, 572).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>Authentication for KServe without MaaS, and Grid</h3>
+    <p>odh-model-controller reconciles the Gateway and the service in separate reconcilers.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L94"><code>gateway_controller.go:94</code></a> <code>Reconcile</code></td><td>The decision table: when the <code>EnvoyFilter</code> and the <code>AuthPolicy</code> are written or deleted.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/utils/utils.go#L398"><code>utils.go:398</code></a> <code>IsExplicitlyUnmanaged</code></td><td>The label and annotation checks that MaaS relies on for its Gateway.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/reconcilers/kserve_authpolicy_reconciler.go#L79"><code>kserve_authpolicy_reconciler.go:79</code></a> <code>anonymous policy</code></td><td>The route policy for a service with authentication off.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L166"><code>grid_controller.go:166</code></a> <code>Reconcile</code></td><td>The Grid <code>InferenceProvider</code>: <code>desiredPublications</code> (239) and <code>reconcileProvider</code> (481).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <h3>Installation</h3>
+    <p>One controller in the operator covers the three toggles.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Read</th><th>What to look for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L252"><code>aigateway.go:252</code></a> <code>initialize</code></td><td>Which manifest directories belong to which toggle.</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L570"><code>aigateway.go:570</code></a> <code>reportSubModuleStatus</code></td><td>How the conditions are derived, with <code>tenantsHealthFromConfig</code> (512).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L177"><code>get-manifests.sh:177</code></a> <code>COMPONENTS</code></td><td>The pinned commit of every component.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Documents that differ from the code</h2>
+    <p>Four documents were found to say something else than the code at the same commit.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Document</th><th>It says</th><th>The code</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md#L827-L828"><code>DESIGN.md:827-828</code></a></td><td>AGC does not write any <code>AITenant</code>, status included.</td><td>The consumer portal reconciler patches a condition on the <code>AITenant</code> status, and the RBAC grants it (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/self/rbac/clusterrole.yaml#L32-L40"><code>clusterrole.yaml:32-40</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/docs/migration-ipp-to-praxis.md#L159"><code>migration-ipp-to-praxis.md:159</code></a></td><td>The plugin <code>stream-usage-enforcer</code> of the payload processor has no Praxis filter.</td><td>AGC renders a <code>stream_usage_inject</code> filter into the chain (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L273-L274"><code>extproc.go:273-274</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md#L59-L62"><code>integration-opendatahub-operator.md:59-62</code></a></td><td>The example sets the field <code>maas</code> on the <code>AIGateway</code> component.</td><td>The field is <code>modelsAsAService</code> (<a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L37"><code>aigateway_types.go:37</code></a>).</td></tr>
+        <tr><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/docs/content/architecture-internals/controller-architecture.md#L119"><code>controller-architecture.md:119</code></a></td><td>The tenant reconciler deploys the platform workloads of a tenant.</td><td>The document does not mention AGC, Praxis or the payload processor, so the hand-off and the second controller on the <code>MaasTenantConfig</code> are missing from it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <ul>
+      <li>The EPP was not read beyond a search for the objective header. Its repository has no entry here.</li>
+      <li>opendatahub-operator and the Grid operator were not read.</li>
+      <li>The design documents were compared with the code only where a statement was needed for these pages.</li>
+    </ul>
+  </div>
+</section>
+
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Reading the code
+
+Component map, repositories read 2026-12-05.
+
+The flows between MaaS, KServe, AGC and odh-model-controller are spread over seven repositories. Each flow is given as a reading order: the function to open, and what it shows. Every link is pinned to the commit that was read.
+
+| Topic | Summary | Detail |
+|---|---|---|
+| Start | The watch registrations are the map | `SetupWithManager` of each reconciler lists every kind it reacts to. Reading them gives the reactions table of [Resources](https://bartoszmajsak.github.io/kserve-praxis-integration/resources.html). |
+| Contract | One function defines the request contract | `buildGatewayAuthPolicySpec` in maas-controller holds the authentication rules, the calls to `maas-api`, the header names and the cache keys. |
+| Protocol | The hand-off is implemented twice | `pipeline.go` in MaaS and `migration.go` in AGC implement the two halves of the same annotation protocol. |
+
+## Entry points
+
+For each repository: where the reconcilers are registered and the flags defined, the RBAC file that lists every kind the controller touches, and the design document that is closest to the code.
+
+| Repository | Start at | RBAC | Design documents |
+|---|---|---|---|
+| MaaS | [`main.go`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go#L1130-L1155) | [`clusterrole.yaml`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/deployment/base/maas-controller/rbac/clusterrole.yaml) | [`controller-architecture.md`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/docs/content/architecture-internals/controller-architecture.md), [`reconciliation-flow.md`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/docs/content/architecture-internals/reconciliation-flow.md) |
+| AGC | [`main.go`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L85-L124) | [`clusterrole.yaml`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/self/rbac/clusterrole.yaml) | [`DESIGN.md`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md), [`praxis-dataplane-evolution.md`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/docs/praxis-dataplane-evolution.md) |
+| praxis-extproc | [`Cargo.toml`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/Cargo.toml#L16-L38) | a ClusterRole for token and access reviews on its metrics endpoint, and none for configuration | [`architecture.md`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/docs/architecture.md), [`migration-ipp-to-praxis.md`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/docs/migration-ipp-to-praxis.md) |
+| KServe | [`controller.go: SetupWithManager`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L499) | [`role.yaml`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/rbac/llmisvc/role.yaml) | [`the presets`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml) |
+| odh-model-controller | [`gateway_controller.go: SetupWithManager`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L948) | kubebuilder markers on each reconciler | |
+| ai-gateway-operator | [`aigateway.go: NewModule`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L175) | | [`integration-opendatahub-operator.md`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md) |
+| Payload processor | [`controllers.go`](https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/cmd/controllers.go#L44-L98) | | [`plugins.go`](https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/plugins/plugins.go#L31-L41) |
+
+The watch registrations, by reconciler: MaaS [`aitenant_controller.go:354`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/aitenant_controller.go#L354), [`tenant_controller.go:364`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/tenant_controller.go#L364), [`maasmodelref_controller.go:702`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L702), [`maasauthpolicy_controller.go:2496`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2496), [`maassubscription_controller.go:1487`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L1487). AGC [`reconciler.go:284`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/reconciler.go#L284), [`reconciler.go:122`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L122), [`reconciler.go:154`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/guardrail/reconciler.go#L154). KServe [`controller.go:499`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L499) and [`controller_setup_odh.go:50`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go#L50). odh-model-controller [`gateway_controller.go:948`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L948), [`llm_inferenceservice_controller.go:158`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/llm_inferenceservice_controller.go#L158), [`grid_controller.go:102`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L102).
+
+## Flows
+
+The numbers after a function name are line numbers in the same file.
+
+### A tenant is created
+
+From the `AITenant` to a ready tenant with its servers.
+
+| Read | What to look for |
+|---|---|
+| [`aitenant_controller.go:147`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/aitenant_controller.go#L147) `Reconcile` | The order: status references, the Gateway check and claim (479), then the namespace (`ensureTenantNamespace`, 434) and the `MaasTenantConfig` (`ensureTenantConfig`, 894) together, admin Roles, status. The default tenant creates namespace and configuration before the Gateway check. |
+| [`tenant_controller.go:158`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/tenant_controller.go#L158) `Reconcile` | The second reconciler, on the `MaasTenantConfig`. It builds the platform context and calls the pipeline. |
+| [`pipeline.go:59`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/pipeline.go#L59) `RunPlatform` | What is rendered and applied for a tenant, and the two readiness checks `MaasAPIDeploymentReady` (578) and `PayloadProcessingEnvoyFilterReady` (610). |
+| [`apply.go:20`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/apply.go#L20) `ssaFieldOwner` | Server-side apply with forced ownership, and the skip for objects marked as not managed. |
+| [`reconciler.go:431`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/reconciler.go#L431) `Reconcile` | The AGC side on the same object: `preparePraxisOwnerForApply` (591) and `reconcilePraxis` (643). |
+| [`extproc.go:186`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L186) `sharedExtProcConfig` | The Praxis filter chain as AGC writes it, filter by filter. |
+
+### The hand-off between the payload processor and Praxis
+
+Two files, one per controller, implement the same protocol.
+
+| Read | What to look for |
+|---|---|
+| [`constants.go:65`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/constants.go#L65) `annotations` | The comment block defines the values and who may write each. |
+| [`pipeline.go:346`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/pipeline.go#L346) `reconcilePayloadProcessingSwitch` | The MaaS side: `cleanupIPPResources` (883), `ensureLegacyMayDeploy` (698), `claimLegacySteady` (726). |
+| [`migration.go:60`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60) `EnsurePraxisMayDeploy` | The AGC side, with the optimistic claim in `claimPraxisSteady` (82). |
+| [`reconciler.go:1454`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/reconciler.go#L1454) `reconcileNotPraxis` | What AGC deletes when the tenant selects the payload processor, and the finalizer. |
+| [`ownership.go:66`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/ownership.go#L66) `shouldDeletePraxisResource` | The field manager check that keeps AGC from deleting objects of MaaS. |
+
+### A KServe model is published
+
+KServe first, then the lookup of MaaS.
+
+| Read | What to look for |
+|---|---|
+| [`controller.go:312`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L312) `reconcile` | The top level: presets are merged, then workload, scheduler and router are reconciled. |
+| [`config_merge.go:436`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/config_merge.go#L436) `reconcileBaseRefs` | How presets and the user spec are combined, and `expandLoRAAdapterMatches` (1181) for the route matches. |
+| [`router.go:208`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router.go#L208) `reconcileHTTPRoutes` | The managed route (`expectedHTTPRoute`, 358) and referenced routes (`collectReferencedRoutes`, 328). |
+| [`scheduler.go:77`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/scheduler.go#L77) `reconcileScheduler` | The EPP Deployment, its Service and the `InferencePool` (`expectedSchedulerInferencePool`, 393). |
+| [`router.go:472`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router.go#L472) `updateRoutingStatus` | How `status.addresses` and the model IDs are produced, with `DiscoverURLs` in [`router_discovery.go:137`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router_discovery.go#L137). |
+| [`router_platform_networking_odh.go:101`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L101) `reconcileRouterPlatformNetworking` | The ODH additions: `DestinationRule`s for the Istio Gateway, and the `AuthPolicy` precondition in [`router_preconditions_odh.go:51`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_preconditions_odh.go#L51). |
+| [`maasmodelref_controller.go:157`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasmodelref_controller.go#L157) `Reconcile` | The MaaS side: backend lookup, then `checkGovernanceAttached` (274) and `deriveModelPhase` (354). |
+| [`providers_llmisvc.go:45`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_llmisvc.go#L45) `validateLLMISvcHTTPRoute` | The label lookup, then `GetModelEndpoint` (154), `selectAddress` (264) and `ResolveModelAlias` (330). |
+
+### Access policy and token limit
+
+From the two MaaS resources to the Kuadrant policies.
+
+| Read | What to look for |
+|---|---|
+| [`maasauthpolicy_controller.go:615`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L615) `Reconcile` | It makes sure the one `AuthPolicy` of the Gateway exists, in `reconcileGatewayAuthPolicy` (1783). The subjects of an access policy are not written into it. |
+| [`maasauthpolicy_controller.go:913`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L913) `buildGatewayAuthPolicySpec` | The whole policy: authentication rules, the two calls to `maas-api`, the authorization rules and the response headers. Six hundred lines that define the request contract. |
+| [`maassubscription_controller.go:485`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_controller.go#L485) `Reconcile` | Then `reconcileTRLPForModel` (660), which merges all subscriptions of a model into one policy. |
+| [`ratetier.go:146`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/ratetier.go#L146) `counters` | The limit names and the counter expression, which decide what shares a budget. |
+| [`maassubscription_inferenceobjective.go:316`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_inferenceobjective.go#L316) `resolveFlowControl` | Priority: the pool lookup (`resolveModelInferencePool`, 177) and `buildInferenceObjective` (472). |
+
+### A request at run time
+
+The code that runs per request is small, and most of it is in `maas-api`.
+
+| Read | What to look for |
+|---|---|
+| [`handler.go:784`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/handler.go#L784) `ValidateAPIKeyHandler` | Called by Authorino. The lookup is `ValidateAPIKey` in [`service.go:216`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/api_keys/service.go#L216). |
+| [`handler.go:73`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/subscription/handler.go#L73) `SelectSubscription` | Called by Authorino. It always answers 200 and puts the outcome into the body, which the policy then evaluates. |
+| [`discovery.go:154-200`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/models/discovery.go#L154-L200) | The model list of `GET /v1/models`: models from the informer on `MaaSModelRef`, filtered by readiness and subscription, without a probe of the backend. |
+| [`cluster_config.go:130`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/config/cluster_config.go#L130) `informers` | What `maas-api` watches, and the lookup of the Gateway Service (240). |
+| [`envoy-filter.yaml:4-13`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L4-L13) | Where the filters are placed in Envoy. The comments explain each anchor and the move of the EPP filter (265). |
+
+### An external model
+
+AGC reconciles the two kinds in one file, and the attachment to other Gateways in a second.
+
+| Read | What to look for |
+|---|---|
+| [`reconciler.go:785`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L785) `reconcileModel` | Then `reconcileHomeModel` (835) for the Gateway of the tenant the model lives in. |
+| [`reconciler.go:1754`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L1754) `applyProviderTransport` | The Service, ServiceEntry and DestinationRule of a provider. |
+| [`attachment.go:476`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L476) `reconcileAttachedModel` | Models attached through `gatewayRefs`, and the status write in `applyModelStatus` (736). |
+| [`envelope.go:507`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/envelope/envelope.go#L507) `StrategyFor` | Which credentials AGC can render. |
+| [`extproc.go:532`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L532) `extprocPostAuthConfig` | The filter chain of the server for external models. |
+| [`providers_external.go:66`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L66) `ReconcileRoute` | What MaaS reads back: `externalModelGatewayRoutes` (299) and `selectGatewayRoute` (331). |
+| [`agc_managed.go:85`](https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/controller/common/agc_managed.go#L85) `IsAGCServed` | How the reconciler inside the payload processor stays away from a model AGC serves. |
+
+### Guardrails
+
+Three components take part.
+
+| Read | What to look for |
+|---|---|
+| [`reconciler.go:275`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/guardrail/reconciler.go#L275) `Reconcile` | Validation of an `AIGuardrail` and its status. |
+| [`check_id.go:24`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/guardrail/check_id.go#L24) `header name` | The header per check, which MaaS imports. |
+| [`maasauthpolicy_controller.go:1550`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1550) `selectedGuardrailHeader` | How MaaS sets a header per selected check, with the Rego in `selectedGuardrailChecksRego` (1563). |
+| [`nemocaller.go:502`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/nemocaller.go#L502) `compileNemoExtproc` | The `ai_guardrails` filters that read those headers (`nemoFilterEntry`, 572). |
+
+### Authentication for KServe without MaaS, and Grid
+
+odh-model-controller reconciles the Gateway and the service in separate reconcilers.
+
+| Read | What to look for |
+|---|---|
+| [`gateway_controller.go:94`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L94) `Reconcile` | The decision table: when the `EnvoyFilter` and the `AuthPolicy` are written or deleted. |
+| [`utils.go:398`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/utils/utils.go#L398) `IsExplicitlyUnmanaged` | The label and annotation checks that MaaS relies on for its Gateway. |
+| [`kserve_authpolicy_reconciler.go:79`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/reconcilers/kserve_authpolicy_reconciler.go#L79) `anonymous policy` | The route policy for a service with authentication off. |
+| [`grid_controller.go:166`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/grid_controller.go#L166) `Reconcile` | The Grid `InferenceProvider`: `desiredPublications` (239) and `reconcileProvider` (481). |
+
+### Installation
+
+One controller in the operator covers the three toggles.
+
+| Read | What to look for |
+|---|---|
+| [`aigateway.go:252`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L252) `initialize` | Which manifest directories belong to which toggle. |
+| [`aigateway.go:570`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/internal/controller/aigateway/aigateway.go#L570) `reportSubModuleStatus` | How the conditions are derived, with `tenantsHealthFromConfig` (512). |
+| [`get-manifests.sh:177`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/hack/scripts/get-manifests.sh#L177) `COMPONENTS` | The pinned commit of every component. |
+
+## Documents that differ from the code
+
+Four documents were found to say something else than the code at the same commit.
+
+| Document | It says | The code |
+|---|---|---|
+| [`DESIGN.md:827-828`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/DESIGN.md#L827-L828) | AGC does not write any `AITenant`, status included. | The consumer portal reconciler patches a condition on the `AITenant` status, and the RBAC grants it ([`clusterrole.yaml:32-40`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/self/rbac/clusterrole.yaml#L32-L40)). |
+| [`migration-ipp-to-praxis.md:159`](https://github.com/opendatahub-io/praxis-extproc/blob/5cbb379fd5c5974e8c2a8f6bb60f35e1d297a905/docs/migration-ipp-to-praxis.md#L159) | The plugin `stream-usage-enforcer` of the payload processor has no Praxis filter. | AGC renders a `stream_usage_inject` filter into the chain ([`extproc.go:273-274`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L273-L274)). |
+| [`integration-opendatahub-operator.md:59-62`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/docs/integration-opendatahub-operator.md#L59-L62) | The example sets the field `maas` on the `AIGateway` component. | The field is `modelsAsAService` ([`aigateway_types.go:37`](https://github.com/opendatahub-io/ai-gateway-operator/blob/1a12632c4e2f05d2dd65c740aac8dcbd9a5c75f1/api/components/v1alpha1/aigateway_types.go#L37)). |
+| [`controller-architecture.md:119`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/docs/content/architecture-internals/controller-architecture.md#L119) | The tenant reconciler deploys the platform workloads of a tenant. | The document does not mention AGC, Praxis or the payload processor, so the hand-off and the second controller on the `MaasTenantConfig` are missing from it. |
+
+## Not verified
+
+- The EPP was not read beyond a search for the objective header. Its repository has no entry here.
+- opendatahub-operator and the Grid operator were not read.
+- The design documents were compared with the code only where a statement was needed for these pages.
+</pre>
+</div>
+
+<script>
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    function show(name) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    view.querySelector(".md-copy").addEventListener("click", function () {
+      function done(ok) { status.textContent = ok ? "Copied" : "Select the text and copy it"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(source.textContent).then(function () { done(true); }, function () { done(false); });
+        return;
+      }
+      var range = document.createRange();
+      range.selectNodeContents(source);
+      var selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      done(ok);
+    });
+    control.hidden = false;
+    show(location.hash === "#markdown" ? "markdown" : "page");
+  })();
+</script>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+</script>
+</body>
+</html>

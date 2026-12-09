@@ -99,6 +99,12 @@ PAGES = (
         COMPONENT_MAP_TITLE,
     ),
     Page(
+        "code-map",
+        "Where to read the code: entry points per repository and, for each flow between MaaS, KServe, AGC and "
+        "odh-model-controller, the functions to open in order, linked at the commit that was read.",
+        COMPONENT_MAP_TITLE,
+    ),
+    Page(
         "external-models",
         "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
         "and what is undefined. It is a MaaS concern and not part of the decision.",
