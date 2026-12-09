@@ -44,9 +44,15 @@ SITE_LEDE = (
 )
 
 
+# A fragment is listed by its host on its own, where a one-word title says too little.
+ARTIFACT_TITLE = "Praxis {}"
+COMPONENT_MAP_TITLE = "MaaS and KServe {}"
+
+
 class Page(NamedTuple):
     name: str         # src/NAME.html
     description: str  # one sentence for the site index
+    artifact_title: str = ARTIFACT_TITLE
 
 
 # In the order of the navigation.
@@ -74,6 +80,13 @@ PAGES = (
         "Envoy to Praxis means for the objects that configure Istio.",
     ),
     Page(
+        "resources",
+        "The custom resources of MaaS, KServe, AGC and odh-model-controller as they are today: who writes "
+        "which object for a tenant and for a model, which controller reacts to which change, and what one "
+        "component reads from another without a typed reference.",
+        COMPONENT_MAP_TITLE,
+    ),
+    Page(
         "external-models",
         "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
         "and what is undefined. It is a MaaS concern and not part of the decision.",
@@ -99,9 +112,6 @@ REDIRECTS = {"ingress-paths": "decision", "cr-relationships": "alternatives"}
 SITE_URL = "https://bartoszmajsak.github.io/kserve-praxis-integration/"
 RAW_URL = "https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/"
 PAGE_LINK = re.compile(r'href="([a-z0-9-]+)\.html"')
-
-# A fragment is listed by its host on its own, where a one-word title says too little.
-ARTIFACT_TITLE = "Praxis {}"
 
 PLACEHOLDER = re.compile(r"^([ \t]*)<!-- figure: ([a-z0-9-]+) -->[ \t]*$", flags=re.M)
 BODY = '<div class="page">'
@@ -187,7 +197,7 @@ def render():
             raise BuildError(f"{page.name}: {error}") from None
 
         out[f"docs/{page.name}.md"] = markdown
-        title = html.escape(ARTIFACT_TITLE.format(src.title.lower()))
+        title = html.escape(page.artifact_title.format(src.title.lower()))
         head = re.sub(r"<title>.*?</title>", lambda m: f"<title>{title}</title>", src.head, count=1)
         out[f"build/artifact/{page.name}.html"] = (
             f"{head.rstrip()}\n<style>\n{css}</style>\n\n"

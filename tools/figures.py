@@ -711,3 +711,156 @@ def relationships_option_3():
         ("group", "", "namespace"),
     ])
     return f
+
+
+# --- component map ---------------------------------------------------------------
+
+WRITERS = [
+    ("tile", "", "user or admin"),
+    ("tile", "ks", "KServe"),
+    ("tile", "maas", "MaaS"),
+    ("tile", "agc", "AGC"),
+    ("tile", "gc", "odh-model-controller"),
+]
+
+
+@figure("resources-tenant", "Custom resources of a MaaS tenant and the operands each controller applies for it")
+def resources_tenant():
+    f = RelFig("t1", 1040, 520,
+               "Custom resources of a MaaS tenant. The platform admin writes the AITenant, which names the Gateway. "
+               "maas-controller creates the tenant namespace and the MaasTenantConfig in it. From the "
+               "MaasTenantConfig maas-controller applies maas-api, the AuthPolicy and the default token limit on "
+               "the Gateway, and AGC applies the Praxis ext_proc servers and their EnvoyFilter. "
+               "odh-model-controller adds an EnvoyFilter for the connection to Authorino.")
+    t = Lane(f, "T", "ai-tenants and cluster scope")
+    ait = t.add("AITenant", "platform admin", ["spec.gateway.name", "status.gatewayRef", "status.tenantNamespace"])
+    t.add("Config", "MaaS", ["named default, cluster scoped", "owner of what MaaS applies"], "maas")
+    t.add("AIGateway", "opendatahub-operator", ["modelsAsAService: Managed", "installs MaaS and AGC"])
+    t_bottom = t.close()
+
+    m = Lane(f, "M", "Tenant namespace")
+    mtc = m.add("MaasTenantConfig", "MaaS", ["annotation payload-processing-type", "annotation payload-processing-status",
+                                              "spec: maas-api, guardrails, scaling"], "maas")
+    m.add("MaaSSubscription", "admin", ["token limits per model"])
+    m.add("MaaSAuthPolicy", "admin", ["who may call which model"])
+    m.add("Praxis ext_proc", "AGC", ["payload-processing-external-model,", "only with an external model"], "agc")
+    m_bottom = m.close()
+
+    g = Lane(f, "G", "Gateway and infra namespaces")
+    gw = g.add("Gateway", "network admin", ["opendatahub.io/managed: false"])
+    ap = g.add("AuthPolicy", "MaaS", ["<gateway>-maas-auth", "owner: the Gateway"], "maas", 1)
+    g.add("TokenRateLimitPolicy", "MaaS", ["gateway-default-deny-<tenant>"], "maas")
+    api = g.add("maas-api", "MaaS", ["Deployment, Service, HTTPRoute", "in the infra namespace"], "maas")
+    ef = g.add("EnvoyFilter", "AGC", ["payload-processing: ipp-pre", "and ipp around Kuadrant"], "agc")
+    g.add("Praxis ext_proc", "AGC", ["payload-pre-processing and", "payload-processing"], "agc")
+    g.add("EnvoyFilter", "odh-model-ctrl", ["<gateway>-authn-ssl, when", "Authorino has TLS enabled"], "gc")
+    bottom = max(t_bottom, m_bottom, g.close())
+    f.rail(gw, [ap])
+
+    f.line([(141, 78), (141, 30), (899, 30), (899, 78)])
+    f.pill(520, 30, "spec.gateway")
+    ay, my = ait[1] + 52, mtc[1] + 20
+    f.line([right(ait, ay), (325, ay), (325, my), left(mtc, my)], dash=True)
+    f.pill(325, ay + 22, "MaaS creates")
+    y1, y2 = mtc[1] + 46, mtc[1] + 70
+    f.line([right(mtc, y1), (742, y1), (742, api[1] + 20), left(api, api[1] + 20)], dash=True)
+    f.pill(742, y1 + 110, "MaaS")
+    f.line([right(mtc, y2), (690, y2), (690, ef[1] + 20), left(ef, ef[1] + 20)], dash=True)
+    f.pill(690, ef[1] - 30, "AGC")
+    f.h = bottom + 16
+    f.legend(WRITERS[:1] + WRITERS[2:] + [
+        ("rail", "", "owned through an ownerReference"),
+        ("line", "", "reference held in a field"),
+        ("dash", "", "applied by that controller"),
+        ("group", "", "namespace"),
+    ])
+    return f
+
+
+@figure("resources-model-extras", "Objects of odh-model-controller and MaaS next to a KServe model on a tenant Gateway")
+def resources_model_extras():
+    f = RelFig("t2", 1040, 420,
+               "What two more controllers write for a KServe model on a MaaS tenant Gateway. In the model "
+               "namespace odh-model-controller writes an anonymous AuthPolicy on the HTTPRoute when the service "
+               "turns authentication off, next to the token limit and the InferenceObjective of MaaS. On the "
+               "Gateway it writes an EnvoyFilter and leaves the AuthPolicy to MaaS, because the Gateway is marked "
+               "as not managed. For Grid it writes a cluster scoped InferenceProvider.")
+    t = Lane(f, "T", "Model namespace")
+    svc = t.add("LLMInferenceService", "user", ["gateway.refs: the tenant Gateway", "enable-auth annotation"])
+    route = t.add("HTTPRoute", "KServe", ["<name>-kserve-route"], "ks", 1)
+    t.add("AuthPolicy", "odh-model-ctrl", ["anonymous, targets the route", "only when enable-auth is false"], "gc", 2)
+    t.add("TokenRateLimitPolicy", "MaaS", ["maas-trlp-<model>", "targets the route"], "maas", 2)
+    t.add("InferenceObjective", "MaaS", ["priority of a subscription", "poolRef: the InferencePool"], "maas")
+    t_bottom = t.close()
+    f.rail(svc, [route])
+
+    m = Lane(f, "M", "Gateway namespace")
+    gw = m.add("Gateway", "network admin", ["opendatahub.io/managed: false", "authorino-tls-bootstrap: true"])
+    ap = m.add("AuthPolicy", "MaaS", ["<gateway>-maas-auth", "the only AuthPolicy on the Gateway"], "maas", 1)
+    m.add("EnvoyFilter", "odh-model-ctrl", ["<gateway>-authn-ssl", "TLS from Envoy to Authorino"], "gc")
+    m.add("AuthPolicy", "odh-model-ctrl", ["<gateway>-authn: not written on", "a Gateway that is not managed"])
+    m_bottom = m.close()
+    f.rail(gw, [ap])
+
+    g = Lane(f, "G", "Cluster scope")
+    ip = g.add("InferenceProvider", "odh-model-ctrl", ["grid.praxis.fast, one per", "service and Gateway"], "gc")
+    bottom = max(t_bottom, m_bottom, g.close())
+
+    f.line([right(svc, 100), left(gw, 100)])
+    f.pill(325, 100, "gateway.refs")
+    f.line([(141, 78), (141, 30), (899, 30), (899, 78)], dash=True)
+    f.pill(520, 30, "odh-model-controller writes, when Grid is enabled")
+    f.h = bottom + 16
+    f.legend(WRITERS[:3] + WRITERS[4:] + [
+        ("rail", "", "owned through an ownerReference"),
+        ("line", "", "reference held in a field"),
+        ("dash", "", "controller action, no reference"),
+        ("group", "", "namespace"),
+    ])
+    return f
+
+
+@figure("resources-external-status", "Objects of an external model by namespace, with the status AGC writes and MaaS reads")
+def resources_external_status():
+    f = RelFig("t3", 1040, 560,
+               "An external model on a tenant that uses Praxis. The user writes the ExternalModel, the "
+               "ExternalProvider and the MaaSModelRef. AGC writes the HTTPRoute next to the model, a Service and "
+               "a ServiceEntry next to the provider, a DestinationRule and an EnvoyFilter in the Gateway "
+               "namespace, and the routing overlay in the tenant namespace. It then writes the route into the "
+               "status of the ExternalModel. MaaS reads it from there and attaches the token limit to the route.")
+    t = Lane(f, "T", "Model and provider namespace")
+    em = t.add("ExternalModel", "user", ["externalProviderRefs, gatewayRefs", "status.gateways[].httpRouteRef"])
+    route = t.add("HTTPRoute", "AGC", ["external-model-<model>", "two rules per provider"], "agc", 1)
+    t.add("TokenRateLimitPolicy", "MaaS", ["maas-trlp-<model>", "targets the route"], "maas", 2)
+    t.add("MaaSModelRef", "user", ["modelRef: the ExternalModel", "route read from its status"])
+    prov = t.add("ExternalProvider", "user", ["endpoint, auth.secretRef", "status written by AGC"])
+    svc = t.add("Service, ServiceEntry", "AGC", ["provider-<name>"], "agc", 1)
+    t_bottom = t.close()
+    f.rail(prov, [svc])
+
+    m = Lane(f, "M", "Tenant namespace")
+    m.add("MaasTenantConfig", "MaaS", ["payload-processing-status: steady", "is required by AGC"], "maas")
+    ov = m.add("ConfigMap routing-overlay", "AGC", ["providers, weights and", "credential names"], "agc")
+    m.add("Praxis ext_proc", "AGC", ["reads the overlay, picks the", "provider, injects the credential"], "agc")
+    m.add("AIGuardrail", "admin", ["NeMo reference and checks", "status written by AGC"])
+    m_bottom = m.close()
+
+    g = Lane(f, "G", "Gateway namespace")
+    g.add("Gateway", "network admin", ["parent of the route"])
+    g.add("DestinationRule", "AGC", ["TLS to the provider,", "one per provider"], "agc")
+    g.add("EnvoyFilter", "AGC", ["turns the ext_proc filters", "on for this route"], "agc")
+    bottom = max(t_bottom, m_bottom, g.close())
+
+    f.line([(141, 78), (141, 30), (899, 30), (899, 78)])
+    f.pill(520, 30, "gatewayRefs, or the Gateway of the tenant")
+    ey, oy = em[1] + 46, ov[1] + 20
+    f.line([right(em, ey), (325, ey), (325, oy), left(ov, oy)], dash=True)
+    f.pill(325, oy + 22, "AGC renders")
+    f.h = bottom + 16
+    f.legend(WRITERS[:1] + WRITERS[2:4] + [
+        ("rail", "", "owned through an ownerReference"),
+        ("line", "", "reference held in a field"),
+        ("dash", "", "controller action, no reference"),
+        ("group", "", "namespace"),
+    ])
+    return f

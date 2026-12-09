@@ -10,5 +10,8 @@
   "relationships-option-2": "997722342b117143b6a7c6bb7dadd814bda731a7ade841878d2f270bd80345a8",
   "relationships-option-3": "1a31e47fec49805f1091d11e52367ff6d1c9f9b0014383d380186a58f69a6773",
   "relationships-today": "763844f82479fad3ef37fd387140e262c498f60e63bbdfbe11f3d12e1254360b",
-  "request-path": "01b47b7f1835aae1cd06546d30704f4b924fddbf040f9716ce9835cf5cbe98f2"
+  "request-path": "01b47b7f1835aae1cd06546d30704f4b924fddbf040f9716ce9835cf5cbe98f2",
+  "resources-external-status": "cf4c3a95ebd30f0379df0e4eb8cbec0029b4b07a7f146e82277f16bb79926140",
+  "resources-model-extras": "69aa7885806a2d0e6e43987f32390c2fd40e1e7c5702998c13d76744977979b9",
+  "resources-tenant": "ce7b450c1cda5313bf1b3789a91d5b3e6bcfd675783675aa4705e77540ac823b"
 }
