@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assessment - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="An assessment of the architecture as it is today: what holds up, where the components depend on conventions, which objects have more than one writer, and the changes that would remove the most risk.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .cases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cases details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+  .cases summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 28px; align-items: baseline; cursor: pointer; padding: 10px 14px; font-size: 14.5px; list-style: none; font-variant-numeric: tabular-nums; }
+  .cases summary::-webkit-details-marker { display: none; }
+  .cases summary:focus-visible { outline: 2px solid var(--gw); outline-offset: 2px; border-radius: 8px; }
+  .cases summary .area { grid-row: span 2; font-weight: 600; padding-left: 16px; position: relative; }
+  .cases summary .area::before { content: ""; position: absolute; left: 0; top: 7px; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .cases details[open] > summary .area::before { transform: rotate(90deg); }
+  .cases summary .total { display: block; color: var(--muted); font-weight: 400; }
+  .cases .suite { display: grid; grid-template-columns: 140px 96px 160px 84px; align-items: baseline; }
+  .cases .suite .k { color: var(--muted); }
+  @media (max-width: 760px) {
+    .cases summary { grid-template-columns: minmax(0, 1fr); }
+    .cases summary .area { grid-row: auto; }
+    .cases .suite { grid-template-columns: 1fr; }
+  }
+  .cases details[open] > summary { border-bottom: 1px solid var(--line); }
+  .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
+  .cases table { table-layout: fixed; min-width: 900px; }
+  .cases th:nth-child(1) { width: 36%; }
+  .cases td strong, .cases td .step { display: block; }
+  .cases td .step { margin-top: 4px; }
+  .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
+  .cases td a { display: block; width: fit-content; max-width: 100%; }
+  .cases td a + a { margin-top: 3px; }
+  /* A coverage label with a mark in front: filled, half filled or empty. */
+  .cov { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .cov::before { content: ""; flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+  .cov.yes { color: var(--px); } .cov.yes::before { background: currentColor; }
+  .cov.part { color: var(--agc); } .cov.part::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .cov.no { color: var(--warn); }
+  .cov.zero { opacity: 0.45; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+  /* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover { background: var(--code-bg); }
+  .md-copy:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav aria-label="Pages">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Decision</a>
+    <a href="alternatives.html">Alternatives</a>
+    <a href="context.html">Context</a>
+    <a href="modes.html">Modes</a>
+    <a href="components.html">Components</a>
+    <a href="resources.html">Resources</a>
+    <a href="features.html">Features</a>
+    <a href="code-map.html">Code map</a>
+    <a href="external-models.html">External models</a>
+    <a href="migration.html">Migration</a>
+    <a href="testing.html">Testing</a>
+    <a href="assessment.html" aria-current="page">Assessment</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Component map · repositories read 2026-12-05</div>
+  <h1>Assessment of the architecture</h1>
+  <p class="lede">The integration works, and where it fails it mostly fails by denying requests. Its weakness is how the components are connected: by names, labels, headers and filter positions that no API declares. That makes each component hard to change without breaking another, and the failures with the highest cost are the ones no status reports.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Boundaries</span>
+    <span class="a">KServe is independent, MaaS and AGC are not</span>
+    <p>KServe needs neither of the others. MaaS and AGC are installed by one toggle, share one tenant object and depend on each other in both directions.</p>
+  </div>
+  <div>
+    <span class="q">Contracts</span>
+    <span class="a">Thirteen conventions carry the integration</span>
+    <p>They are listed in <a href="resources.html">Resources</a>. Two of them can leave a model open or unscheduled without any resource reporting it.</p>
+  </div>
+  <div>
+    <span class="q">Praxis</span>
+    <span class="a">Praxis as <code>ext_proc</code> adds parts and removes none yet</span>
+    <p>It takes the place of the payload processor, behind a hand-off, with Istio and Kuadrant unchanged. The simplification depends on Praxis becoming the proxy.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>How to read the judgements</h2>
+    <p>Each row says what it rests on. "Read in code" is a statement about the commits linked on the other pages. "Measured" refers to an earlier run recorded in the knowledge base, often at an older commit. "Opinion" is our judgement and is open to challenge. Ratings of likelihood are opinion throughout.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>What holds up</h2>
+    <p>Several decisions in this design are sound and should survive any rework. We list them first because the criticism that follows does not apply to them.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Property</th><th>Why it holds</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>KServe does not depend on MaaS or AGC</td><td>Its controller watches none of their kinds and owns its children through ownerReferences (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L511-L559"><code>controller.go:511-559</code></a>). A model works without MaaS, and MaaS can be removed without touching the service.</td><td>Read in code</td></tr>
+        <tr><td>Most failures deny the request</td><td>The three Praxis filters have <code>failure_mode_allow: false</code>. A model route without its own limit gets the default limit of zero tokens. The ODH build of KServe deletes the route when the <code>AuthPolicy</code> CRD is missing. A guardrail check that cannot reach NeMo rejects the request (<a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L30"><code>ai_guardrails.md:30</code></a>). Client copies of the MaaS headers are removed before the policy runs.</td><td>Read in code, and Measured, KB <code>maas-gateway-default-deny-trlp</code></td></tr>
+        <tr><td>One policy owner per Gateway</td><td>MaaS writes the only gateway <code>AuthPolicy</code>, and odh-model-controller stays away from a Gateway marked as not managed (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L119"><code>gateway_controller.go:119</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>The hand-off is explicit</td><td>Both controllers implement the same documented annotation protocol, claim a tenant with an optimistic update, and skip objects with the field manager of the other before they delete (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/constants.go#L65-L99"><code>constants.go:65-99</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60-L69"><code>migration.go:60-69</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Status of external models is a typed contract</td><td>MaaS reads <code>status.gateways[].httpRouteRef</code> of the <code>ExternalModel</code> and does not search for the route by convention (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L299-L331"><code>providers_external.go:299-331</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Server-side apply with named field managers</td><td>The operands are applied this way, so each controller can tell its own objects and fields from those of the other. That is what makes the shared Gateway namespace workable.</td><td>Read in code</td></tr>
+        <tr><td>An access policy does not change the gateway policy</td><td>The <code>AuthPolicy</code> has one generic rule, and <code>maas-api</code> decides access for each request (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1008-L1010"><code>maasauthpolicy_controller.go:1008-1010</code></a>). A new <code>MaaSAuthPolicy</code> causes no new Kuadrant configuration. The price is that access depends on <code>maas-api</code> and its cache.</td><td>Read in code</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Coupling by convention</h2>
+    <p>The components agree on thirteen things that are not part of any API. We rate each by how likely it is to break and by how the break shows, because a dependency that fails into a visible status is a different risk from one that fails into an open route.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Dependency</th><th>Breaks when</th><th>How it shows</th><th>Risk</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>The header <code>X-Gateway-Model-Name</code></td><td>The name is changed in the KServe configuration, or a route matches requests that the policy cannot map to a model.</td><td>Requests pass without authentication and without a limit. Kuadrant runs no check when no rule matches, and a LoRA service with regex routing was open behind MaaS.</td><td>High</td><td>Measured, KB <code>maas-lora-regex-routing-skips-auth-and-limits</code>, Measured, KB <code>kuadrant-no-matching-actionset-skips-auth-and-limits</code></td></tr>
+        <tr><td>The name of the Kuadrant filter, the priority, and the copy of the Istio filter for the pool</td><td>Kuadrant or Istio is upgraded. The <code>EnvoyFilter</code> of AGC already lists four names for the Kuadrant filter (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L29"><code>envoy-filter.yaml:29</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L90"><code>envoy-filter.yaml:90</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L151"><code>envoy-filter.yaml:151</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L214"><code>envoy-filter.yaml:214</code></a>).</td><td>The Praxis filters are not inserted, or the EPP is skipped and traffic is balanced round-robin. Neither changes a status.</td><td>High</td><td>Read in code, and Measured, KB <code>maas-epp-bypassed-on-kuadrant-1-5</code></td></tr>
+        <tr><td>The two annotations on the tenant Gateway</td><td>An admin creates a Gateway for a new tenant and leaves one out. maas-controller neither sets nor checks them.</td><td>A second gateway <code>AuthPolicy</code> from odh-model-controller, or no TLS settings for Authorino where Authorino has TLS enabled.</td><td>Medium</td><td>Read in code. The effect of two gateway policies is not verified.</td></tr>
+        <tr><td>Guardrail header names through a Go import</td><td>AGC changes how it derives the header name. MaaS compiles the package in at the version of its <code>go.mod</code>, from 2026-10-16 (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/go.mod#L26"><code>go.mod:26</code></a>).</td><td>MaaS sets headers that the filters of the running AGC do not read. AGC renders each check with a condition on its header, so we expect the check to be skipped. That was not verified.</td><td>Medium</td><td>Read in code</td></tr>
+        <tr><td><code>ExternalModel</code>: installed by MaaS, reconciled by AGC or the payload processor, read by MaaS</td><td>The CRD that MaaS installs and the types AGC compiles differ after an upgrade of one of them.</td><td>The model stays <code>Pending</code> or its <code>MaaSModelRef</code> finds no route.</td><td>Medium</td><td>Read in code</td></tr>
+        <tr><td>Router labels on the HTTPRoute</td><td>A user references a route of their own, which KServe supports.</td><td>The <code>MaaSModelRef</code> reports that no route was found.</td><td>Medium, and visible</td><td>Read in code</td></tr>
+        <tr><td>Field manager names</td><td>One controller renames its manager.</td><td>During a switch each controller treats the objects of the other as its own or as foreign, and deletes or keeps the wrong ones.</td><td>Low, and severe</td><td>Read in code, and Measured, KB <code>maas-praxis-handoff-deletes-unmanaged-ipp</code> for a related case</td></tr>
+        <tr><td>Address names and the model ID format</td><td>KServe changes a name or the format.</td><td>MaaS publishes a wrong endpoint or alias, and requests for the model are denied.</td><td>Low</td><td>Read in code</td></tr>
+        <tr><td>Objective headers and the <code>InferenceObjective</code></td><td>The EPP changes the header or the lookup.</td><td>The priority has no effect. Nothing reports it.</td><td>Low</td><td>Not verified</td></tr>
+        <tr><td>The wait for the <code>EnvoyFilter</code> of AGC</td><td>AGC is not running.</td><td>The tenant stays not ready, with a condition that says why.</td><td>Low, and visible</td><td>Read in code</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The two rows rated high have the same shape: the security and scheduling of a request depend on the position or the match of something another project owns. MaaS cannot detect either from the objects it watches.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Objects with more than one writer</h2>
+    <p>Where two controllers write the same object, the design adds a guard. The guards work, and they are also where most of the code and most of the recorded defects are.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Object</th><th>Writers</th><th>Guard</th><th>Cost</th></tr></thead>
+      <tbody>
+        <tr><td>The <code>ext_proc</code> servers in the Gateway namespace</td><td>maas-controller or AGC, never both</td><td>An annotation protocol with six states, a cleanup that skips the field manager of the other controller, a gate on the plugins ConfigMap, a finalizer with a timeout. <code>pipeline.go</code> alone is 1452 lines.</td><td>Three defects are recorded for it: <code>maas-praxis-handoff-deletes-unmanaged-ipp</code>, <code>maas-ipp-praxis-gate-runs-for-pre-3-6-tenants</code>, <code>maas-agc-ipp-disable-misses-maas-api-health</code>.</td></tr>
+        <tr><td><code>ExternalModel</code></td><td>AGC, the reconciler inside the payload processor of the default tenant, which sees every namespace, and the reconciler of the deprecated MaaS kind</td><td>A finalizer and the field <code>gatewayRefs</code> mark a model as served by AGC (<a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/controller/common/agc_managed.go#L69-L86"><code>agc_managed.go:69-86</code></a>). A migration reconciler covers the deprecated kind.</td><td>Two kinds with the same name in two API groups, and three code bases that reconcile them.</td></tr>
+        <tr><td><code>AITenant</code> status</td><td>maas-controller, and AGC for one condition</td><td>Ownership per condition type, stated in an RBAC comment.</td><td>The design document of AGC says the opposite.</td></tr>
+        <tr><td>The Envoy filter chain of the Gateway</td><td>Istio, Kuadrant, AGC and odh-model-controller, each with patches</td><td>Priorities and anchors on filter names.</td><td>The order is the result of four independent writers and is checked by none of them. On a tenant with guardrails the manifests do not fix the order of <code>ipp</code> and the filter for external models.</td></tr>
+        <tr><td>The HTTPRoute of a model</td><td>KServe or AGC writes it. MaaS, odh-model-controller and AGC attach policies and filters to it.</td><td>Each attaches by reference to the route.</td><td>Workable. The route is the one object every component agrees on.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>MaaS and AGC are one product in two repositories. AGC reads four MaaS kinds as unstructured objects and writes to two of them. MaaS imports a Go package of AGC and carries its field manager name as a constant. Neither can be released, tested or reasoned about alone, and the operator installs them with one toggle for that reason. In our opinion the split costs more than it gives until there is a declared API between the two.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>The request path</h2>
+    <p>A request to a KServe model passes five processes besides Envoy before it reaches the pod, and a request to an external model four. We looked at what each adds in failure modes and in limits.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Finding</th><th>Detail</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>Every request depends on two Praxis servers, and neither can be skipped</td><td>Each <code>ext_proc</code> filter fails closed. A KServe model depends on the two shared Deployments. An external model depends on <code>payload-pre-processing</code> and on the server for external models, and on all three on a tenant with guardrails. Authorino, Limitador and <code>maas-api</code> come on top.</td><td>Read in code</td></tr>
+        <tr><td>The request body of a KServe model is buffered and copied twice</td><td><code>ipp-pre</code> and <code>ipp</code> both use <code>request_body_mode: BUFFERED</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L41"><code>envoy-filter.yaml:41</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L69"><code>envoy-filter.yaml:69</code></a>), up to 10 MiB each.</td><td>Read in code</td></tr>
+        <tr><td>The default allows eight requests in flight per Praxis server</td><td>The Envoy clusters of the servers have a circuit breaker of 8 connections and 8 requests (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L427-L429"><code>envoy-filter.yaml:427-429</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/constants.go#L128-L133"><code>constants.go:128-133</code></a>). With streamed responses a request holds its stream until the response ends. We read this as a ceiling of eight concurrent requests per Gateway pod unless the annotation raises it. It was not measured.</td><td>Read in code, the consequence is opinion</td></tr>
+        <tr><td>The cache trades freshness for independence</td><td>A grant, a revocation or a new subscription can take 60 s to apply, and an error reply of <code>maas-api</code> is cached like a decision.</td><td>Measured, KB <code>maas-metadata-cache-holds-denials-and-errors</code></td></tr>
+        <tr><td>The EPP fails open without a signal</td><td>The pool preset sets <code>failureMode: FailOpen</code>, so a request is not failed when the EPP does not answer (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml#L10-L11"><code>config-llm-scheduler.yaml:10-11</code></a>). Which pod then serves it is Istio behaviour and was not read. Neither the client nor the status of the service shows it.</td><td>Read in code for the setting</td></tr>
+        <tr><td>A new route is briefly open</td><td>A new route match reaches the backend without authentication for a fraction of a second, and stays open if Kuadrant cannot write its configuration.</td><td>Measured, KB <code>kuadrant-new-route-match-unauthenticated-window</code>, Measured, KB <code>kuadrant-frozen-wasm-config-leaves-new-routes-open</code></td></tr>
+        <tr><td>Chained filters depend on the Envoy version</td><td>The default response mode of the Praxis filter gave empty 200 responses on Envoy 1.36.</td><td>Measured, KB <code>maas-praxis-ipp-response-modes-empty-200</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Operability</h2>
+    <p>The questions an operator asks are what runs on the cluster, why a model is not served, and what an upgrade changes. None of them has a short answer today.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Finding</th><th>Detail</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>A fix crosses several pins before it runs</td><td>praxis crates are pinned in praxis-ai, praxis-ai by tag in praxis-extproc, praxis-extproc manifests by commit in AGC, AGC and MaaS by commit in ai-gateway-operator, and that operator in opendatahub-operator. MaaS also pins AGC as a Go module. The controller flags on a cluster come from the operator pin, not from the repository of the controller.</td><td>Read in code, and Measured, KB <code>maas-controller-args-on-rhoai-from-ai-gateway-operator</code></td></tr>
+        <tr><td>The reason a model is not served is spread over seven kinds</td><td><code>LLMInferenceService</code>, <code>MaaSModelRef</code>, <code>MaaSAuthPolicy</code>, <code>MaaSSubscription</code>, <code>ExternalModel</code>, <code>MaasTenantConfig</code> and <code>AITenant</code> each report a part. <code>MaaSModelRef</code> comes closest to a summary, and it does not cover the Praxis servers or the limit being enforced.</td><td>Read in code, opinion</td></tr>
+        <tr><td>The failures with the highest cost do not change a status</td><td>A skipped EPP, a route without authentication and a priority without effect all leave every resource ready.</td><td>Opinion</td></tr>
+        <tr><td>Upgrades carry state in annotations and in limit names</td><td>The hand-off depends on annotations written by the previous version. A change of limit names restarts the counters in Limitador.</td><td>Read in code, and Measured, KB <code>maas-1537-upgrade-resets-limitador-counters</code></td></tr>
+        <tr><td>One object changes the policy of every Gateway</td><td>An <code>ExternalModel</code> with the API format <code>messages</code> in any namespace turns on authentication by <code>x-api-key</code> in every gateway policy MaaS writes (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2252-L2286"><code>maasauthpolicy_controller.go:2252-2286</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Two watches depend on the install order</td><td>maas-controller checks for the <code>AIGuardrail</code> CRD, and for <code>ExternalModel</code> in the access policy reconciler, at start only. With AGC installed later it needs a restart (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2562-L2571"><code>maasauthpolicy_controller.go:2562-2571</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2610-L2621"><code>maasauthpolicy_controller.go:2610-2621</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Tests can pass without the second controller</td><td>External model tests were skipped, and reported green, when AGC was not deployed.</td><td>Measured, KB <code>maas-tenant-external-model-tests-skip-green-without-agc</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Options that do not carry across</h2>
+    <p>Each component is flexible within its own API. The combination supports a narrow path through them, and the APIs do not say where that path is.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Option</th><th>Offered by</th><th>In the combination</th></tr></thead>
+      <tbody>
+        <tr><td>A referenced HTTPRoute, a service without a route, a traffic group</td><td>KServe</td><td>MaaS finds the route by label only, and reports priority as unsupported for a group.</td></tr>
+        <tr><td>LoRA adapters with their own names</td><td>KServe</td><td>MaaS lists, authorizes and charges the base model.</td></tr>
+        <tr><td>A configurable header for the model name</td><td>KServe</td><td>MaaS and the Praxis configuration of AGC use the literal name.</td></tr>
+        <tr><td>Credential types <code>sigv4</code> and <code>oauth2</code></td><td>The <code>ExternalProvider</code> CRD, and praxis-extproc, whose image includes the SigV4 signer</td><td>AGC rejects them.</td></tr>
+        <tr><td>A service without authentication</td><td>KServe with odh-model-controller</td><td>MaaS has one policy per Gateway and no notion of an anonymous model.</td></tr>
+        <tr><td>Guardrail checks on the output</td><td>AGC and NeMo</td><td>Refused while API translation is on for the tenant.</td></tr>
+        <tr><td>The policy engine of Praxis</td><td>praxis-extproc, default build</td><td>AGC renders no chain that uses it, and the container image is built without it.</td></tr>
+        <tr><td>Up to 64 providers for one external model</td><td>The <code>ExternalModel</code> CRD</td><td>Seven fit the 16 rules of an HTTPRoute. AGC refuses a model over that (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L66-L68"><code>attachment.go:66-68</code></a>).</td></tr>
+        <tr><td>An external model on several Gateways</td><td>AGC</td><td>MaaS needs <code>spec.tenantRef</code> on the <code>MaaSModelRef</code> to select one, and reports an error without it (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L327-L350"><code>providers_external.go:327-350</code></a>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>A user finds these limits by trying. Most of them fail visibly. The LoRA case does not, which is why it is rated separately in the coupling table.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Changes that would remove the most risk</h2>
+    <p>The order is by risk removed, not by effort. The first and third are structural and already under discussion. The second, fourth and seventh are small and do not depend on the move to Praxis as the proxy.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>Change</th><th>What it removes</th><th>Depends on</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Publish the backend of a service in the status of the <code>LLMInferenceService</code> and have MaaS read it.</td><td>The label lookup, the address names and the parsing of the model ID. It also lets MaaS support referenced routes and services without a route.</td><td>An API change in KServe. It is the subject of the <a href="decision.html">Decision</a>.</td></tr>
+        <tr><td>2</td><td>Deny a request on an inference path that no policy rule can map to a model.</td><td>The class of failures where a route or a header change leaves a model open.</td><td>A spike on what Kuadrant can express at the Gateway level. Not designed.</td></tr>
+        <tr><td>3</td><td>Remove the payload processor path once Praxis covers it, and with it the hand-off.</td><td>The second owner of the <code>ext_proc</code> servers, the reconcilers inside the payload processor and the deprecated <code>ExternalModel</code> kind.</td><td>Parity for metering and the missing credential types, and one release in which both are supported.</td></tr>
+        <tr><td>4</td><td>Assert the filter order from the Envoy configuration in a test, per supported Istio and Kuadrant version.</td><td>The silent loss of the EPP or of a Praxis filter after an upgrade.</td><td>Nothing. It is test work in MaaS or AGC.</td></tr>
+        <tr><td>5</td><td>Give <code>MaaSModelRef</code> one condition per stage: route, access policy enforced, limit enforced, Praxis servers ready.</td><td>The search through seven kinds.</td><td>AGC has to report readiness of the servers somewhere MaaS can read.</td></tr>
+        <tr><td>6</td><td>Define the contract between MaaS and AGC as an API: header names in the status of the <code>AIGuardrail</code>, and the CRD enum and provider limit reduced to what AGC renders.</td><td>The Go import across repositories and the options the API offers without support.</td><td>Agreement on which of the two repositories owns the inference CRDs.</td></tr>
+        <tr><td>7</td><td>Measure the concurrency ceiling of the Praxis servers and set a default from the result.</td><td>A capacity limit that today is an annotation few will find.</td><td>A load test on a tenant Gateway.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <ul>
+      <li>The concurrency ceiling of eight requests is read from the configuration. Its effect under load was not measured.</li>
+      <li>What two gateway policies on one Gateway do, and what a guardrail filter does when its header is missing.</li>
+      <li>Whether praxis-extproc accepts the guardrail filters as AGC renders them. The praxis-ai documentation at the pinned tag says a request condition on that filter is rejected.</li>
+      <li>The measured entries were not repeated at the commits read here. Some may be fixed.</li>
+      <li>The EPP, Kuadrant and Istio were not read. Statements about them rest on the knowledge base.</li>
+      <li>Nothing here assesses Praxis as a proxy. That is covered in <a href="context.html">Context</a> and <a href="modes.html">Modes</a>.</li>
+    </ul>
+  </div>
+</section>
+
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Assessment of the architecture
+
+Component map, repositories read 2026-12-05.
+
+The integration works, and where it fails it mostly fails by denying requests. Its weakness is how the components are connected: by names, labels, headers and filter positions that no API declares. That makes each component hard to change without breaking another, and the failures with the highest cost are the ones no status reports.
+
+| Topic | Summary | Detail |
+|---|---|---|
+| Boundaries | KServe is independent, MaaS and AGC are not | KServe needs neither of the others. MaaS and AGC are installed by one toggle, share one tenant object and depend on each other in both directions. |
+| Contracts | Thirteen conventions carry the integration | They are listed in [Resources](https://bartoszmajsak.github.io/kserve-praxis-integration/resources.html). Two of them can leave a model open or unscheduled without any resource reporting it. |
+| Praxis | Praxis as `ext_proc` adds parts and removes none yet | It takes the place of the payload processor, behind a hand-off, with Istio and Kuadrant unchanged. The simplification depends on Praxis becoming the proxy. |
+
+## How to read the judgements
+
+Each row says what it rests on. "Read in code" is a statement about the commits linked on the other pages. "Measured" refers to an earlier run recorded in the knowledge base, often at an older commit. "Opinion" is our judgement and is open to challenge. Ratings of likelihood are opinion throughout.
+
+## What holds up
+
+Several decisions in this design are sound and should survive any rework. We list them first because the criticism that follows does not apply to them.
+
+| Property | Why it holds | Basis |
+|---|---|---|
+| KServe does not depend on MaaS or AGC | Its controller watches none of their kinds and owns its children through ownerReferences ([`controller.go:511-559`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L511-L559)). A model works without MaaS, and MaaS can be removed without touching the service. | Read in code |
+| Most failures deny the request | The three Praxis filters have `failure_mode_allow: false`. A model route without its own limit gets the default limit of zero tokens. The ODH build of KServe deletes the route when the `AuthPolicy` CRD is missing. A guardrail check that cannot reach NeMo rejects the request ([`ai_guardrails.md:30`](https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L30)). Client copies of the MaaS headers are removed before the policy runs. | Read in code, and Measured, KB `maas-gateway-default-deny-trlp` |
+| One policy owner per Gateway | MaaS writes the only gateway `AuthPolicy`, and odh-model-controller stays away from a Gateway marked as not managed ([`gateway_controller.go:119`](https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L119)). | Read in code |
+| The hand-off is explicit | Both controllers implement the same documented annotation protocol, claim a tenant with an optimistic update, and skip objects with the field manager of the other before they delete ([`constants.go:65-99`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/constants.go#L65-L99), [`migration.go:60-69`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60-L69)). | Read in code |
+| Status of external models is a typed contract | MaaS reads `status.gateways[].httpRouteRef` of the `ExternalModel` and does not search for the route by convention ([`providers_external.go:299-331`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L299-L331)). | Read in code |
+| Server-side apply with named field managers | The operands are applied this way, so each controller can tell its own objects and fields from those of the other. That is what makes the shared Gateway namespace workable. | Read in code |
+| An access policy does not change the gateway policy | The `AuthPolicy` has one generic rule, and `maas-api` decides access for each request ([`maasauthpolicy_controller.go:1008-1010`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1008-L1010)). A new `MaaSAuthPolicy` causes no new Kuadrant configuration. The price is that access depends on `maas-api` and its cache. | Read in code |
+
+## Coupling by convention
+
+The components agree on thirteen things that are not part of any API. We rate each by how likely it is to break and by how the break shows, because a dependency that fails into a visible status is a different risk from one that fails into an open route.
+
+| Dependency | Breaks when | How it shows | Risk | Basis |
+|---|---|---|---|---|
+| The header `X-Gateway-Model-Name` | The name is changed in the KServe configuration, or a route matches requests that the policy cannot map to a model. | Requests pass without authentication and without a limit. Kuadrant runs no check when no rule matches, and a LoRA service with regex routing was open behind MaaS. | High | Measured, KB `maas-lora-regex-routing-skips-auth-and-limits`, Measured, KB `kuadrant-no-matching-actionset-skips-auth-and-limits` |
+| The name of the Kuadrant filter, the priority, and the copy of the Istio filter for the pool | Kuadrant or Istio is upgraded. The `EnvoyFilter` of AGC already lists four names for the Kuadrant filter ([`envoy-filter.yaml:29`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L29), [`envoy-filter.yaml:90`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L90), [`envoy-filter.yaml:151`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L151), [`envoy-filter.yaml:214`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L214)). | The Praxis filters are not inserted, or the EPP is skipped and traffic is balanced round-robin. Neither changes a status. | High | Read in code, and Measured, KB `maas-epp-bypassed-on-kuadrant-1-5` |
+| The two annotations on the tenant Gateway | An admin creates a Gateway for a new tenant and leaves one out. maas-controller neither sets nor checks them. | A second gateway `AuthPolicy` from odh-model-controller, or no TLS settings for Authorino where Authorino has TLS enabled. | Medium | Read in code. The effect of two gateway policies is not verified. |
+| Guardrail header names through a Go import | AGC changes how it derives the header name. MaaS compiles the package in at the version of its `go.mod`, from 2026-10-16 ([`go.mod:26`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/go.mod#L26)). | MaaS sets headers that the filters of the running AGC do not read. AGC renders each check with a condition on its header, so we expect the check to be skipped. That was not verified. | Medium | Read in code |
+| `ExternalModel`: installed by MaaS, reconciled by AGC or the payload processor, read by MaaS | The CRD that MaaS installs and the types AGC compiles differ after an upgrade of one of them. | The model stays `Pending` or its `MaaSModelRef` finds no route. | Medium | Read in code |
+| Router labels on the HTTPRoute | A user references a route of their own, which KServe supports. | The `MaaSModelRef` reports that no route was found. | Medium, and visible | Read in code |
+| Field manager names | One controller renames its manager. | During a switch each controller treats the objects of the other as its own or as foreign, and deletes or keeps the wrong ones. | Low, and severe | Read in code, and Measured, KB `maas-praxis-handoff-deletes-unmanaged-ipp` for a related case |
+| Address names and the model ID format | KServe changes a name or the format. | MaaS publishes a wrong endpoint or alias, and requests for the model are denied. | Low | Read in code |
+| Objective headers and the `InferenceObjective` | The EPP changes the header or the lookup. | The priority has no effect. Nothing reports it. | Low | Not verified |
+| The wait for the `EnvoyFilter` of AGC | AGC is not running. | The tenant stays not ready, with a condition that says why. | Low, and visible | Read in code |
+
+The two rows rated high have the same shape: the security and scheduling of a request depend on the position or the match of something another project owns. MaaS cannot detect either from the objects it watches.
+
+## Objects with more than one writer
+
+Where two controllers write the same object, the design adds a guard. The guards work, and they are also where most of the code and most of the recorded defects are.
+
+| Object | Writers | Guard | Cost |
+|---|---|---|---|
+| The `ext_proc` servers in the Gateway namespace | maas-controller or AGC, never both | An annotation protocol with six states, a cleanup that skips the field manager of the other controller, a gate on the plugins ConfigMap, a finalizer with a timeout. `pipeline.go` alone is 1452 lines. | Three defects are recorded for it: `maas-praxis-handoff-deletes-unmanaged-ipp`, `maas-ipp-praxis-gate-runs-for-pre-3-6-tenants`, `maas-agc-ipp-disable-misses-maas-api-health`. |
+| `ExternalModel` | AGC, the reconciler inside the payload processor of the default tenant, which sees every namespace, and the reconciler of the deprecated MaaS kind | A finalizer and the field `gatewayRefs` mark a model as served by AGC ([`agc_managed.go:69-86`](https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/controller/common/agc_managed.go#L69-L86)). A migration reconciler covers the deprecated kind. | Two kinds with the same name in two API groups, and three code bases that reconcile them. |
+| `AITenant` status | maas-controller, and AGC for one condition | Ownership per condition type, stated in an RBAC comment. | The design document of AGC says the opposite. |
+| The Envoy filter chain of the Gateway | Istio, Kuadrant, AGC and odh-model-controller, each with patches | Priorities and anchors on filter names. | The order is the result of four independent writers and is checked by none of them. On a tenant with guardrails the manifests do not fix the order of `ipp` and the filter for external models. |
+| The HTTPRoute of a model | KServe or AGC writes it. MaaS, odh-model-controller and AGC attach policies and filters to it. | Each attaches by reference to the route. | Workable. The route is the one object every component agrees on. |
+
+MaaS and AGC are one product in two repositories. AGC reads four MaaS kinds as unstructured objects and writes to two of them. MaaS imports a Go package of AGC and carries its field manager name as a constant. Neither can be released, tested or reasoned about alone, and the operator installs them with one toggle for that reason. In our opinion the split costs more than it gives until there is a declared API between the two.
+
+## The request path
+
+A request to a KServe model passes five processes besides Envoy before it reaches the pod, and a request to an external model four. We looked at what each adds in failure modes and in limits.
+
+| Finding | Detail | Basis |
+|---|---|---|
+| Every request depends on two Praxis servers, and neither can be skipped | Each `ext_proc` filter fails closed. A KServe model depends on the two shared Deployments. An external model depends on `payload-pre-processing` and on the server for external models, and on all three on a tenant with guardrails. Authorino, Limitador and `maas-api` come on top. | Read in code |
+| The request body of a KServe model is buffered and copied twice | `ipp-pre` and `ipp` both use `request_body_mode: BUFFERED` ([`envoy-filter.yaml:41`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L41), [`envoy-filter.yaml:69`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L69)), up to 10 MiB each. | Read in code |
+| The default allows eight requests in flight per Praxis server | The Envoy clusters of the servers have a circuit breaker of 8 connections and 8 requests ([`envoy-filter.yaml:427-429`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L427-L429), [`constants.go:128-133`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/constants.go#L128-L133)). With streamed responses a request holds its stream until the response ends. We read this as a ceiling of eight concurrent requests per Gateway pod unless the annotation raises it. It was not measured. | Read in code, the consequence is opinion |
+| The cache trades freshness for independence | A grant, a revocation or a new subscription can take 60 s to apply, and an error reply of `maas-api` is cached like a decision. | Measured, KB `maas-metadata-cache-holds-denials-and-errors` |
+| The EPP fails open without a signal | The pool preset sets `failureMode: FailOpen`, so a request is not failed when the EPP does not answer ([`config-llm-scheduler.yaml:10-11`](https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml#L10-L11)). Which pod then serves it is Istio behaviour and was not read. Neither the client nor the status of the service shows it. | Read in code for the setting |
+| A new route is briefly open | A new route match reaches the backend without authentication for a fraction of a second, and stays open if Kuadrant cannot write its configuration. | Measured, KB `kuadrant-new-route-match-unauthenticated-window`, Measured, KB `kuadrant-frozen-wasm-config-leaves-new-routes-open` |
+| Chained filters depend on the Envoy version | The default response mode of the Praxis filter gave empty 200 responses on Envoy 1.36. | Measured, KB `maas-praxis-ipp-response-modes-empty-200` |
+
+## Operability
+
+The questions an operator asks are what runs on the cluster, why a model is not served, and what an upgrade changes. None of them has a short answer today.
+
+| Finding | Detail | Basis |
+|---|---|---|
+| A fix crosses several pins before it runs | praxis crates are pinned in praxis-ai, praxis-ai by tag in praxis-extproc, praxis-extproc manifests by commit in AGC, AGC and MaaS by commit in ai-gateway-operator, and that operator in opendatahub-operator. MaaS also pins AGC as a Go module. The controller flags on a cluster come from the operator pin, not from the repository of the controller. | Read in code, and Measured, KB `maas-controller-args-on-rhoai-from-ai-gateway-operator` |
+| The reason a model is not served is spread over seven kinds | `LLMInferenceService`, `MaaSModelRef`, `MaaSAuthPolicy`, `MaaSSubscription`, `ExternalModel`, `MaasTenantConfig` and `AITenant` each report a part. `MaaSModelRef` comes closest to a summary, and it does not cover the Praxis servers or the limit being enforced. | Read in code, opinion |
+| The failures with the highest cost do not change a status | A skipped EPP, a route without authentication and a priority without effect all leave every resource ready. | Opinion |
+| Upgrades carry state in annotations and in limit names | The hand-off depends on annotations written by the previous version. A change of limit names restarts the counters in Limitador. | Read in code, and Measured, KB `maas-1537-upgrade-resets-limitador-counters` |
+| One object changes the policy of every Gateway | An `ExternalModel` with the API format `messages` in any namespace turns on authentication by `x-api-key` in every gateway policy MaaS writes ([`maasauthpolicy_controller.go:2252-2286`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2252-L2286)). | Read in code |
+| Two watches depend on the install order | maas-controller checks for the `AIGuardrail` CRD, and for `ExternalModel` in the access policy reconciler, at start only. With AGC installed later it needs a restart ([`maasauthpolicy_controller.go:2562-2571`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2562-L2571), [`maasauthpolicy_controller.go:2610-2621`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2610-L2621)). | Read in code |
+| Tests can pass without the second controller | External model tests were skipped, and reported green, when AGC was not deployed. | Measured, KB `maas-tenant-external-model-tests-skip-green-without-agc` |
+
+## Options that do not carry across
+
+Each component is flexible within its own API. The combination supports a narrow path through them, and the APIs do not say where that path is.
+
+| Option | Offered by | In the combination |
+|---|---|---|
+| A referenced HTTPRoute, a service without a route, a traffic group | KServe | MaaS finds the route by label only, and reports priority as unsupported for a group. |
+| LoRA adapters with their own names | KServe | MaaS lists, authorizes and charges the base model. |
+| A configurable header for the model name | KServe | MaaS and the Praxis configuration of AGC use the literal name. |
+| Credential types `sigv4` and `oauth2` | The `ExternalProvider` CRD, and praxis-extproc, whose image includes the SigV4 signer | AGC rejects them. |
+| A service without authentication | KServe with odh-model-controller | MaaS has one policy per Gateway and no notion of an anonymous model. |
+| Guardrail checks on the output | AGC and NeMo | Refused while API translation is on for the tenant. |
+| The policy engine of Praxis | praxis-extproc, default build | AGC renders no chain that uses it, and the container image is built without it. |
+| Up to 64 providers for one external model | The `ExternalModel` CRD | Seven fit the 16 rules of an HTTPRoute. AGC refuses a model over that ([`attachment.go:66-68`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L66-L68)). |
+| An external model on several Gateways | AGC | MaaS needs `spec.tenantRef` on the `MaaSModelRef` to select one, and reports an error without it ([`providers_external.go:327-350`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L327-L350)). |
+
+A user finds these limits by trying. Most of them fail visibly. The LoRA case does not, which is why it is rated separately in the coupling table.
+
+## Changes that would remove the most risk
+
+The order is by risk removed, not by effort. The first and third are structural and already under discussion. The second, fourth and seventh are small and do not depend on the move to Praxis as the proxy.
+
+| | Change | What it removes | Depends on |
+|---|---|---|---|
+| 1 | Publish the backend of a service in the status of the `LLMInferenceService` and have MaaS read it. | The label lookup, the address names and the parsing of the model ID. It also lets MaaS support referenced routes and services without a route. | An API change in KServe. It is the subject of the [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html). |
+| 2 | Deny a request on an inference path that no policy rule can map to a model. | The class of failures where a route or a header change leaves a model open. | A spike on what Kuadrant can express at the Gateway level. Not designed. |
+| 3 | Remove the payload processor path once Praxis covers it, and with it the hand-off. | The second owner of the `ext_proc` servers, the reconcilers inside the payload processor and the deprecated `ExternalModel` kind. | Parity for metering and the missing credential types, and one release in which both are supported. |
+| 4 | Assert the filter order from the Envoy configuration in a test, per supported Istio and Kuadrant version. | The silent loss of the EPP or of a Praxis filter after an upgrade. | Nothing. It is test work in MaaS or AGC. |
+| 5 | Give `MaaSModelRef` one condition per stage: route, access policy enforced, limit enforced, Praxis servers ready. | The search through seven kinds. | AGC has to report readiness of the servers somewhere MaaS can read. |
+| 6 | Define the contract between MaaS and AGC as an API: header names in the status of the `AIGuardrail`, and the CRD enum and provider limit reduced to what AGC renders. | The Go import across repositories and the options the API offers without support. | Agreement on which of the two repositories owns the inference CRDs. |
+| 7 | Measure the concurrency ceiling of the Praxis servers and set a default from the result. | A capacity limit that today is an annotation few will find. | A load test on a tenant Gateway. |
+
+## Not verified
+
+- The concurrency ceiling of eight requests is read from the configuration. Its effect under load was not measured.
+- What two gateway policies on one Gateway do, and what a guardrail filter does when its header is missing.
+- Whether praxis-extproc accepts the guardrail filters as AGC renders them. The praxis-ai documentation at the pinned tag says a request condition on that filter is rejected.
+- The measured entries were not repeated at the commits read here. Some may be fixed.
+- The EPP, Kuadrant and Istio were not read. Statements about them rest on the knowledge base.
+- Nothing here assesses Praxis as a proxy. That is covered in [Context](https://bartoszmajsak.github.io/kserve-praxis-integration/context.html) and [Modes](https://bartoszmajsak.github.io/kserve-praxis-integration/modes.html).
+</pre>
+</div>
+
+<script>
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    function show(name) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    view.querySelector(".md-copy").addEventListener("click", function () {
+      function done(ok) { status.textContent = ok ? "Copied" : "Select the text and copy it"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(source.textContent).then(function () { done(true); }, function () { done(false); });
+        return;
+      }
+      var range = document.createRange();
+      range.selectNodeContents(source);
+      var selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      done(ok);
+    });
+    control.hidden = false;
+    show(location.hash === "#markdown" ? "markdown" : "page");
+  })();
+</script>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<title>Assessment</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Component map · repositories read 2026-12-05</div>
+  <h1>Assessment of the architecture</h1>
+  <p class="lede">The integration works, and where it fails it mostly fails by denying requests. Its weakness is how the components are connected: by names, labels, headers and filter positions that no API declares. That makes each component hard to change without breaking another, and the failures with the highest cost are the ones no status reports.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Boundaries</span>
+    <span class="a">KServe is independent, MaaS and AGC are not</span>
+    <p>KServe needs neither of the others. MaaS and AGC are installed by one toggle, share one tenant object and depend on each other in both directions.</p>
+  </div>
+  <div>
+    <span class="q">Contracts</span>
+    <span class="a">Thirteen conventions carry the integration</span>
+    <p>They are listed in <a href="resources.html">Resources</a>. Two of them can leave a model open or unscheduled without any resource reporting it.</p>
+  </div>
+  <div>
+    <span class="q">Praxis</span>
+    <span class="a">Praxis as <code>ext_proc</code> adds parts and removes none yet</span>
+    <p>It takes the place of the payload processor, behind a hand-off, with Istio and Kuadrant unchanged. The simplification depends on Praxis becoming the proxy.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>How to read the judgements</h2>
+    <p>Each row says what it rests on. "Read in code" is a statement about the commits linked on the other pages. "Measured" refers to an earlier run recorded in the knowledge base, often at an older commit. "Opinion" is our judgement and is open to challenge. Ratings of likelihood are opinion throughout.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>What holds up</h2>
+    <p>Several decisions in this design are sound and should survive any rework. We list them first because the criticism that follows does not apply to them.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Property</th><th>Why it holds</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>KServe does not depend on MaaS or AGC</td><td>Its controller watches none of their kinds and owns its children through ownerReferences (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/controller.go#L511-L559"><code>controller.go:511-559</code></a>). A model works without MaaS, and MaaS can be removed without touching the service.</td><td>Read in code</td></tr>
+        <tr><td>Most failures deny the request</td><td>The three Praxis filters have <code>failure_mode_allow: false</code>. A model route without its own limit gets the default limit of zero tokens. The ODH build of KServe deletes the route when the <code>AuthPolicy</code> CRD is missing. A guardrail check that cannot reach NeMo rejects the request (<a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L30"><code>ai_guardrails.md:30</code></a>). Client copies of the MaaS headers are removed before the policy runs.</td><td>Read in code, and Measured, KB <code>maas-gateway-default-deny-trlp</code></td></tr>
+        <tr><td>One policy owner per Gateway</td><td>MaaS writes the only gateway <code>AuthPolicy</code>, and odh-model-controller stays away from a Gateway marked as not managed (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/gateway_controller.go#L119"><code>gateway_controller.go:119</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>The hand-off is explicit</td><td>Both controllers implement the same documented annotation protocol, claim a tenant with an optimistic update, and skip objects with the field manager of the other before they delete (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/constants.go#L65-L99"><code>constants.go:65-99</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/migration.go#L60-L69"><code>migration.go:60-69</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Status of external models is a typed contract</td><td>MaaS reads <code>status.gateways[].httpRouteRef</code> of the <code>ExternalModel</code> and does not search for the route by convention (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L299-L331"><code>providers_external.go:299-331</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Server-side apply with named field managers</td><td>The operands are applied this way, so each controller can tell its own objects and fields from those of the other. That is what makes the shared Gateway namespace workable.</td><td>Read in code</td></tr>
+        <tr><td>An access policy does not change the gateway policy</td><td>The <code>AuthPolicy</code> has one generic rule, and <code>maas-api</code> decides access for each request (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1008-L1010"><code>maasauthpolicy_controller.go:1008-1010</code></a>). A new <code>MaaSAuthPolicy</code> causes no new Kuadrant configuration. The price is that access depends on <code>maas-api</code> and its cache.</td><td>Read in code</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Coupling by convention</h2>
+    <p>The components agree on thirteen things that are not part of any API. We rate each by how likely it is to break and by how the break shows, because a dependency that fails into a visible status is a different risk from one that fails into an open route.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Dependency</th><th>Breaks when</th><th>How it shows</th><th>Risk</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>The header <code>X-Gateway-Model-Name</code></td><td>The name is changed in the KServe configuration, or a route matches requests that the policy cannot map to a model.</td><td>Requests pass without authentication and without a limit. Kuadrant runs no check when no rule matches, and a LoRA service with regex routing was open behind MaaS.</td><td>High</td><td>Measured, KB <code>maas-lora-regex-routing-skips-auth-and-limits</code>, Measured, KB <code>kuadrant-no-matching-actionset-skips-auth-and-limits</code></td></tr>
+        <tr><td>The name of the Kuadrant filter, the priority, and the copy of the Istio filter for the pool</td><td>Kuadrant or Istio is upgraded. The <code>EnvoyFilter</code> of AGC already lists four names for the Kuadrant filter (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L29"><code>envoy-filter.yaml:29</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L90"><code>envoy-filter.yaml:90</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L151"><code>envoy-filter.yaml:151</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L214"><code>envoy-filter.yaml:214</code></a>).</td><td>The Praxis filters are not inserted, or the EPP is skipped and traffic is balanced round-robin. Neither changes a status.</td><td>High</td><td>Read in code, and Measured, KB <code>maas-epp-bypassed-on-kuadrant-1-5</code></td></tr>
+        <tr><td>The two annotations on the tenant Gateway</td><td>An admin creates a Gateway for a new tenant and leaves one out. maas-controller neither sets nor checks them.</td><td>A second gateway <code>AuthPolicy</code> from odh-model-controller, or no TLS settings for Authorino where Authorino has TLS enabled.</td><td>Medium</td><td>Read in code. The effect of two gateway policies is not verified.</td></tr>
+        <tr><td>Guardrail header names through a Go import</td><td>AGC changes how it derives the header name. MaaS compiles the package in at the version of its <code>go.mod</code>, from 2026-10-16 (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/go.mod#L26"><code>go.mod:26</code></a>).</td><td>MaaS sets headers that the filters of the running AGC do not read. AGC renders each check with a condition on its header, so we expect the check to be skipped. That was not verified.</td><td>Medium</td><td>Read in code</td></tr>
+        <tr><td><code>ExternalModel</code>: installed by MaaS, reconciled by AGC or the payload processor, read by MaaS</td><td>The CRD that MaaS installs and the types AGC compiles differ after an upgrade of one of them.</td><td>The model stays <code>Pending</code> or its <code>MaaSModelRef</code> finds no route.</td><td>Medium</td><td>Read in code</td></tr>
+        <tr><td>Router labels on the HTTPRoute</td><td>A user references a route of their own, which KServe supports.</td><td>The <code>MaaSModelRef</code> reports that no route was found.</td><td>Medium, and visible</td><td>Read in code</td></tr>
+        <tr><td>Field manager names</td><td>One controller renames its manager.</td><td>During a switch each controller treats the objects of the other as its own or as foreign, and deletes or keeps the wrong ones.</td><td>Low, and severe</td><td>Read in code, and Measured, KB <code>maas-praxis-handoff-deletes-unmanaged-ipp</code> for a related case</td></tr>
+        <tr><td>Address names and the model ID format</td><td>KServe changes a name or the format.</td><td>MaaS publishes a wrong endpoint or alias, and requests for the model are denied.</td><td>Low</td><td>Read in code</td></tr>
+        <tr><td>Objective headers and the <code>InferenceObjective</code></td><td>The EPP changes the header or the lookup.</td><td>The priority has no effect. Nothing reports it.</td><td>Low</td><td>Not verified</td></tr>
+        <tr><td>The wait for the <code>EnvoyFilter</code> of AGC</td><td>AGC is not running.</td><td>The tenant stays not ready, with a condition that says why.</td><td>Low, and visible</td><td>Read in code</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The two rows rated high have the same shape: the security and scheduling of a request depend on the position or the match of something another project owns. MaaS cannot detect either from the objects it watches.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Objects with more than one writer</h2>
+    <p>Where two controllers write the same object, the design adds a guard. The guards work, and they are also where most of the code and most of the recorded defects are.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Object</th><th>Writers</th><th>Guard</th><th>Cost</th></tr></thead>
+      <tbody>
+        <tr><td>The <code>ext_proc</code> servers in the Gateway namespace</td><td>maas-controller or AGC, never both</td><td>An annotation protocol with six states, a cleanup that skips the field manager of the other controller, a gate on the plugins ConfigMap, a finalizer with a timeout. <code>pipeline.go</code> alone is 1452 lines.</td><td>Three defects are recorded for it: <code>maas-praxis-handoff-deletes-unmanaged-ipp</code>, <code>maas-ipp-praxis-gate-runs-for-pre-3-6-tenants</code>, <code>maas-agc-ipp-disable-misses-maas-api-health</code>.</td></tr>
+        <tr><td><code>ExternalModel</code></td><td>AGC, the reconciler inside the payload processor of the default tenant, which sees every namespace, and the reconciler of the deprecated MaaS kind</td><td>A finalizer and the field <code>gatewayRefs</code> mark a model as served by AGC (<a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/controller/common/agc_managed.go#L69-L86"><code>agc_managed.go:69-86</code></a>). A migration reconciler covers the deprecated kind.</td><td>Two kinds with the same name in two API groups, and three code bases that reconcile them.</td></tr>
+        <tr><td><code>AITenant</code> status</td><td>maas-controller, and AGC for one condition</td><td>Ownership per condition type, stated in an RBAC comment.</td><td>The design document of AGC says the opposite.</td></tr>
+        <tr><td>The Envoy filter chain of the Gateway</td><td>Istio, Kuadrant, AGC and odh-model-controller, each with patches</td><td>Priorities and anchors on filter names.</td><td>The order is the result of four independent writers and is checked by none of them. On a tenant with guardrails the manifests do not fix the order of <code>ipp</code> and the filter for external models.</td></tr>
+        <tr><td>The HTTPRoute of a model</td><td>KServe or AGC writes it. MaaS, odh-model-controller and AGC attach policies and filters to it.</td><td>Each attaches by reference to the route.</td><td>Workable. The route is the one object every component agrees on.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>MaaS and AGC are one product in two repositories. AGC reads four MaaS kinds as unstructured objects and writes to two of them. MaaS imports a Go package of AGC and carries its field manager name as a constant. Neither can be released, tested or reasoned about alone, and the operator installs them with one toggle for that reason. In our opinion the split costs more than it gives until there is a declared API between the two.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>The request path</h2>
+    <p>A request to a KServe model passes five processes besides Envoy before it reaches the pod, and a request to an external model four. We looked at what each adds in failure modes and in limits.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Finding</th><th>Detail</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>Every request depends on two Praxis servers, and neither can be skipped</td><td>Each <code>ext_proc</code> filter fails closed. A KServe model depends on the two shared Deployments. An external model depends on <code>payload-pre-processing</code> and on the server for external models, and on all three on a tenant with guardrails. Authorino, Limitador and <code>maas-api</code> come on top.</td><td>Read in code</td></tr>
+        <tr><td>The request body of a KServe model is buffered and copied twice</td><td><code>ipp-pre</code> and <code>ipp</code> both use <code>request_body_mode: BUFFERED</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L41"><code>envoy-filter.yaml:41</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L69"><code>envoy-filter.yaml:69</code></a>), up to 10 MiB each.</td><td>Read in code</td></tr>
+        <tr><td>The default allows eight requests in flight per Praxis server</td><td>The Envoy clusters of the servers have a circuit breaker of 8 connections and 8 requests (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L427-L429"><code>envoy-filter.yaml:427-429</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/constants.go#L128-L133"><code>constants.go:128-133</code></a>). With streamed responses a request holds its stream until the response ends. We read this as a ceiling of eight concurrent requests per Gateway pod unless the annotation raises it. It was not measured.</td><td>Read in code, the consequence is opinion</td></tr>
+        <tr><td>The cache trades freshness for independence</td><td>A grant, a revocation or a new subscription can take 60 s to apply, and an error reply of <code>maas-api</code> is cached like a decision.</td><td>Measured, KB <code>maas-metadata-cache-holds-denials-and-errors</code></td></tr>
+        <tr><td>The EPP fails open without a signal</td><td>The pool preset sets <code>failureMode: FailOpen</code>, so a request is not failed when the EPP does not answer (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/config/llmisvcconfig/config-llm-scheduler.yaml#L10-L11"><code>config-llm-scheduler.yaml:10-11</code></a>). Which pod then serves it is Istio behaviour and was not read. Neither the client nor the status of the service shows it.</td><td>Read in code for the setting</td></tr>
+        <tr><td>A new route is briefly open</td><td>A new route match reaches the backend without authentication for a fraction of a second, and stays open if Kuadrant cannot write its configuration.</td><td>Measured, KB <code>kuadrant-new-route-match-unauthenticated-window</code>, Measured, KB <code>kuadrant-frozen-wasm-config-leaves-new-routes-open</code></td></tr>
+        <tr><td>Chained filters depend on the Envoy version</td><td>The default response mode of the Praxis filter gave empty 200 responses on Envoy 1.36.</td><td>Measured, KB <code>maas-praxis-ipp-response-modes-empty-200</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Operability</h2>
+    <p>The questions an operator asks are what runs on the cluster, why a model is not served, and what an upgrade changes. None of them has a short answer today.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Finding</th><th>Detail</th><th>Basis</th></tr></thead>
+      <tbody>
+        <tr><td>A fix crosses several pins before it runs</td><td>praxis crates are pinned in praxis-ai, praxis-ai by tag in praxis-extproc, praxis-extproc manifests by commit in AGC, AGC and MaaS by commit in ai-gateway-operator, and that operator in opendatahub-operator. MaaS also pins AGC as a Go module. The controller flags on a cluster come from the operator pin, not from the repository of the controller.</td><td>Read in code, and Measured, KB <code>maas-controller-args-on-rhoai-from-ai-gateway-operator</code></td></tr>
+        <tr><td>The reason a model is not served is spread over seven kinds</td><td><code>LLMInferenceService</code>, <code>MaaSModelRef</code>, <code>MaaSAuthPolicy</code>, <code>MaaSSubscription</code>, <code>ExternalModel</code>, <code>MaasTenantConfig</code> and <code>AITenant</code> each report a part. <code>MaaSModelRef</code> comes closest to a summary, and it does not cover the Praxis servers or the limit being enforced.</td><td>Read in code, opinion</td></tr>
+        <tr><td>The failures with the highest cost do not change a status</td><td>A skipped EPP, a route without authentication and a priority without effect all leave every resource ready.</td><td>Opinion</td></tr>
+        <tr><td>Upgrades carry state in annotations and in limit names</td><td>The hand-off depends on annotations written by the previous version. A change of limit names restarts the counters in Limitador.</td><td>Read in code, and Measured, KB <code>maas-1537-upgrade-resets-limitador-counters</code></td></tr>
+        <tr><td>One object changes the policy of every Gateway</td><td>An <code>ExternalModel</code> with the API format <code>messages</code> in any namespace turns on authentication by <code>x-api-key</code> in every gateway policy MaaS writes (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2252-L2286"><code>maasauthpolicy_controller.go:2252-2286</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Two watches depend on the install order</td><td>maas-controller checks for the <code>AIGuardrail</code> CRD, and for <code>ExternalModel</code> in the access policy reconciler, at start only. With AGC installed later it needs a restart (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2562-L2571"><code>maasauthpolicy_controller.go:2562-2571</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2610-L2621"><code>maasauthpolicy_controller.go:2610-2621</code></a>).</td><td>Read in code</td></tr>
+        <tr><td>Tests can pass without the second controller</td><td>External model tests were skipped, and reported green, when AGC was not deployed.</td><td>Measured, KB <code>maas-tenant-external-model-tests-skip-green-without-agc</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Options that do not carry across</h2>
+    <p>Each component is flexible within its own API. The combination supports a narrow path through them, and the APIs do not say where that path is.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Option</th><th>Offered by</th><th>In the combination</th></tr></thead>
+      <tbody>
+        <tr><td>A referenced HTTPRoute, a service without a route, a traffic group</td><td>KServe</td><td>MaaS finds the route by label only, and reports priority as unsupported for a group.</td></tr>
+        <tr><td>LoRA adapters with their own names</td><td>KServe</td><td>MaaS lists, authorizes and charges the base model.</td></tr>
+        <tr><td>A configurable header for the model name</td><td>KServe</td><td>MaaS and the Praxis configuration of AGC use the literal name.</td></tr>
+        <tr><td>Credential types <code>sigv4</code> and <code>oauth2</code></td><td>The <code>ExternalProvider</code> CRD, and praxis-extproc, whose image includes the SigV4 signer</td><td>AGC rejects them.</td></tr>
+        <tr><td>A service without authentication</td><td>KServe with odh-model-controller</td><td>MaaS has one policy per Gateway and no notion of an anonymous model.</td></tr>
+        <tr><td>Guardrail checks on the output</td><td>AGC and NeMo</td><td>Refused while API translation is on for the tenant.</td></tr>
+        <tr><td>The policy engine of Praxis</td><td>praxis-extproc, default build</td><td>AGC renders no chain that uses it, and the container image is built without it.</td></tr>
+        <tr><td>Up to 64 providers for one external model</td><td>The <code>ExternalModel</code> CRD</td><td>Seven fit the 16 rules of an HTTPRoute. AGC refuses a model over that (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L66-L68"><code>attachment.go:66-68</code></a>).</td></tr>
+        <tr><td>An external model on several Gateways</td><td>AGC</td><td>MaaS needs <code>spec.tenantRef</code> on the <code>MaaSModelRef</code> to select one, and reports an error without it (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L327-L350"><code>providers_external.go:327-350</code></a>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>A user finds these limits by trying. Most of them fail visibly. The LoRA case does not, which is why it is rated separately in the coupling table.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Changes that would remove the most risk</h2>
+    <p>The order is by risk removed, not by effort. The first and third are structural and already under discussion. The second, fourth and seventh are small and do not depend on the move to Praxis as the proxy.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>Change</th><th>What it removes</th><th>Depends on</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Publish the backend of a service in the status of the <code>LLMInferenceService</code> and have MaaS read it.</td><td>The label lookup, the address names and the parsing of the model ID. It also lets MaaS support referenced routes and services without a route.</td><td>An API change in KServe. It is the subject of the <a href="decision.html">Decision</a>.</td></tr>
+        <tr><td>2</td><td>Deny a request on an inference path that no policy rule can map to a model.</td><td>The class of failures where a route or a header change leaves a model open.</td><td>A spike on what Kuadrant can express at the Gateway level. Not designed.</td></tr>
+        <tr><td>3</td><td>Remove the payload processor path once Praxis covers it, and with it the hand-off.</td><td>The second owner of the <code>ext_proc</code> servers, the reconcilers inside the payload processor and the deprecated <code>ExternalModel</code> kind.</td><td>Parity for metering and the missing credential types, and one release in which both are supported.</td></tr>
+        <tr><td>4</td><td>Assert the filter order from the Envoy configuration in a test, per supported Istio and Kuadrant version.</td><td>The silent loss of the EPP or of a Praxis filter after an upgrade.</td><td>Nothing. It is test work in MaaS or AGC.</td></tr>
+        <tr><td>5</td><td>Give <code>MaaSModelRef</code> one condition per stage: route, access policy enforced, limit enforced, Praxis servers ready.</td><td>The search through seven kinds.</td><td>AGC has to report readiness of the servers somewhere MaaS can read.</td></tr>
+        <tr><td>6</td><td>Define the contract between MaaS and AGC as an API: header names in the status of the <code>AIGuardrail</code>, and the CRD enum and provider limit reduced to what AGC renders.</td><td>The Go import across repositories and the options the API offers without support.</td><td>Agreement on which of the two repositories owns the inference CRDs.</td></tr>
+        <tr><td>7</td><td>Measure the concurrency ceiling of the Praxis servers and set a default from the result.</td><td>A capacity limit that today is an annotation few will find.</td><td>A load test on a tenant Gateway.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <ul>
+      <li>The concurrency ceiling of eight requests is read from the configuration. Its effect under load was not measured.</li>
+      <li>What two gateway policies on one Gateway do, and what a guardrail filter does when its header is missing.</li>
+      <li>Whether praxis-extproc accepts the guardrail filters as AGC renders them. The praxis-ai documentation at the pinned tag says a request condition on that filter is rejected.</li>
+      <li>The measured entries were not repeated at the commits read here. Some may be fixed.</li>
+      <li>The EPP, Kuadrant and Istio were not read. Statements about them rest on the knowledge base.</li>
+      <li>Nothing here assesses Praxis as a proxy. That is covered in <a href="context.html">Context</a> and <a href="modes.html">Modes</a>.</li>
+    </ul>
+  </div>
+</section>
+
+</div>

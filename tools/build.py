@@ -120,6 +120,12 @@ PAGES = (
         "Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass "
         "after the cut-over and why the others fail, and what cannot be tested yet.",
     ),
+    Page(
+        "assessment",
+        "An assessment of the architecture as it is today: what holds up, where the components depend on "
+        "conventions, which objects have more than one writer, and the changes that would remove the most risk.",
+        COMPONENT_MAP_TITLE,
+    ),
 )
 
 # Old page name to the page that replaced it.
