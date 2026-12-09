@@ -2,19 +2,35 @@
 
 How a KServe `LLMInferenceService` that is published through MaaS is served when the data plane moves from Gateway API on Istio to Praxis, written as a decision record, and the scripts that build it.
 
+## Pages
+
+### Decision record
+
+How a model published through MaaS is served once Praxis is the proxy, and the options that were considered.
+
 - [Decision](docs/decision.md) describes the decision: `MaaSModelRef` stays the object users write, KServe publishes the backend in status, and MaaS writes the routing into the tenant's `Proxy`. It lists what that gains, what it costs and what changes in KServe and MaaS.
 - [Alternatives](docs/alternatives.md) describes the options that were considered and not preferred, with the custom resources of each: which one references which, which one owns which, and which controller writes each.
 - [Context](docs/context.md) covers how a request reaches the model today and with Praxis, what the move exposes in the integration between MaaS and KServe, and what Praxis supports of Gateway API.
 - [Modes](docs/modes.md) follows a request through each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with `ext_proc` servers, the drafts, and Praxis as the proxy. It names the component that wires each step, and what the move from Envoy to Praxis means for the objects that configure Istio.
+- [Doc edition](docs/doc-edition.md) is the decision as one document, in the format of an Open Data Hub architecture decision record, for pasting into a doc. The build composes it from the pages. It leaves out the code references, the state of Praxis and the migration.
+
+### Component map
+
+MaaS, KServe, ai-gateway-controller and Praxis as they are today.
+
 - [Components](docs/components.md) lists the controllers and servers behind a MaaS tenant as they are today: who installs which, which Praxis repositories are involved, the processes a request passes and what happens when one of them does not answer.
 - [Resources](docs/resources.md) covers the custom resources of MaaS, KServe, AGC and odh-model-controller: who writes which object, which controller reacts to which change, and what one component reads from another without a typed reference.
 - [Features](docs/features.md) lists the features that cross a component boundary, where each is configured, which component acts on it and what is limited today.
 - [Code map](docs/code-map.md) gives the entry points per repository and a reading order per flow, linked at the commit that was read.
-- [External models](docs/external-models.md) covers how MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.
-- [Migration](docs/migration.md) is a work in progress. It describes the stages in which a tenant can move, what each stage depends on, what can start now in MaaS and KServe, and how each stage is rolled back.
-- [Testing](docs/testing.md) is a draft. It lists the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass after the cut-over and why the others fail, and what cannot be tested yet.
 - [Assessment](docs/assessment.md) is our judgement of the architecture as it is today: what holds up, where the components depend on conventions, and the changes that would remove the most risk.
-- [Doc edition](docs/doc-edition.md) is the decision as one document, in the format of an Open Data Hub architecture decision record, for pasting into a doc. The build composes it from the pages. It leaves out the code references, the state of Praxis and the migration.
+
+### Migration
+
+The stages of the move to Praxis, the external models, and the behaviour that has to stay the same.
+
+- [Migration](docs/migration.md) is a work in progress. It describes the stages in which a tenant can move, what each stage depends on, what can start now in MaaS and KServe, and how each stage is rolled back.
+- [External models](docs/external-models.md) covers how MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.
+- [Testing](docs/testing.md) is a draft. It lists the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass after the cut-over and why the others fail, and what cannot be tested yet.
 
 ## Reading
 

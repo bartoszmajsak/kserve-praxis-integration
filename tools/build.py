@@ -45,86 +45,111 @@ SITE_LEDE = (
 )
 
 
-# A fragment is listed by its host on its own, where a one-word title says too little.
-ARTIFACT_TITLE = "Praxis {}"
-COMPONENT_MAP_TITLE = "MaaS and KServe {}"
+class Group(NamedTuple):
+    label: str           # in the navigation and on the site index
+    description: str     # one sentence for the site index
+    artifact_title: str  # a fragment is listed by its host on its own, where a one-word title says too little
+
+
+DECISION = Group(
+    "Decision record",
+    "How a model published through MaaS is served once Praxis is the proxy, and the options that were considered.",
+    "Praxis {}",
+)
+COMPONENT_MAP = Group(
+    "Component map",
+    "MaaS, KServe, ai-gateway-controller and Praxis as they are today.",
+    "MaaS and KServe {}",
+)
+MIGRATION = Group(
+    "Migration",
+    "The stages of the move to Praxis, the external models, and the behaviour that has to stay the same.",
+    "Praxis {}",
+)
 
 
 class Page(NamedTuple):
     name: str         # src/NAME.html
     description: str  # one sentence for the site index
-    artifact_title: str = ARTIFACT_TITLE
+    group: Group
 
 
-# In the order of the navigation.
+# In the order of the navigation. The pages of a group follow each other.
 PAGES = (
     Page(
         "decision",
         "The decision: `MaaSModelRef` stays the object users write, KServe publishes the backend in "
         "status, and MaaS writes the routing into the tenant's `Proxy`. What it gains, what it costs and "
         "what changes in KServe and MaaS.",
+        DECISION,
     ),
     Page(
         "alternatives",
         "The options that were considered and not preferred, with the custom resources of each: which one "
         "references which, which one owns which, and which controller writes each.",
+        DECISION,
     ),
     Page(
         "context",
         "How a request reaches the model today and with Praxis, what the move exposes in the integration "
         "between MaaS and KServe, and what Praxis supports of Gateway API.",
+        DECISION,
     ),
     Page(
         "modes",
         "The request path in each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with `ext_proc` "
         "servers, the drafts, and Praxis as the proxy. Which component wires each step, and what the move from "
         "Envoy to Praxis means for the objects that configure Istio.",
+        DECISION,
     ),
     Page(
         "components",
         "The controllers and servers behind a MaaS tenant: who installs which, which Praxis repositories are "
         "involved, the processes a request passes and what happens when one of them does not answer.",
-        COMPONENT_MAP_TITLE,
+        COMPONENT_MAP,
     ),
     Page(
         "resources",
         "The custom resources of MaaS, KServe, AGC and odh-model-controller as they are today: who writes "
         "which object for a tenant and for a model, which controller reacts to which change, and what one "
         "component reads from another without a typed reference.",
-        COMPONENT_MAP_TITLE,
+        COMPONENT_MAP,
     ),
     Page(
         "features",
         "The features of KServe, MaaS and AGC that cross a component boundary: where each is configured, which "
         "component acts on it, and what is limited or unsupported in the combination today.",
-        COMPONENT_MAP_TITLE,
+        COMPONENT_MAP,
     ),
     Page(
         "code-map",
         "Where to read the code: entry points per repository and, for each flow between MaaS, KServe, AGC and "
         "odh-model-controller, the functions to open in order, linked at the commit that was read.",
-        COMPONENT_MAP_TITLE,
-    ),
-    Page(
-        "external-models",
-        "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
-        "and what is undefined. It is a MaaS concern and not part of the decision.",
-    ),
-    Page(
-        "migration",
-        "Work in progress: the stages in which a tenant can move to Praxis, what each stage depends on, what can start "
-        "now in MaaS and KServe, and how each stage is rolled back.",
-    ),
-    Page(
-        "testing",
-        "Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass "
-        "after the cut-over and why the others fail, and what cannot be tested yet.",
+        COMPONENT_MAP,
     ),
     Page(
         "assessment",
         "An assessment of the architecture as it is today: what holds up, where the components depend on "
         "conventions, which objects have more than one writer, and the changes that would remove the most risk.",
-        COMPONENT_MAP_TITLE,
+        COMPONENT_MAP,
+    ),
+    Page(
+        "migration",
+        "Work in progress: the stages in which a tenant can move to Praxis, what each stage depends on, what can start "
+        "now in MaaS and KServe, and how each stage is rolled back.",
+        MIGRATION,
+    ),
+    Page(
+        "external-models",
+        "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
+        "and what is undefined. It is a MaaS concern and not part of the decision.",
+        MIGRATION,
+    ),
+    Page(
+        "testing",
+        "Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass "
+        "after the cut-over and why the others fail, and what cannot be tested yet.",
+        MIGRATION,
     ),
 )
 
@@ -195,7 +220,15 @@ def render():
     themes.check_tokens(css)
     standalone = {theme: themes.standalone_css(css, theme) for theme in themes.THEMES}
     sources = {page.name: read_source(page) for page in PAGES}
-    links = [("index.html", "Overview")] + [(f"{p.name}.html", sources[p.name].title) for p in PAGES]
+    groups = list(dict.fromkeys(page.group for page in PAGES))
+    require(
+        [page.group for page in PAGES] == [group for group in groups for page in PAGES if page.group == group],
+        "PAGES: the pages of a group have to follow each other",
+    )
+    nav = [
+        (group.label, [(f"{p.name}.html", sources[p.name].title) for p in PAGES if p.group == group])
+        for group in groups
+    ]
 
     for page in PAGES:
         src = sources[page.name]
@@ -222,14 +255,14 @@ def render():
             raise BuildError(f"{page.name}: {error}") from None
 
         out[f"docs/{page.name}.md"] = markdown
-        title = html.escape(page.artifact_title.format(src.title.lower()))
+        title = html.escape(page.group.artifact_title.format(src.title.lower()))
         head = re.sub(r"<title>.*?</title>", lambda m: f"<title>{title}</title>", src.head, count=1)
         out[f"build/artifact/{page.name}.html"] = (
             f"{head.rstrip()}\n<style>\n{css}</style>\n\n"
             + PAGE_LINK.sub(lambda m: f'href="{SITE_URL}{m.group(1)}.html"', body)
         )
         out[f"site/{page.name}.html"] = site_html.document(
-            f"{src.title} - {SITE_TITLE}", page.description, src.font_links, css, body, links, f"{page.name}.html",
+            f"{src.title} - {SITE_TITLE}", page.description, src.font_links, css, body, nav, f"{page.name}.html",
             markdown=portable(markdown),
         )
         for name, fig in figs.items():
@@ -243,11 +276,16 @@ def render():
     # The index has no source of its own and no figure, so it takes the layout rules only.
     fonts = sources[PAGES[0].name].font_links
     layout = css[:css.index(themes.MARKS)].rstrip() + "\n"
-    entries = [(f"{p.name}.html", sources[p.name].title, p.description) for p in PAGES]
-    entries.append((f"{edition.NAME}.html", edition.LABEL, edition.DESCRIPTION))
+    # The doc edition is the decision as one document, so the index lists it with that group.
+    listed = {
+        group: [(f"{p.name}.html", sources[p.name].title, p.description) for p in PAGES if p.group == group]
+        for group in groups
+    }
+    listed[DECISION].append((f"{edition.NAME}.html", edition.LABEL, edition.DESCRIPTION))
+    sections = [(group.label, group.description, entries) for group, entries in listed.items()]
     out["site/index.html"] = site_html.document(
         SITE_TITLE, SITE_LEDE, fonts, layout,
-        site_html.index_body(SITE_TITLE, SITE_LEDE, entries), links, "index.html",
+        site_html.index_body(SITE_TITLE, SITE_LEDE, sections), nav, site_html.INDEX,
     )
 
     for old, new in REDIRECTS.items():
@@ -257,7 +295,7 @@ def render():
         out[f"docs/{old}.md"] = f"# Moved\n\nThe content is now in [{title}]({new}.md).\n"
 
     # The doc edition is composed from the pages, so their figures appear in it a second time.
-    # It is listed on the index and not in the navigation.
+    # It is listed on the index and not in the navigation, which shows the pages of its group.
     source = edition.compose({name: src.body for name, src in sources.items()})
     figs = {name: FIGURES[name].build() for _, name in PLACEHOLDER.findall(source)}
     try:
@@ -268,7 +306,7 @@ def render():
     out[f"site/{edition.NAME}.html"] = site_html.document(
         f"{edition.TITLE} - {SITE_TITLE}", edition.DESCRIPTION, fonts, css,
         PLACEHOLDER.sub(lambda m: figs[m.group(2)].inline(m.group(1)), source),
-        links, f"{edition.NAME}.html", markdown=portable(markdown),
+        nav, f"{edition.NAME}.html", markdown=portable(markdown), group=DECISION.label,
     )
     return out
 

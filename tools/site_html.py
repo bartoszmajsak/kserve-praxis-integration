@@ -1,13 +1,14 @@
 """Standalone HTML documents for `site/`.
 
 A page source is a fragment that a host wraps. Here the build wraps it itself: a
-document head, a reset that stands in for the host's, and a bar with the navigation,
+document head, a reset that stands in for the host's, and a bar with the navigation in two rows,
 the theme control and a switch to the Markdown of the page. CSS and JavaScript are inline.
 """
 import html
 import re
 
 STORAGE_KEY = "kserve-praxis-integration:theme"
+INDEX = "index.html"
 
 # What the host supplies around a fragment. It comes before the page styles, which override it.
 RESET = """\
@@ -98,9 +99,13 @@ CHROME = """\
     font-family: var(--sans); font-size: 13px; line-height: 1.4;
   }
   .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar .groups { font-size: 14px; }
+  .site-bar .groups a { font-weight: 600; }
+  .site-bar .controls { order: 1; }
+  .site-bar .group { order: 2; flex: 0 0 100%; padding-top: 8px; border-top: 1px solid var(--line); }
   .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
   .site-bar a:hover { color: var(--fg); }
-  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .site-bar a[aria-current] { color: var(--fg); border-bottom-color: var(--line-strong); }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   .switch label { position: relative; display: block; }
@@ -121,6 +126,7 @@ CHROME = """\
   .md-status { font-size: 13px; color: var(--muted); }
   .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
   .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages h3 { font-size: 17px; }
   .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
 """
 
@@ -140,18 +146,30 @@ def switch(name, label, choices):
     return f'    <div class="switch {name}" role="radiogroup" aria-label="{label}" hidden>\n{items}\n    </div>\n'
 
 
-def bar(links, current, markdown):
-    """`links` are (file name, label) pairs. `current` is the file name of the document
-    the bar is rendered into. `markdown` says whether the document has a Markdown view."""
+def bar(nav, current, markdown, group=None):
+    """`nav` are (group label, links) pairs, and the links are (file name, label) pairs.
+    The first row lists the groups, each linked to its first page. The second row lists
+    the pages of one group: the group that has `current`, the file name of the document
+    the bar is rendered into, or else the group named by `group`. The index has no second
+    row. `markdown` says whether the document has a Markdown view."""
+    def link(href, label, mark):
+        return f'    <a href="{href}"{mark}>{html.escape(label)}</a>'
+
     here = ' aria-current="page"'
-    items = "\n".join(
-        f'    <a href="{href}"{here if href == current else ""}>{html.escape(label)}</a>' for href, label in links
-    )
+    active = next((label for label, links in nav if current in dict(links)), group)
+    groups = [link(INDEX, "Overview", here if current == INDEX else "")]
+    groups += [link(links[0][0], label, ' aria-current="true"' if label == active else "") for label, links in nav]
+    pages = ""
+    for label, links in nav:
+        if label == active:
+            items = "\n".join(link(href, name, here if href == current else "") for href, name in links)
+            pages = f'  <nav class="group" aria-label="{html.escape(label)}">\n{items}\n  </nav>\n'
     view = switch("view", "View", (("page", "Page"), ("markdown", "Markdown"))) if markdown else ""
     theme = switch("theme", "Theme", (("system", "System"), ("light", "Light"), ("dark", "Dark")))
     return (
         '<div class="site-bar">\n'
-        f'  <nav aria-label="Pages">\n{items}\n  </nav>\n'
+        '  <nav class="groups" aria-label="Sections">\n' + "\n".join(groups) + "\n  </nav>\n"
+        f"{pages}"
         f'  <div class="controls">\n{view}{theme}  </div>\n'
         "</div>\n"
     )
@@ -168,10 +186,10 @@ def markdown_view(markdown):
     )
 
 
-def document(title, description, font_links, css, body, links, current, markdown=None):
+def document(title, description, font_links, css, body, nav, current, markdown=None, group=None):
     """A complete document. `css` is the stylesheet and `body` is everything from
     `<div class="page">` on. `markdown` is the same page as Markdown, for the view that
-    shows it as text to copy."""
+    shows it as text to copy. `nav`, `current` and `group` are passed to `bar`."""
     fonts = "".join(link + "\n" for link in font_links)
     plain = html.escape(description.replace("`", ""))
     return (
@@ -189,7 +207,7 @@ def document(title, description, font_links, css, body, links, current, markdown
         f"<style>\n{CHROME}</style>\n"
         "</head>\n"
         "<body>\n"
-        f"{bar(links, current, markdown is not None)}\n"
+        f"{bar(nav, current, markdown is not None, group)}\n"
         f"{body.rstrip()}\n\n"
         f"{markdown_view(markdown) if markdown is not None else ''}"
         f"<script>\n{THEME_CONTROL}</script>\n"
@@ -198,23 +216,35 @@ def document(title, description, font_links, css, body, links, current, markdown
     )
 
 
-def index_body(title, lede, entries):
-    """The list of pages. `entries` are (file name, title, description)."""
-    items = "\n".join(
-        '  <div class="prose">\n'
-        f'    <h2><a href="{href}">{html.escape(name)}</a></h2>\n'
-        f"    <p>{rich(description)}</p>\n"
-        "  </div>"
-        for href, name, description in entries
-    )
+def index_body(title, lede, sections):
+    """The list of pages by group. `sections` are (group label, description, entries),
+    and the entries are (file name, title, description)."""
+    def section(label, description, entries):
+        items = "\n".join(
+            '  <div class="prose">\n'
+            f'    <h3><a href="{href}">{html.escape(name)}</a></h3>\n'
+            f"    <p>{rich(text)}</p>\n"
+            "  </div>"
+            for href, name, text in entries
+        )
+        return (
+            '<section class="pages">\n'
+            '  <div class="prose">\n'
+            f"    <h2>{html.escape(label)}</h2>\n"
+            f"    <p>{rich(description)}</p>\n"
+            "  </div>\n"
+            f"{items}\n"
+            "</section>\n\n"
+        )
+
     return (
         '<div class="page">\n\n'
         '<header class="prose">\n'
         f"  <h1>{html.escape(title)}</h1>\n"
         f'  <p class="lede">{rich(lede)}</p>\n'
         "</header>\n\n"
-        f'<section class="pages">\n{items}\n</section>\n\n'
-        "</div>\n"
+        + "".join(section(*entry) for entry in sections)
+        + "</div>\n"
     )
 
 

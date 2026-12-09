@@ -217,9 +217,13 @@
     font-family: var(--sans); font-size: 13px; line-height: 1.4;
   }
   .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar .groups { font-size: 14px; }
+  .site-bar .groups a { font-weight: 600; }
+  .site-bar .controls { order: 1; }
+  .site-bar .group { order: 2; flex: 0 0 100%; padding-top: 8px; border-top: 1px solid var(--line); }
   .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
   .site-bar a:hover { color: var(--fg); }
-  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .site-bar a[aria-current] { color: var(--fg); border-bottom-color: var(--line-strong); }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   .switch label { position: relative; display: block; }
@@ -240,25 +244,22 @@
   .md-status { font-size: 13px; color: var(--muted); }
   .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
   .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages h3 { font-size: 17px; }
   .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
 </style>
 </head>
 <body>
 <div class="site-bar">
-  <nav aria-label="Pages">
+  <nav class="groups" aria-label="Sections">
     <a href="index.html">Overview</a>
-    <a href="decision.html">Decision</a>
-    <a href="alternatives.html">Alternatives</a>
-    <a href="context.html">Context</a>
-    <a href="modes.html">Modes</a>
-    <a href="components.html">Components</a>
-    <a href="resources.html">Resources</a>
-    <a href="features.html">Features</a>
-    <a href="code-map.html">Code map</a>
-    <a href="external-models.html">External models</a>
+    <a href="decision.html">Decision record</a>
+    <a href="components.html">Component map</a>
+    <a href="migration.html" aria-current="true">Migration</a>
+  </nav>
+  <nav class="group" aria-label="Migration">
     <a href="migration.html">Migration</a>
+    <a href="external-models.html">External models</a>
     <a href="testing.html" aria-current="page">Testing</a>
-    <a href="assessment.html">Assessment</a>
   </nav>
   <div class="controls">
     <div class="switch view" role="radiogroup" aria-label="View" hidden>

@@ -163,9 +163,13 @@
     font-family: var(--sans); font-size: 13px; line-height: 1.4;
   }
   .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar .groups { font-size: 14px; }
+  .site-bar .groups a { font-weight: 600; }
+  .site-bar .controls { order: 1; }
+  .site-bar .group { order: 2; flex: 0 0 100%; padding-top: 8px; border-top: 1px solid var(--line); }
   .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
   .site-bar a:hover { color: var(--fg); }
-  .site-bar a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .site-bar a[aria-current] { color: var(--fg); border-bottom-color: var(--line-strong); }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   .switch label { position: relative; display: block; }
@@ -186,25 +190,17 @@
   .md-status { font-size: 13px; color: var(--muted); }
   .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
   .pages a { color: inherit; text-underline-offset: 3px; }
+  .pages h3 { font-size: 17px; }
   .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
 </style>
 </head>
 <body>
 <div class="site-bar">
-  <nav aria-label="Pages">
+  <nav class="groups" aria-label="Sections">
     <a href="index.html" aria-current="page">Overview</a>
-    <a href="decision.html">Decision</a>
-    <a href="alternatives.html">Alternatives</a>
-    <a href="context.html">Context</a>
-    <a href="modes.html">Modes</a>
-    <a href="components.html">Components</a>
-    <a href="resources.html">Resources</a>
-    <a href="features.html">Features</a>
-    <a href="code-map.html">Code map</a>
-    <a href="external-models.html">External models</a>
+    <a href="decision.html">Decision record</a>
+    <a href="components.html">Component map</a>
     <a href="migration.html">Migration</a>
-    <a href="testing.html">Testing</a>
-    <a href="assessment.html">Assessment</a>
   </nav>
   <div class="controls">
     <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
@@ -224,56 +220,74 @@
 
 <section class="pages">
   <div class="prose">
-    <h2><a href="decision.html">Decision</a></h2>
+    <h2>Decision record</h2>
+    <p>How a model published through MaaS is served once Praxis is the proxy, and the options that were considered.</p>
+  </div>
+  <div class="prose">
+    <h3><a href="decision.html">Decision</a></h3>
     <p>The decision: <code>MaaSModelRef</code> stays the object users write, KServe publishes the backend in status, and MaaS writes the routing into the tenant's <code>Proxy</code>. What it gains, what it costs and what changes in KServe and MaaS.</p>
   </div>
   <div class="prose">
-    <h2><a href="alternatives.html">Alternatives</a></h2>
+    <h3><a href="alternatives.html">Alternatives</a></h3>
     <p>The options that were considered and not preferred, with the custom resources of each: which one references which, which one owns which, and which controller writes each.</p>
   </div>
   <div class="prose">
-    <h2><a href="context.html">Context</a></h2>
+    <h3><a href="context.html">Context</a></h3>
     <p>How a request reaches the model today and with Praxis, what the move exposes in the integration between MaaS and KServe, and what Praxis supports of Gateway API.</p>
   </div>
   <div class="prose">
-    <h2><a href="modes.html">Modes</a></h2>
+    <h3><a href="modes.html">Modes</a></h3>
     <p>The request path in each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with <code>ext_proc</code> servers, the drafts, and Praxis as the proxy. Which component wires each step, and what the move from Envoy to Praxis means for the objects that configure Istio.</p>
   </div>
   <div class="prose">
-    <h2><a href="components.html">Components</a></h2>
+    <h3><a href="doc-edition.html">Doc edition</a></h3>
+    <p>The decision in the format of an Open Data Hub architecture decision record, for pasting into a doc. It leaves out the code references, the state of Praxis and the migration.</p>
+  </div>
+</section>
+
+<section class="pages">
+  <div class="prose">
+    <h2>Component map</h2>
+    <p>MaaS, KServe, ai-gateway-controller and Praxis as they are today.</p>
+  </div>
+  <div class="prose">
+    <h3><a href="components.html">Components</a></h3>
     <p>The controllers and servers behind a MaaS tenant: who installs which, which Praxis repositories are involved, the processes a request passes and what happens when one of them does not answer.</p>
   </div>
   <div class="prose">
-    <h2><a href="resources.html">Resources</a></h2>
+    <h3><a href="resources.html">Resources</a></h3>
     <p>The custom resources of MaaS, KServe, AGC and odh-model-controller as they are today: who writes which object for a tenant and for a model, which controller reacts to which change, and what one component reads from another without a typed reference.</p>
   </div>
   <div class="prose">
-    <h2><a href="features.html">Features</a></h2>
+    <h3><a href="features.html">Features</a></h3>
     <p>The features of KServe, MaaS and AGC that cross a component boundary: where each is configured, which component acts on it, and what is limited or unsupported in the combination today.</p>
   </div>
   <div class="prose">
-    <h2><a href="code-map.html">Code map</a></h2>
+    <h3><a href="code-map.html">Code map</a></h3>
     <p>Where to read the code: entry points per repository and, for each flow between MaaS, KServe, AGC and odh-model-controller, the functions to open in order, linked at the commit that was read.</p>
   </div>
   <div class="prose">
-    <h2><a href="external-models.html">External models</a></h2>
-    <p>How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.</p>
+    <h3><a href="assessment.html">Assessment</a></h3>
+    <p>An assessment of the architecture as it is today: what holds up, where the components depend on conventions, which objects have more than one writer, and the changes that would remove the most risk.</p>
+  </div>
+</section>
+
+<section class="pages">
+  <div class="prose">
+    <h2>Migration</h2>
+    <p>The stages of the move to Praxis, the external models, and the behaviour that has to stay the same.</p>
   </div>
   <div class="prose">
-    <h2><a href="migration.html">Migration</a></h2>
+    <h3><a href="migration.html">Migration</a></h3>
     <p>Work in progress: the stages in which a tenant can move to Praxis, what each stage depends on, what can start now in MaaS and KServe, and how each stage is rolled back.</p>
   </div>
   <div class="prose">
-    <h2><a href="testing.html">Testing</a></h2>
+    <h3><a href="external-models.html">External models</a></h3>
+    <p>How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.</p>
+  </div>
+  <div class="prose">
+    <h3><a href="testing.html">Testing</a></h3>
     <p>Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass after the cut-over and why the others fail, and what cannot be tested yet.</p>
-  </div>
-  <div class="prose">
-    <h2><a href="assessment.html">Assessment</a></h2>
-    <p>An assessment of the architecture as it is today: what holds up, where the components depend on conventions, which objects have more than one writer, and the changes that would remove the most risk.</p>
-  </div>
-  <div class="prose">
-    <h2><a href="doc-edition.html">Doc edition</a></h2>
-    <p>The decision in the format of an Open Data Hub architecture decision record, for pasting into a doc. It leaves out the code references, the state of Praxis and the migration.</p>
   </div>
 </section>
 
