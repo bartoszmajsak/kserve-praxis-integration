@@ -40,7 +40,8 @@ STYLE = "src/style.css"
 SITE_TITLE = "KServe, MaaS and Praxis integration"
 SITE_LEDE = (
     "How a KServe `LLMInferenceService` that is published through MaaS is served when the data plane moves "
-    "from Gateway API on Istio to Praxis: the decision, the alternatives and the context."
+    "from Gateway API on Istio to Praxis: the decision, the alternatives and the context. A component map "
+    "describes MaaS, KServe, ai-gateway-controller and Praxis as they are today."
 )
 
 
