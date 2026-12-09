@@ -93,6 +93,12 @@ PAGES = (
         COMPONENT_MAP_TITLE,
     ),
     Page(
+        "features",
+        "The features of KServe, MaaS and AGC that cross a component boundary: where each is configured, which "
+        "component acts on it, and what is limited or unsupported in the combination today.",
+        COMPONENT_MAP_TITLE,
+    ),
+    Page(
         "external-models",
         "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
         "and what is undefined. It is a MaaS concern and not part of the decision.",

@@ -1,0 +1,150 @@
+<title>Features</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Component map · repositories read 2026-12-05</div>
+  <h1>Features and limits</h1>
+  <p class="lede">Most features a user sees are configured in one component and take effect in another. The tables list each feature with the field that turns it on, the component that acts on it, and what does not work across the boundary today.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Scope</span>
+    <span class="a">KServe offers more than MaaS can publish</span>
+    <p>A referenced route, a service without a route, a traffic group and LoRA adapters are valid in KServe. Each of them is limited or unsupported once the model is published through MaaS.</p>
+  </div>
+  <div>
+    <span class="q">Enforcement</span>
+    <span class="a">One policy per Gateway, one limit per model</span>
+    <p>Access is decided by <code>maas-api</code> for each request and checked by one generic rule in the single <code>AuthPolicy</code> of the Gateway. Token limits are a <code>TokenRateLimitPolicy</code> per model route. Priority is an object next to the pool.</p>
+  </div>
+  <div>
+    <span class="q">Tuning</span>
+    <span class="a">Tenant tuning is done with annotations</span>
+    <p>The choice of payload processor and the limits of the <code>ext_proc</code> servers are annotations on the <code>MaasTenantConfig</code>, not fields.</p>
+  </div>
+</div>
+
+<section>
+  <div class="prose">
+    <h2>Publishing and routing</h2>
+    <p>KServe decides how a model is routed and MaaS decides whether it is offered. We found that MaaS supports one of the routing shapes KServe has: a route that KServe writes itself, attached to the tenant Gateway.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Feature</th><th>Configured by</th><th>Who acts on it</th><th>Limit today</th></tr></thead>
+      <tbody>
+        <tr><td>A model on a tenant Gateway</td><td><code>router.gateway.refs</code> on the service (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/apis/serving/v1alpha2/llm_inference_service_types.go#L469"><code>llm_inference_service_types.go:469</code></a>) and a <code>MaaSModelRef</code> that names it (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maasmodelref_types.go#L43"><code>maasmodelref_types.go:43</code></a>).</td><td>KServe attaches its route to the Gateway. MaaS requires that Gateway among the parents of the route.</td><td>One Gateway per tenant (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/aitenant_types.go#L114"><code>aitenant_types.go:114</code></a>), and a Gateway can be claimed by one tenant (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/aitenant_controller.go#L1805"><code>aitenant_controller.go:1805</code></a>).</td></tr>
+        <tr><td>A route written by the user</td><td><code>router.route.http.refs</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/apis/serving/v1alpha2/llm_inference_service_types.go#L456"><code>llm_inference_service_types.go:456</code></a>).</td><td>KServe reads the referenced route for readiness and the URL (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router.go#L333-L336"><code>router.go:333-336</code></a>). MaaS looks routes up by the labels KServe puts on the route it writes (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_llmisvc.go#L48-L60"><code>providers_llmisvc.go:48-60</code></a>).</td><td>The <code>MaaSModelRef</code> finds no route unless the user copies the three labels. With several labelled routes MaaS takes the first.</td></tr>
+        <tr><td>A service without a route</td><td><code>router.route</code> left out.</td><td>KServe publishes the workload Service as the address and keeps the pool condition at <code>WaitingForGateway</code>. MaaS finds no route.</td><td>Not usable through MaaS today. Measured at an earlier KServe commit, KB <code>llmisvc-route-less-inferencepool-never-ready</code>. The reasons are in <a href="context.html">Context</a>.</td></tr>
+        <tr><td>Routing by the model name in the body</td><td><code>modelBasedRoutingHeaderName</code> and <code>modelBasedRoutingMode</code> in the ingress configuration of KServe (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/config_loader.go#L161-L162"><code>config_loader.go:161-162</code></a>), and the annotation <code>serving.kserve.io/model-based-routing-enabled</code> on the service, which the preset sets (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/config_merge.go#L1068-L1100"><code>config_merge.go:1068-1100</code></a>).</td><td>The first Praxis server copies the name from the body into the header, KServe matches on it in the route, and the <code>AuthPolicy</code> of MaaS reads it.</td><td>The header name is configurable in KServe and fixed in the Praxis configuration of AGC and in MaaS.</td></tr>
+        <tr><td>LoRA adapters</td><td><code>model.lora.adapters</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/apis/serving/v1alpha2/llm_inference_service_types.go#L357"><code>llm_inference_service_types.go:357</code></a>) and <code>loraModelRoutingStrategy</code>, <code>exact</code> or <code>regex</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/config_loader.go#L164-L170"><code>config_loader.go:164-170</code></a>). The ODH overlay sets <code>regex</code> (<a href="https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/config/overlays/odh/patches/inferenceservice-config-patch.yaml#L35-L37"><code>inferenceservice-config-patch.yaml:35-37</code></a>).</td><td>KServe adds one header match per adapter with <code>exact</code>, or one regular expression for the base model and all adapters with <code>regex</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router_lora.go#L39-L51"><code>router_lora.go:39-51</code></a>). MaaS knows the base model only.</td><td><code>maas-api</code> lists the base model only. A request by path for an adapter is authorized and charged as the base model. A request by body for an adapter is denied with <code>exact</code> routing and passes without authentication and without a limit with <code>regex</code> routing. Measured at MaaS 6772d0d6, KB <code>maas-lora-regex-routing-skips-auth-and-limits</code>.</td></tr>
+        <tr><td>Traffic split between services</td><td><code>router.route.group</code> and <code>weight</code> (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/apis/serving/v1alpha2/llm_inference_service_types.go#L440-L447"><code>llm_inference_service_types.go:440-447</code></a>).</td><td>KServe writes the weighted backends of all members into the route of each member (<a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/controller/v1alpha2/llmisvc/router_group_routing.go#L29-L59"><code>router_group_routing.go:29-59</code></a>).</td><td>A subscription priority is reported as unsupported for a group with more than one member (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maassubscription_inferenceobjective.go#L205-L214"><code>maassubscription_inferenceobjective.go:205-214</code></a>). What MaaS publishes for the members is in <a href="context.html">Context</a>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Access, limits and priority</h2>
+    <p>These are MaaS features that Kuadrant and the EPP enforce. MaaS writes the policy objects, and the decision at request time is taken by Authorino, Limitador or the scheduler.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Feature</th><th>Configured by</th><th>Who acts on it</th><th>Limit today</th></tr></thead>
+      <tbody>
+        <tr><td>Who may call a model</td><td><code>MaaSAuthPolicy</code>: <code>subjects.groups</code>, <code>subjects.users</code> and <code>modelRefs</code> (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maasauthpolicy_types.go#L27-L31"><code>maasauthpolicy_types.go:27-31</code></a>).</td><td><code>maas-api</code> evaluates the subjects for each request and returns <code>accessAllowed</code> (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-api/internal/subscription/selector.go#L275-L282"><code>selector.go:275-282</code></a>). The one <code>AuthPolicy</code> of the Gateway has a generic rule that checks it (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1008-L1010"><code>maasauthpolicy_controller.go:1008-1010</code></a>), so a new access policy does not change the <code>AuthPolicy</code>.</td><td>A model stays <code>Pending</code> until both an access policy and a subscription reference it. Measured, KB <code>maas-modelref-pending-until-governed</code>.</td></tr>
+        <tr><td>Token limits</td><td><code>MaaSSubscription.spec.modelRefs[].tokenRateLimits</code>, or <code>unlimited</code> (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maassubscription_types.go#L133-L138"><code>maassubscription_types.go:133-138</code></a>).</td><td>maas-controller writes <code>maas-trlp-&lt;model&gt;</code> on the route. Limitador counts per subscription and user (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/ratetier.go#L146-L148"><code>ratetier.go:146-148</code></a>).</td><td>Tokens are charged after the response, so the request that crosses a limit completes. A window over 8784 hours is dropped and leaves the subscription unlimited. Measured at an earlier commit, KB <code>maas-token-window-over-8784h-unlimited</code>.</td></tr>
+        <tr><td>Which subscription applies</td><td><code>priority</code> on the subscription (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maassubscription_types.go#L49"><code>maassubscription_types.go:49</code></a>), or the client names one in a header.</td><td><code>maas-api</code> selects it on the call from Authorino (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L922"><code>maasauthpolicy_controller.go:922</code></a>).</td><td>The answer is cached for 60 s, including a denial.</td></tr>
+        <tr><td>Scheduling priority</td><td><code>inferencePriority</code> on the subscription (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maassubscription_types.go#L51-L61"><code>maassubscription_types.go:51-61</code></a>).</td><td>maas-controller writes an <code>InferenceObjective</code> next to the pool and sets the objective header in the <code>AuthPolicy</code>. The EPP is expected to read both.</td><td>Needs a scheduler on the service, because the pool is read from <code>status.router.scheduler.inferencePool</code>. Has no effect for an external model.</td></tr>
+        <tr><td>A service without authentication</td><td>The annotation <code>security.opendatahub.io/enable-auth: "false"</code> on the service.</td><td>odh-model-controller writes an anonymous <code>AuthPolicy</code> on the route (<a href="https://github.com/opendatahub-io/odh-model-controller/blob/7de102594c2bcb13ace531afd25392afe70b4758/internal/controller/serving/llm/reconcilers/kserve_authpolicy_reconciler.go#L79-L89"><code>kserve_authpolicy_reconciler.go:79-89</code></a>).</td><td>On a tenant Gateway this is a second policy next to the one of MaaS. The combined effect is not verified.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Guardrails, translation and external providers</h2>
+    <p>These features run in the Praxis servers. The user configures them on MaaS or AGC resources, AGC renders the filter chains, and for guardrails MaaS carries the selection to the filter in a header.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Feature</th><th>Configured by</th><th>Who acts on it</th><th>Limit today</th></tr></thead>
+      <tbody>
+        <tr><td>Guardrails</td><td>An <code>AIGuardrail</code> with a NeMo reference, checks and phases (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/api/aigateway/v1alpha1/aiguardrail_types.go#L62-L143"><code>aiguardrail_types.go:62-143</code></a>). Attached on the tenant, the model, the subscription or one model of a subscription (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/aitenant_types.go#L88"><code>aitenant_types.go:88</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maasmodelref_types.go#L72"><code>maasmodelref_types.go:72</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maassubscription_types.go#L63-L71"><code>maassubscription_types.go:63-71</code></a>).</td><td>maas-controller turns the attachments into response headers of the <code>AuthPolicy</code>. AGC renders an <code>ai_guardrails</code> filter per check that reads those headers. NeMo Guardrails runs the check.</td><td>Attachments add up and cannot remove a check of another scope. Checks on the output are refused while API translation is on (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/maastenantconfig.go#L88-L92"><code>maastenantconfig.go:88-92</code></a>).</td></tr>
+        <tr><td>Anthropic API for KServe models</td><td><code>MaasTenantConfig.spec.apiTranslation.enabled</code> (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maastenantconfig_types.go#L55-L96"><code>maastenantconfig_types.go:55-96</code></a>).</td><td>AGC adds the translation filters to <code>payload-processing</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L234-L244"><code>extproc.go:234-244</code></a>).</td><td>The setting does not turn on authentication by <code>x-api-key</code>. MaaS accepts that header only while an <code>ExternalModel</code> with the API format <code>messages</code> exists on the cluster (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L2252-L2286"><code>maasauthpolicy_controller.go:2252-2286</code></a>). Translated responses were not charged by the token limit. Measured at an earlier AGC commit, KB <code>maas-trlp-does-not-meter-translated-anthropic</code>.</td></tr>
+        <tr><td>An external model with several providers</td><td><code>externalProviderRefs</code> with <code>targetModel</code>, <code>apiFormat</code>, <code>path</code> and <code>weight</code> per provider, up to 64 (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/api/inference/v1alpha1/externalmodel_types.go#L55-L127"><code>externalmodel_types.go:55-127</code></a>).</td><td>AGC writes two route rules per provider, two fallback rules and the routing overlay (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/reconciler.go#L2979-L2997"><code>reconciler.go:2979-2997</code></a>). The Praxis server picks the provider.</td><td>Gateway API allows 16 rules per route, so seven providers fit although the CRD accepts 64 (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L66-L68"><code>attachment.go:66-68</code></a>). A model over the limit is refused, with the reason <code>TooManyProviders</code> when it has <code>gatewayRefs</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L1389-L1392"><code>attachment.go:1389-1392</code></a>). The overlay holds at most 1024 candidates, a candidate being a pair of model and provider (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L69-L70"><code>attachment.go:69-70</code></a>).</td></tr>
+        <tr><td>An external model on several Gateways</td><td><code>gatewayRefs</code>, up to 16 (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/api/inference/v1alpha1/externalmodel_types.go#L64-L68"><code>externalmodel_types.go:64-68</code></a>).</td><td>AGC writes a route per Gateway and reports each in <code>status.gateways[]</code>.</td><td>MaaS uses the entry of the Gateway that <code>spec.tenantRef</code> of the <code>MaaSModelRef</code> selects, and that entry has to be ready. Without <code>tenantRef</code>, a model attached to several Gateways is an error (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L327-L350"><code>providers_external.go:327-350</code></a>).</td></tr>
+        <tr><td>Provider credentials</td><td><code>auth.type</code> and <code>auth.secretRef</code>. The CRD accepts <code>apikey</code>, <code>simple</code>, <code>sigv4</code> and <code>oauth2</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/api/inference/v1alpha1/common_types.go#L25"><code>common_types.go:25</code></a>).</td><td>AGC mounts the Secret into the Praxis server, which reads it for each request. It copies a Secret only when it is in another namespace (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L278-L283"><code>extproc.go:278-283</code></a>).</td><td>AGC renders <code>apikey</code> for four combinations of provider and API format, as a bearer token or a header, and treats <code>simple</code> as <code>apikey</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/resolver/resolver.go#L187-L194"><code>resolver.go:187-194</code></a>). It rejects <code>sigv4</code> and <code>oauth2</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/envelope/envelope.go#L511-L526"><code>envelope.go:511-526</code></a>), although the image of praxis-extproc includes the signing filter.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The payload processor registers ten plugins (<a href="https://github.com/opendatahub-io/ai-gateway-payload-processing/blob/804c4a771a5e54c1b0b143043f4cc5c6bd24a528/pkg/plugins/plugins.go#L31-L41"><code>plugins.go:31-41</code></a>). How they map to the Praxis filters is compared in <a href="modes.html">Modes</a>. The two <code>external-metering</code> plugins have no filter in the chains AGC renders. <code>stream-usage-enforcer</code> corresponds to <code>stream_usage_inject</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/extproc.go#L273-L274"><code>extproc.go:273-274</code></a>).</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Tenant settings</h2>
+    <p>A tenant has few settings of its own. Several of them are annotations or controller flags, which the CRDs do not show.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Feature</th><th>Configured by</th><th>Who acts on it</th><th>Limit today</th></tr></thead>
+      <tbody>
+        <tr><td>Choice of payload processor</td><td>The annotation <code>maas.opendatahub.io/payload-processing-type</code> on the <code>MaasTenantConfig</code>.</td><td>maas-controller and AGC, as described in <a href="resources.html">Resources</a>.</td><td>Only <code>ipp</code> selects the payload processor. A switch goes through a cleanup by the previous owner.</td></tr>
+        <tr><td>Limits of the <code>ext_proc</code> servers</td><td>Three annotations on the <code>MaasTenantConfig</code>: <code>experimental-extproc-max-requests</code>, <code>experimental-extproc-max-body-bytes</code> and <code>experimental-extproc-response-body-mode</code> (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/tenant/constants.go#L117-L159"><code>constants.go:117-159</code></a>).</td><td>AGC renders them into the Envoy clusters and the Praxis configuration.</td><td>Defaults are 8 requests in flight and a body of 10 MiB, with an upper bound of 32 MiB. They are annotations on purpose, so that no CRD field has to be deprecated later.</td></tr>
+        <tr><td>Manual changes to what MaaS applied</td><td><code>opendatahub.io/managed: "false"</code> on the live object (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/platform/tenantreconcile/apply.go#L40-L47"><code>apply.go:40-47</code></a>).</td><td>maas-controller skips that object.</td><td>Without it every edit is undone on the next reconcile. Measured, KB <code>maas-controller-reverts-operand-edits-unless-unmanaged</code>.</td></tr>
+        <tr><td>Cache of the authentication answers</td><td>The flag <code>--metadata-cache-ttl</code> of maas-controller, 60 s by default (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/cmd/manager/main.go#L1148"><code>main.go:1148</code></a>).</td><td>Written into the <code>AuthPolicy</code>, applied by Authorino.</td><td>On an install by the operator the flags come from the manifests the operator pins, not from the MaaS repository. Measured, KB <code>maas-controller-args-on-rhoai-from-ai-gateway-operator</code>.</td></tr>
+        <tr><td>Sign-in and tenant administration</td><td><code>AITenant.spec.oidc</code> and <code>consumerPortal</code> (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/aitenant_types.go#L62-L95"><code>aitenant_types.go:62-95</code></a>). <code>spec.rbac</code> is deprecated and ignored (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/aitenant_types.go#L73-L79"><code>aitenant_types.go:73-79</code></a>).</td><td>maas-controller for OIDC. It creates the tenant admin Roles, and an admin binds them. AGC applies the sign-in proxy of the consumer portal, for the default tenant only (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/consumerportal/reconciler.go#L381"><code>reconciler.go:381</code></a>).</td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Features inside one component</h2>
+    <p>The following stay inside the component that offers them. The link goes to the type or the file that defines them.</p>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Component</th><th>Features</th><th>Defined in</th></tr></thead>
+      <tbody>
+        <tr><td>KServe</td><td>Model source and name, workload template and workers, replicas and scaling with HPA or KEDA, a prefill workload, KV cache tiers, tracing, the scheduler with its pool, configuration and replicas, presets through <code>baseRefs</code>, and stopping a service with <code>serving.kserve.io/stop</code>.</td><td><a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/apis/serving/v1alpha2/llm_inference_service_types.go#L85-L140"><code>llm_inference_service_types.go:85-140</code></a>, <a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/apis/serving/v1alpha2/llm_inference_service_types.go#L490-L551"><code>llm_inference_service_types.go:490-551</code></a>, <a href="https://github.com/kserve/kserve/blob/9df4d3da9c24b02a5605ba36320f44221705719d/pkg/constants/constants.go#L127"><code>constants.go:127</code></a></td></tr>
+        <tr><td>MaaS</td><td>API keys, subscription owners by group and user, billing rate and metering labels, the identity scheme of the limit counters, an endpoint override on a model, telemetry, and the sizing of <code>maas-api</code> and the payload processor.</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maassubscription_types.go#L26-L80"><code>maassubscription_types.go:26-80</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maasmodelref_types.go#L41-L72"><code>maasmodelref_types.go:41-72</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/api/maas/v1alpha1/maastenantconfig_types.go#L49-L85"><code>maastenantconfig_types.go:49-85</code></a></td></tr>
+        <tr><td>AGC</td><td>Providers with endpoint and credential, provider configuration, the name a model is offered under, and the controller flags for the Gateway, the image and the resync interval.</td><td><a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/api/inference/v1alpha1/externalprovider_types.go#L41-L70"><code>externalprovider_types.go:41-70</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/api/inference/v1alpha1/externalmodel_types.go#L40-L68"><code>externalmodel_types.go:40-68</code></a>, <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/cmd/manager/main.go#L85-L124"><code>main.go:85-124</code></a></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose">
+    <p>The behaviour that has to stay the same when the data plane changes is listed by area in <a href="testing.html">Testing</a>.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Not verified</h2>
+    <ul>
+      <li>Entries marked as measured come from earlier runs at the commits named in the knowledge base. They were not repeated at the commits linked here.</li>
+      <li>Whether the EPP applies the priority of an <code>InferenceObjective</code> that MaaS wrote.</li>
+      <li>What a request gets on a tenant Gateway for a service with authentication turned off.</li>
+      <li>Whether praxis-extproc accepts the <code>ai_guardrails</code> filters as AGC renders them, with a condition on a request header. The praxis-ai documentation at the pinned tag says request conditions on this filter are rejected (<a href="https://github.com/praxis-proxy/ai/blob/e88829542814df6f4496c2cc5e30f0d5072b313e/docs/filters/ai_guardrails.md#L12"><code>ai_guardrails.md:12</code></a>).</li>
+    </ul>
+  </div>
+</section>
+
+</div>
