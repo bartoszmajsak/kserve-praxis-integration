@@ -1,6 +1,6 @@
 # Custom resources and controllers
 
-Component map, repositories read 2026-12-05.
+Analysis, repositories reviewed 2026-12-05.
 
 MaaS, KServe, AGC and odh-model-controller all act on a small set of objects: the tenant Gateway, the HTTPRoute of a model, the `MaasTenantConfig` and the `ExternalModel`. Few of their interactions go through a field that references another object. Most go through a label, a status field, an annotation or a header that one controller writes and another one reads.
 

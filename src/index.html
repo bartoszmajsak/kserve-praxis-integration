@@ -1,0 +1,110 @@
+<div class="page home">
+<header class="prose">
+  <h1>KServe, MaaS and Praxis</h1>
+  <p class="lede">Standalone Praxis would simplify how MaaS implements and operates model routing and policy enforcement. Moving those decisions out of Envoy’s filter chain would let platform teams upgrade the Gateway with less risk of disrupting inference.</p>
+</header>
+<section class="comparison">
+  <div class="prose">
+    <h2>Inference request and response</h2>
+    <p><a href="context.html#why-standalone-praxis">Why Praxis?</a> <a href="walkthrough.html">Migration walkthrough</a></p>
+  </div>
+  <figure>
+    <div class="scroll">
+      <!-- figure: overview -->
+    </div>
+    <figcaption>In 3.6, MaaS attaches access rules to the Gateway and token limits to each model route. Praxis would enforce both behind one tenant route.</figcaption>
+  </figure>
+  <div class="request-details">
+    <details id="request-routing">
+      <summary>Which component maps the model ID to a backend?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="exchange"><strong>Envoy</strong> <span><span>Request body →</span> <span>← Model header</span></span> <strong>ExtProc</strong></p>
+          <p>A processor extracts <code>llama</code> into a header before Kuadrant checks access. A second processor prepares the upstream request. Envoy matches the model’s HTTPRoute.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="exchange"><strong>Envoy</strong> <span><span>HTTP request →</span></span> <strong>Praxis</strong></p>
+          <p>Envoy forwards the request to Praxis. Praxis reads <code>llama</code> from the body, checks the model policy and selects the backend in the same process.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>Publishing another model changes the <a href="flows.html#model-publication">tenant proxy configuration</a>. The Gateway keeps the same forwarding route.</p></div>
+    </details>
+    <details id="request-policy">
+      <summary>Where do access and token policies apply?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="exchange"><strong>MaaS</strong> <span><span>Gateway policy →</span> <span>Route limit →</span></span> <strong>Kuadrant</strong></p>
+          <p>MaaS targets the Gateway with an <code>AuthPolicy</code> and each model HTTPRoute with a <code>TokenRateLimitPolicy</code>. Authorino checks access. Limitador enforces the subscription limit.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="exchange"><strong>MaaS</strong> <span><span>Tenant policy →</span></span> <strong>Praxis</strong></p>
+          <p>The Praxis Policy Engine reads the tenant <code>Policy</code> to check access and quota for <code>llama</code>. The Gateway forwards requests to Praxis through a single HTTPRoute.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>During migration, the <a href="cutover.html#policy-selection-on-one-listener">old route’s limit can still apply</a> to forwarded requests. Verify that <a href="migration.html#token-limits-during-a-tenant-switch">each billable request is charged once</a>.</p></div>
+    </details>
+    <details id="request-picker">
+      <summary>Who calls the endpoint picker (EPP)?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="exchange"><strong>Envoy</strong> <span><span>gRPC request →</span> <span>← Worker address</span></span> <strong>KServe EPP</strong></p>
+          <p>Istio configures Envoy to call the picker for the InferencePool named by the model route.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="exchange"><strong>Praxis</strong> <span><span>gRPC request →</span> <span>← Worker address</span></span> <strong>KServe EPP</strong></p>
+          <p>Praxis calls the same picker using the backend information KServe publishes in service status.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>KServe keeps the pool and scheduling logic. The picker still uses the <code>ext_proc</code> protocol. Praxis must <a href="flows.html#controller-dependencies">verify the picker’s identity</a>.</p></div>
+    </details>
+    <details id="request-worker">
+      <summary>Where does the response stream?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="stream"><strong>Worker</strong> → <strong>Envoy</strong> → <strong>Client</strong></p>
+          <p>Envoy connects to the selected worker and streams the response to the client. The original path must settle final token usage.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="stream"><strong>Worker</strong> → <strong>Praxis</strong> → <strong>Envoy</strong> → <strong>Client</strong></p>
+          <p>Praxis streams the worker’s response back to the same ingress Envoy that received the client request. The Praxis Policy Engine must account for usage.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>Praxis adds a proxy hop. During a switch, <a href="cutover.html#longer-drain-on-one-listener">stream completion and final accounting</a> both need verification on the path that accepted the request.</p></div>
+    </details>
+    <details id="request-flow">
+      <summary>Full request flow</summary>
+      <div class="scroll">
+        <!-- figure: requests -->
+      </div>
+      <p>The picker returns an address. The calling proxy sends the inference request to the worker. For a <a href="flows.html#one-inference-request">model without a picker</a>, it uses the workload Service.</p>
+    </details>
+  </div>
+</section>
+<div class="decisions">
+  <div class="prose">
+    <p class="decision-status">Approved</p>
+    <h2><a href="decision.html">KServe integration</a></h2>
+    <p>Model owners keep publishing through <code>MaaSModelRef</code>. KServe reports the backend, MaaS defines policy and the AI Gateway Controller configures routing.</p>
+  </div>
+  <div class="prose">
+    <p class="decision-status">Proposed</p>
+    <h2><a href="migration-adr.html">Tenant migration</a></h2>
+    <p>Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.</p>
+  </div>
+</div>
+<div class="resources">
+  <details>
+    <summary>All documentation</summary>
+    <!-- topics -->
+  </details>
+  <p><a href="cutover.html">Spike results</a></p>
+</div>
+</div>

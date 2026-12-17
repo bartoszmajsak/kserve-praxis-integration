@@ -1,0 +1,240 @@
+<svg viewBox="0 0 1040 582" role="img" aria-label="In RHOAI 3.6, Envoy uses external processing and Kuadrant policies, calls the endpoint picker and contacts a worker. In the proposed data plane, Envoy forwards to standalone Praxis, which checks policy, calls the same picker and sends the request to the chosen worker." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="rq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="rq-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="rq-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="rq-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="rq-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="rq-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="rq-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="rq-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="rq-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="rq-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+<symbol id="rq-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+<symbol id="rq-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+<symbol id="rq-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+</defs>
+<style>
+.d-tile { fill: #ffffff; }
+.d-tile-b { fill: none; stroke: #8492a2; stroke-width: 1.2; }
+.d-tile-b.gw { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.px { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.warn { stroke: #c0352b; stroke-width: 1.6; }
+.d-head { fill: #eaeef3; }
+.d-head.gw { fill: #e3e9f3; }
+.d-head.px { fill: #dfeeea; }
+.d-head.warn { fill: #f7e5e3; }
+.d-kind { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12.5px; font-weight: 600; }
+.d-kind.gw { fill: #2459a6; } .d-kind.px { fill: #0b7d60; } .d-kind.warn { fill: #c0352b; }
+.d-own { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; }
+.d-ico { color: #586574; }
+.d-ico.gw { color: #2459a6; } .d-ico.px { color: #0b7d60; } .d-ico.warn { color: #c0352b; }
+.d-grp { fill: #e3e8ed; stroke: #8492a2; stroke-width: 1.2; stroke-dasharray: 7 4; }
+.d-grp.gw { fill: #dee5ef; stroke: #2459a6; }
+.d-grp.px { fill: #dce8e9; stroke: #0b7d60; }
+.d-tab { fill: #8492a2; } .d-tab.gw { fill: #2459a6; } .d-tab.px { fill: #0b7d60; }
+.d-tabt { fill: #ffffff; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight: 600; }
+.d-pill { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-pill.warn { stroke: #c0352b; } .d-pill.px { stroke: #0b7d60; }
+.d-pillt { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; font-weight: 500; }
+.d-pillt.warn { fill: #c0352b; } .d-pillt.px { fill: #0b7d60; }
+.d-t { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 13px; font-weight: 600; }
+.d-s { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; }
+.d-moved { fill: #c0352b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; font-weight: 600; }
+.d-title { font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+.d-title.gw { fill: #2459a6; } .d-title.px { fill: #0b7d60; } .d-title.warn { fill: #c0352b; }
+.d-edge { stroke: #16202b; stroke-width: 1.3; fill: none; }
+.d-edge.warn { stroke: #c0352b; stroke-width: 2; }
+.d-edge.px { stroke: #0b7d60; stroke-width: 2; }
+.d-edge.dash { stroke-dasharray: 5 4; }
+.d-ah { fill: #16202b; } .d-ah.warn { fill: #c0352b; } .d-ah.px { fill: #0b7d60; }
+.d-rule { stroke: #d6dce4; stroke-width: 1; }
+.d-legend { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-lg { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; }
+.d-tile-b.ks { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.maas { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.gc { stroke: #6b46c1; stroke-width: 1.6; }
+.d-tile-b.agc { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.ks { fill: #e3e9f3; }
+.d-head.maas { fill: #dfeeea; }
+.d-head.gc { fill: #ece7f7; }
+.d-head.agc { fill: #ede7d9; }
+.d-kind.ks { fill: #2459a6; } .d-kind.maas { fill: #0b7d60; }
+.d-kind.gc { fill: #6b46c1; } .d-kind.agc { fill: #8a6100; }
+.d-pill.maas { stroke: #0b7d60; }
+.d-pillt.maas { fill: #0b7d60; }
+.d-edge.maas { stroke: #0b7d60; stroke-width: 2; }
+.d-ah.maas { fill: #0b7d60; }
+.d-rail { stroke: #8492a2; stroke-width: 1.5; fill: none; }
+.d-rail.warn { stroke: #c0352b; stroke-width: 2; }
+.d-title { fill: #16202b; }
+.d-tile-b.now { stroke: #2459a6; stroke-width: 1.6; }
+.d-head.now { fill: #e3e9f3; }
+.d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: #2459a6; }
+.d-ico.now { color: #2459a6; }
+.d-grp.now { fill: #dee5ef; stroke: #2459a6; }
+.d-pill.now { stroke: #2459a6; }
+.d-edge.now, .d-rail.now { stroke: #2459a6; stroke-width: 2; }
+.d-tile-b.next { stroke: #0b7d60; stroke-width: 1.6; }
+.d-head.next { fill: #dfeeea; }
+.d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: #0b7d60; }
+.d-ico.next { color: #0b7d60; }
+.d-grp.next { fill: #dce8e9; stroke: #0b7d60; }
+.d-pill.next { stroke: #0b7d60; }
+.d-edge.next, .d-rail.next { stroke: #0b7d60; stroke-width: 2; }
+.d-tile-b.w1 { stroke: #2459a6; stroke-width: 1.6; }
+.d-head.w1 { fill: #e3e9f3; }
+.d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: #2459a6; }
+.d-ico.w1 { color: #2459a6; }
+.d-grp.w1 { fill: #dee5ef; stroke: #2459a6; }
+.d-pill.w1 { stroke: #2459a6; }
+.d-edge.w1, .d-rail.w1 { stroke: #2459a6; stroke-width: 2; }
+.d-tile-b.w2 { stroke: #0b7d60; stroke-width: 1.6; }
+.d-head.w2 { fill: #dfeeea; }
+.d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: #0b7d60; }
+.d-ico.w2 { color: #0b7d60; }
+.d-grp.w2 { fill: #dce8e9; stroke: #0b7d60; }
+.d-pill.w2 { stroke: #0b7d60; }
+.d-edge.w2, .d-rail.w2 { stroke: #0b7d60; stroke-width: 2; }
+.d-tile-b.w3 { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.w3 { fill: #f0eade; }
+.d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: #8a6100; }
+.d-ico.w3 { color: #8a6100; }
+.d-grp.w3 { fill: #e6e5e1; stroke: #8a6100; }
+.d-pill.w3 { stroke: #8a6100; }
+.d-edge.w3, .d-rail.w3 { stroke: #8a6100; stroke-width: 2; }
+.d-tile-b.w4 { stroke: #6b46c1; stroke-width: 1.6; }
+.d-head.w4 { fill: #e9e3f6; }
+.d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: #6b46c1; }
+.d-ico.w4 { color: #6b46c1; }
+.d-grp.w4 { fill: #e4e3f1; stroke: #6b46c1; }
+.d-pill.w4 { stroke: #6b46c1; }
+.d-edge.w4, .d-rail.w4 { stroke: #6b46c1; stroke-width: 2; }
+.d-track { fill:#d6dce4; }
+</style>
+<rect width="1040" height="582" fill="#ffffff"/>
+<rect class="d-grp next" x="548" y="250" width="476" height="154" rx="12"/>
+<rect class="d-grp next" x="548" y="126" width="476" height="92" rx="12"/>
+<rect class="d-grp now" x="16" y="126" width="476" height="216" rx="12"/>
+<polyline class="d-edge " points="254.0,72 254.0,126" marker-end="url(#rq-ah)"/>
+<polyline class="d-edge " points="786.0,72 786.0,126" marker-end="url(#rq-ah)"/>
+<polyline class="d-edge " points="786.0,218 786.0,250" marker-end="url(#rq-ah)"/>
+<polyline class="d-edge warn dash" points="480,301.0 520.0,301.0 520.0,363.0 560,363.0" marker-end="url(#rq-ah-warn)"/>
+<polyline class="d-edge " points="126.5,342 126.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
+<polyline class="d-edge " points="379.5,342 379.5,464" marker-end="url(#rq-ah)"/>
+<polyline class="d-edge " points="658.5,404 658.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
+<polyline class="d-edge " points="911.5,404 911.5,464" marker-end="url(#rq-ah)"/>
+<text class="d-title now" x="16" y="20">RHOAI 3.6 DATA PLANE    /    ENVOY + EXTPROC</text>
+<text class="d-title next" x="548" y="20">PROPOSED DATA PLANE    /    STANDALONE PRAXIS</text>
+<rect class="d-tile" x="132.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
+<rect class="d-tile-b" x="132.0" y="36" width="244" height="36" rx="8"/>
+<text class="d-t" x="254.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
+<rect class="d-pill " x="203.0" y="90.0" width="102" height="18" rx="9"/>
+<text class="d-pillt " x="254.0" y="102.6" text-anchor="middle">same public URL</text>
+<rect class="d-tile" x="664.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
+<rect class="d-tile-b" x="664.0" y="36" width="244" height="36" rx="8"/>
+<text class="d-t" x="786.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
+<rect class="d-pill " x="735.0" y="90.0" width="102" height="18" rx="9"/>
+<text class="d-pillt " x="786.0" y="102.6" text-anchor="middle">same public URL</text>
+<rect class="d-tile" x="28" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M28.6 174V158Q28.6 150.6 36 150.6H472Q479.4 150.6 479.4 158V174Z"/>
+<rect class="d-tile-b " x="28" y="150" width="452" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-route" x="36" y="153" width="18" height="18"/>
+<text class="d-kind " x="60" y="166.5">Model HTTPRoute</text>
+<text class="d-own" x="470" y="166" text-anchor="end">KServe</text>
+<text class="d-s" x="40" y="192">matches the request and names the pool</text>
+<rect class="d-tile" x="28" y="212" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M28.6 236V220Q28.6 212.6 36 212.6H472Q479.4 212.6 479.4 220V236Z"/>
+<rect class="d-tile-b " x="28" y="212" width="452" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-shield" x="36" y="215" width="18" height="18"/>
+<text class="d-kind " x="60" y="228.5">Authorization and limits</text>
+<text class="d-own" x="470" y="228" text-anchor="end">MaaS</text>
+<text class="d-s" x="40" y="254">Kuadrant applies Gateway and route policies</text>
+<rect class="d-tile" x="28" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head warn" d="M28.6 298V282Q28.6 274.6 36 274.6H472Q479.4 274.6 479.4 282V298Z"/>
+<rect class="d-tile-b warn" x="28" y="274" width="452" height="54" rx="8"/>
+<use class="d-ico warn" href="#rq-i-ext" x="36" y="277" width="18" height="18"/>
+<text class="d-kind warn" x="60" y="290.5">Endpoint selection</text>
+<text class="d-own" x="470" y="290" text-anchor="end">Istio</text>
+<text class="d-s" x="40" y="316">Envoy asks the picker for a worker</text>
+<rect class="d-tab now" x="30" y="116" width="186" height="20" rx="5"/>
+<text class="d-tabt" x="123.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
+<rect class="d-tile" x="560" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M560.6 174V158Q560.6 150.6 568 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
+<rect class="d-tile-b " x="560" y="150" width="452" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-route" x="568" y="153" width="18" height="18"/>
+<text class="d-kind " x="592" y="166.5">Forwarding HTTPRoute</text>
+<text class="d-own" x="1002" y="166" text-anchor="end">AGC</text>
+<text class="d-s" x="572" y="192">sends inference requests to the proxy Service</text>
+<rect class="d-tab next" x="562" y="116" width="186" height="20" rx="5"/>
+<text class="d-tabt" x="655.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
+<rect class="d-tile" x="560" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M560.6 298V282Q560.6 274.6 568 274.6H1004Q1011.4 274.6 1011.4 282V298Z"/>
+<rect class="d-tile-b " x="560" y="274" width="452" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-shield" x="568" y="277" width="18" height="18"/>
+<text class="d-kind " x="592" y="290.5">Authorization and limits</text>
+<text class="d-own" x="1002" y="290" text-anchor="end">MaaS</text>
+<text class="d-s" x="572" y="316">PPE applies the tenant policy for this model</text>
+<rect class="d-tile" x="560" y="336" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head warn" d="M560.6 360V344Q560.6 336.6 568 336.6H1004Q1011.4 336.6 1011.4 344V360Z"/>
+<rect class="d-tile-b warn" x="560" y="336" width="452" height="54" rx="8"/>
+<use class="d-ico warn" href="#rq-i-ext" x="568" y="339" width="18" height="18"/>
+<text class="d-kind warn" x="592" y="352.5">Endpoint selection</text>
+<text class="d-own" x="1002" y="352" text-anchor="end">Praxis</text>
+<text class="d-s" x="572" y="378">Praxis asks the picker for a worker</text>
+<rect class="d-tab next" x="562" y="240" width="205" height="20" rx="5"/>
+<text class="d-tabt" x="664.5" y="254" text-anchor="middle">Praxis   /   standalone proxy</text>
+<rect class="d-pill warn" x="497.0" y="323.0" width="46" height="18" rx="9"/>
+<text class="d-pillt warn" x="520.0" y="335.6" text-anchor="middle">moves</text>
+<rect class="d-pill " x="95.0" y="394.0" width="63" height="18" rx="9"/>
+<text class="d-pillt " x="126.5" y="406.6" text-anchor="middle">1   gRPC</text>
+<rect class="d-tile" x="16" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M16.6 488V472Q16.6 464.6 24 464.6H229Q236.4 464.6 236.4 472V488Z"/>
+<rect class="d-tile-b " x="16" y="464" width="221" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-ext" x="24" y="467" width="18" height="18"/>
+<text class="d-kind " x="48" y="480.5">EPP</text>
+<text class="d-own" x="227" y="480" text-anchor="end">KServe</text>
+<text class="d-s" x="28" y="506">selects a pod from the pool</text>
+<rect class="d-pill " x="325.5" y="394.0" width="108" height="18" rx="9"/>
+<text class="d-pillt " x="379.5" y="406.6" text-anchor="middle">2   HTTP request</text>
+<rect class="d-tile" x="267" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M267.6 488V472Q267.6 464.6 275 464.6H484Q491.4 464.6 491.4 472V488Z"/>
+<rect class="d-tile-b " x="267" y="464" width="225" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-pool" x="275" y="467" width="18" height="18"/>
+<text class="d-kind " x="299" y="480.5">Worker</text>
+<text class="d-own" x="482" y="480" text-anchor="end">KServe</text>
+<text class="d-s" x="279" y="506">serves the model</text>
+<rect class="d-pill " x="627.0" y="425.0" width="63" height="18" rx="9"/>
+<text class="d-pillt " x="658.5" y="437.6" text-anchor="middle">1   gRPC</text>
+<rect class="d-tile" x="548" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M548.6 488V472Q548.6 464.6 556 464.6H761Q768.4 464.6 768.4 472V488Z"/>
+<rect class="d-tile-b " x="548" y="464" width="221" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-ext" x="556" y="467" width="18" height="18"/>
+<text class="d-kind " x="580" y="480.5">EPP</text>
+<text class="d-own" x="759" y="480" text-anchor="end">KServe</text>
+<text class="d-s" x="560" y="506">selects a pod from the pool</text>
+<rect class="d-pill " x="857.5" y="425.0" width="108" height="18" rx="9"/>
+<text class="d-pillt " x="911.5" y="437.6" text-anchor="middle">2   HTTP request</text>
+<rect class="d-tile" x="799" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
+<path class="d-head " d="M799.6 488V472Q799.6 464.6 807 464.6H1016Q1023.4 464.6 1023.4 472V488Z"/>
+<rect class="d-tile-b " x="799" y="464" width="225" height="54" rx="8"/>
+<use class="d-ico " href="#rq-i-pool" x="807" y="467" width="18" height="18"/>
+<text class="d-kind " x="831" y="480.5">Worker</text>
+<text class="d-own" x="1014" y="480" text-anchor="end">KServe</text>
+<text class="d-s" x="811" y="506">serves the model</text>
+<rect class="d-legend" x="16" y="538" width="1008" height="32" rx="8"/>
+<rect class="d-tile" x="32" y="548.0" width="18" height="12" rx="3"/>
+<rect class="d-tile-b warn" x="32" y="548.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="58" y="557.8">caller of the picker</text>
+<line class="d-edge " x1="202.0" y1="554.0" x2="232.0" y2="554.0" marker-end="url(#rq-ah)"/>
+<text class="d-lg" x="240.0" y="557.8">request or picker call</text>
+<rect class="d-grp " x="395.8" y="548.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="421.8" y="557.8">one proxy</text>
+<text class="d-lg" x="500.9" y="557.8">right label identifies the controller</text>
+</svg>

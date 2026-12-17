@@ -51,7 +51,7 @@ REFERENCES = (
     '<a href="decision.html">Decision</a>, with the impact on users and the dashboard',
     '<a href="alternatives.html">Alternatives</a>, with a figure of the custom resources of each option',
     '<a href="context.html">Context</a>, with the state of Praxis and its Gateway API support',
-    '<a href="migration.html">Migration</a>, which is a work in progress',
+    '<a href="migration.html">Operator procedure</a> and <a href="migration-adr.html">proposed migration decision</a>',
     f'<a href="{GITHUB}/praxis-proxy/gateway-controller">praxis-proxy/gateway-controller</a> and its '
     f'<a href="{GITHUB}/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md">design</a>',
 )

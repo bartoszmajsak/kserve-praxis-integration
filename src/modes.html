@@ -1,30 +1,30 @@
-<title>Modes</title>
+<title>Data plane modes</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 
 <div class="page">
 
 <header class="prose">
-  <div class="eyebrow">Praxis data plane · repositories read 2026-12-04</div>
+  <div class="eyebrow">Analysis · repositories reviewed 2026-12-04</div>
   <h1>Data plane modes</h1>
-  <p class="lede">A request for a model served by KServe reaches the pod on one of three paths today, and Envoy is the proxy on all of them. Praxis is either absent or a server that Envoy calls. The decided arrangement makes Praxis the proxy behind the tenant Gateway, which moves every step that depends on the model out of Envoy and leaves the wiring that was written for Istio without a reader.</p>
+  <p class="lede">Praxis can run as an external processor that Envoy calls or as a proxy that connects to the backend. The <a href="decision.html">approved integration</a> puts the proxy behind the tenant Gateway.</p>
 </header>
 
 <div class="answers">
   <div>
-    <span class="q">In use today</span>
-    <span class="a">Envoy is the proxy in every mode</span>
-    <p>Istio deploys the Envoy of the Gateway, programs it from the HTTPRoute of the model and Envoy connects to the pod. On a MaaS tenant Gateway Praxis is an <code>ext_proc</code> server that Envoy calls twice for each request.</p>
+    <span class="q">RHOAI 3.6</span>
+    <span class="a">Envoy selects the model route</span>
+    <p>Two external processing stages handle the payload before and after Kuadrant. Envoy calls the endpoint picker when the route targets an InferencePool.</p>
   </div>
   <div>
-    <span class="q">Decided</span>
-    <span class="a">Praxis is the proxy behind the tenant Gateway</span>
-    <p>The Gateway keeps the hostname and forwards with one route. Authentication, token limits, routing by model name, the call to the EPP and the connection to the pod move into the Praxis proxy of the tenant.</p>
+    <span class="q">Praxis behind Envoy</span>
+    <span class="a">Praxis selects the backend</span>
+    <p>Envoy forwards to the tenant proxy. Praxis processes the payload, enforces policy and calls the picker when configured.</p>
   </div>
   <div>
-    <span class="q">What changes across the stack</span>
-    <span class="a">The objects that configure Envoy lose their purpose</span>
-    <p>The per-model HTTPRoute, the <code>EnvoyFilter</code>, the <code>DestinationRule</code>s and the Kuadrant policies all configure Envoy. Each one is replaced by configuration of the proxy or is no longer needed, and nothing writes route and pool status for KServe.</p>
+    <span class="q">Praxis as ingress</span>
+    <span class="a">Praxis accepts client connections</span>
+    <p>This <a href="#praxis-in-place-of-the-gateway">separate design</a> removes Envoy from the inference path. The <a href="migration-adr.html">migration proposal</a> retains it.</p>
   </div>
 </div>
 
@@ -176,7 +176,7 @@
   </figure>
 
   <div class="prose">
-    <p>The draft changes the order of the <a href="migration.html">migration stages</a>. There Kuadrant is removed last, after the per-model routes. In the draft Kuadrant is removed first, while the per-model routes and Envoy stay.</p>
+    <p>This alternative replaces Kuadrant while Envoy still handles model routing. In the <a href="migration-adr.html">proposed tenant migration</a>, MaaS verifies policy isolation and accounting before a more specific route is removed. Kuadrant must continue to protect requests that still use the original path.</p>
   </div>
 </section>
 
@@ -238,7 +238,7 @@
   <div class="prose">
     <h3>Differences between the two proxies</h3>
     <ul>
-      <li>Istio sends configuration to Envoy over xDS. A change of a route does not interrupt requests that are running. A change that rebuilds the listener, which includes an <code>EnvoyFilter</code> that adds or removes an HTTP filter, ends the requests that are still open after the drain time. Both were measured, and the numbers are in <a href="migration.html">Migration</a>. Switching a tenant between the modes that keep Envoy changes the filters of its Gateway.</li>
+      <li>Istio sends configuration to Envoy over xDS. The original test with Service backends preserved in-flight requests during route changes. With Kuadrant installed, the same type of edit changed the listener’s filter chain. Both removal and restoration could then interrupt streams at the end of the drain period. See the <a href="cutover.html#longer-drain-on-one-listener">measured results</a>.</li>
       <li>Praxis reads its configuration from a ConfigMap that is mounted into the pod. A change of a filter chain is reloaded without replacing pods, and it arrives when the kubelet has updated the mounted file. A change of a listener replaces the pods (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L5-L17"><code>README.md:5-17</code></a>), and a pod that is replaced has 30 s to finish its requests (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L38"><code>proxy_controller.go:38</code></a>).</li>
       <li>The <code>EnvoyFilter</code> depends on details of Istio. It anchors on filter names that changed between releases, it carries a copy of the pool filter that Istio generates and has to follow a change to it (<a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L275-L284"><code>envoy-filter.yaml:275-284</code></a>), and it names routes the way Istio does. A <code>Proxy</code> states the order of its filters directly.</li>
       <li>Envoy connects to any pod address. A <code>Proxy</code> does not route to private addresses unless <code>insecureOptions.allowPrivateEndpoints</code> is set (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/api/praxis/v1alpha1/proxy_types.go#L174-L178"><code>proxy_types.go:174-178</code></a>). Pods have private addresses, so AFAICT the <code>Proxy</code> of a tenant needs it.</li>
@@ -252,7 +252,7 @@
     <h2>Not verified</h2>
     <p>The modes are described from code, manifests and drafts at the commits that are linked. The following was not verified.</p>
     <ul>
-      <li>Nothing was run on a cluster for this comparison. The only measurements are the ones of requests in flight in <a href="migration.html">Migration</a>.</li>
+      <li>The mode comparison records the pinned implementation reviews. The <a href="cutover.html">migration experiments</a> cover specific configurations on kind.</li>
       <li>The mode with the policy engine and the two arrangements without Envoy are read from drafts that can change.</li>
       <li>Which Kuadrant version places its filter where is read from the comments in the <code>EnvoyFilter</code>.</li>
       <li>Whether the two payload filters stay on a tenant Gateway after its requests are forwarded to the proxy.</li>

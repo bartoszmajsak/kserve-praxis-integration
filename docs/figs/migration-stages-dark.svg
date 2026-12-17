@@ -1,16 +1,24 @@
-<svg viewBox="0 0 1040 682" role="img" aria-label="Client request path in the four migration stages. In stage 1 and stage 2 the request goes through the tenant Gateway, Kuadrant and the per-model HTTPRoute to the pods. In stage 2 a Praxis proxy and a forwarding route exist, and only test traffic reaches the proxy. In stage 3 the per-model routes are removed and the forwarding route sends model requests to the Praxis proxy. In stage 4 the Kuadrant policies are removed from the Gateway." xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1040 484" role="img" aria-label="Record the direct routes. Test each Praxis Pod from inside the cluster. With an independent switch, forward new requests to Praxis and keep the direct routes until existing streams finish." xmlns="http://www.w3.org/2000/svg">
 <defs>
-<marker id="f3-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
-<marker id="f3-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
-<marker id="f3-ah-px" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah px" d="M0 0 L10 5 L0 10 z"/></marker>
-<filter id="f3-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
-<symbol id="f3-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
-<symbol id="f3-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
-<symbol id="f3-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
-<symbol id="f3-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
-<symbol id="f3-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
-<symbol id="f3-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
-<symbol id="f3-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+<marker id="mg-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="mg-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="mg-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="mg-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="mg-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="mg-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="mg-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="mg-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="mg-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="mg-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+<symbol id="mg-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+<symbol id="mg-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+<symbol id="mg-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
 </defs>
 <style>
 .d-tile { fill: #161d25; }
@@ -65,182 +73,210 @@
 .d-ah.maas { fill: #4ecba6; }
 .d-rail { stroke: #6b7a8b; stroke-width: 1.5; fill: none; }
 .d-rail.warn { stroke: #ff8a80; stroke-width: 2; }
+.d-title { fill: #e5eaf0; }
+.d-tile-b.now { stroke: #78aef0; stroke-width: 1.6; }
+.d-head.now { fill: #23303f; }
+.d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: #78aef0; }
+.d-ico.now { color: #78aef0; }
+.d-grp.now { fill: #1a2531; stroke: #78aef0; }
+.d-pill.now { stroke: #78aef0; }
+.d-edge.now, .d-rail.now { stroke: #78aef0; stroke-width: 2; }
+.d-tile-b.next { stroke: #4ecba6; stroke-width: 1.6; }
+.d-head.next { fill: #1d3436; }
+.d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: #4ecba6; }
+.d-ico.next { color: #4ecba6; }
+.d-grp.next { fill: #17272b; stroke: #4ecba6; }
+.d-pill.next { stroke: #4ecba6; }
+.d-edge.next, .d-rail.next { stroke: #4ecba6; stroke-width: 2; }
+.d-tile-b.w1 { stroke: #78aef0; stroke-width: 1.6; }
+.d-head.w1 { fill: #23303f; }
+.d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: #78aef0; }
+.d-ico.w1 { color: #78aef0; }
+.d-grp.w1 { fill: #1a2531; stroke: #78aef0; }
+.d-pill.w1 { stroke: #78aef0; }
+.d-edge.w1, .d-rail.w1 { stroke: #78aef0; stroke-width: 2; }
+.d-tile-b.w2 { stroke: #4ecba6; stroke-width: 1.6; }
+.d-head.w2 { fill: #1d3436; }
+.d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: #4ecba6; }
+.d-ico.w2 { color: #4ecba6; }
+.d-grp.w2 { fill: #17272b; stroke: #4ecba6; }
+.d-pill.w2 { stroke: #4ecba6; }
+.d-edge.w2, .d-rail.w2 { stroke: #4ecba6; stroke-width: 2; }
+.d-tile-b.w3 { stroke: #e0b040; stroke-width: 1.6; }
+.d-head.w3 { fill: #303029; }
+.d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: #e0b040; }
+.d-ico.w3 { color: #e0b040; }
+.d-grp.w3 { fill: #222523; stroke: #e0b040; }
+.d-pill.w3 { stroke: #e0b040; }
+.d-edge.w3, .d-rail.w3 { stroke: #e0b040; stroke-width: 2; }
+.d-tile-b.w4 { stroke: #b79cf2; stroke-width: 1.6; }
+.d-head.w4 { fill: #2e3044; }
+.d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: #b79cf2; }
+.d-ico.w4 { color: #b79cf2; }
+.d-grp.w4 { fill: #1f2331; stroke: #b79cf2; }
+.d-pill.w4 { stroke: #b79cf2; }
+.d-edge.w4, .d-rail.w4 { stroke: #b79cf2; stroke-width: 2; }
+.d-track { fill:#2a3541; }
 </style>
-<rect width="1040" height="682" fill="#0d1117"/>
-<rect class="d-grp px" x="782" y="346" width="206" height="152" rx="12"/>
-<rect class="d-grp gw" x="782" y="96" width="206" height="214" rx="12"/>
-<rect class="d-grp px" x="526" y="346" width="206" height="152" rx="12"/>
-<rect class="d-grp gw" x="526" y="96" width="206" height="214" rx="12"/>
-<rect class="d-grp px" x="270" y="346" width="206" height="152" rx="12"/>
-<rect class="d-grp gw" x="270" y="96" width="206" height="214" rx="12"/>
-<rect class="d-grp gw" x="14" y="96" width="206" height="214" rx="12"/>
-<polyline class="d-edge " points="117.0,66 117.0,96" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="220,209 238,209 238,546" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="373.0,66 373.0,96" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="476,209 494,209 494,546" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge  dash" points="373.0,498 373.0,546" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="629.0,66 629.0,96" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="629.0,310 629.0,346" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="629.0,498 629.0,546" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="885.0,66 885.0,96" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="885.0,310 885.0,346" marker-end="url(#f3-ah)"/>
-<polyline class="d-edge " points="885.0,498 885.0,546" marker-end="url(#f3-ah)"/>
-<text class="d-title gw" x="14" y="20">1. PREPARE</text>
-<rect class="d-tile" x="67.0" y="34" width="100" height="32" rx="8" filter="url(#f3-sh)"/>
-<rect class="d-tile-b" x="67.0" y="34" width="100" height="32" rx="8"/>
-<text class="d-t" x="117.0" y="54.5" text-anchor="middle">Client</text>
-<rect class="d-tab gw" x="28" y="86" width="161" height="20" rx="5"/>
-<text class="d-tabt" x="108.5" y="100" text-anchor="middle">Tenant Gateway (Istio)</text>
-<rect class="d-tile" x="24" y="120" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M24.6 144V128Q24.6 120.6 32 120.6H202Q209.4 120.6 209.4 128V144Z"/>
-<rect class="d-tile-b " x="24" y="120" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-shield" x="32" y="123" width="18" height="18"/>
-<text class="d-kind " x="56" y="136.5">Kuadrant</text>
-<text class="d-s" x="36" y="162">auth and token limits</text>
-<rect class="d-tile" x="24" y="182" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head warn" d="M24.6 206V190Q24.6 182.6 32 182.6H202Q209.4 182.6 209.4 190V206Z"/>
-<rect class="d-tile-b warn" x="24" y="182" width="186" height="54" rx="8"/>
-<use class="d-ico warn" href="#f3-i-route" x="32" y="185" width="18" height="18"/>
-<text class="d-kind warn" x="56" y="198.5">HTTPRoute per model</text>
-<text class="d-s" x="36" y="224">serves every client request</text>
-<text class="d-s" x="117.0" y="425" text-anchor="middle">No Praxis objects yet</text>
-<rect class="d-pill " x="209.5" y="319" width="57" height="18" rx="9"/>
-<text class="d-pillt " x="238" y="331.6" text-anchor="middle">request</text>
-<rect class="d-tile" x="14" y="546" width="240" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M14.6 570V554Q14.6 546.6 22 546.6H246Q253.4 546.6 253.4 554V570Z"/>
-<rect class="d-tile-b " x="14" y="546" width="240" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-pool" x="22" y="549" width="18" height="18"/>
-<text class="d-kind " x="46" y="562.5">EPP and vLLM pods</text>
-<text class="d-s" x="26" y="588">the same pods in every stage</text>
-<text class="d-title gw" x="270" y="20">2. PRAXIS NEXT TO THE ROUTES</text>
-<rect class="d-tile" x="323.0" y="34" width="100" height="32" rx="8" filter="url(#f3-sh)"/>
-<rect class="d-tile-b" x="323.0" y="34" width="100" height="32" rx="8"/>
-<text class="d-t" x="373.0" y="54.5" text-anchor="middle">Client</text>
-<rect class="d-tab gw" x="284" y="86" width="161" height="20" rx="5"/>
-<text class="d-tabt" x="364.5" y="100" text-anchor="middle">Tenant Gateway (Istio)</text>
-<rect class="d-tile" x="280" y="120" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M280.6 144V128Q280.6 120.6 288 120.6H458Q465.4 120.6 465.4 128V144Z"/>
-<rect class="d-tile-b " x="280" y="120" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-shield" x="288" y="123" width="18" height="18"/>
-<text class="d-kind " x="312" y="136.5">Kuadrant</text>
-<text class="d-s" x="292" y="162">auth and token limits</text>
-<rect class="d-tile" x="280" y="182" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head warn" d="M280.6 206V190Q280.6 182.6 288 182.6H458Q465.4 182.6 465.4 190V206Z"/>
-<rect class="d-tile-b warn" x="280" y="182" width="186" height="54" rx="8"/>
-<use class="d-ico warn" href="#f3-i-route" x="288" y="185" width="18" height="18"/>
-<text class="d-kind warn" x="312" y="198.5">HTTPRoute per model</text>
-<text class="d-s" x="292" y="224">serves every client request</text>
-<rect class="d-tile" x="280" y="244" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M280.6 268V252Q280.6 244.6 288 244.6H458Q465.4 244.6 465.4 252V268Z"/>
-<rect class="d-tile-b " x="280" y="244" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-route" x="288" y="247" width="18" height="18"/>
-<text class="d-kind " x="312" y="260.5">Forwarding route</text>
-<text class="d-s" x="292" y="286">outranked by model routes</text>
-<rect class="d-tab px" x="284" y="336" width="98" height="20" rx="5"/>
-<text class="d-tabt" x="333.0" y="350" text-anchor="middle">Praxis proxy</text>
-<rect class="d-tile" x="280" y="370" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M280.6 394V378Q280.6 370.6 288 370.6H458Q465.4 370.6 465.4 378V394Z"/>
-<rect class="d-tile-b " x="280" y="370" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-shield" x="288" y="373" width="18" height="18"/>
-<text class="d-kind " x="312" y="386.5">Policy slot</text>
-<text class="d-s" x="292" y="412">auth and token limits</text>
-<rect class="d-tile" x="280" y="432" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M280.6 456V440Q280.6 432.6 288 432.6H458Q465.4 432.6 465.4 440V456Z"/>
-<rect class="d-tile-b " x="280" y="432" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-route" x="288" y="435" width="18" height="18"/>
-<text class="d-kind " x="312" y="448.5">Routing slot</text>
-<text class="d-s" x="292" y="474">backend by model name</text>
-<rect class="d-pill " x="465.5" y="319" width="57" height="18" rx="9"/>
-<text class="d-pillt " x="494" y="331.6" text-anchor="middle">request</text>
-<rect class="d-pill " x="330.5" y="513" width="85" height="18" rx="9"/>
-<text class="d-pillt " x="373.0" y="525.6" text-anchor="middle">test traffic</text>
-<rect class="d-tile" x="270" y="546" width="240" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M270.6 570V554Q270.6 546.6 278 546.6H502Q509.4 546.6 509.4 554V570Z"/>
-<rect class="d-tile-b " x="270" y="546" width="240" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-pool" x="278" y="549" width="18" height="18"/>
-<text class="d-kind " x="302" y="562.5">EPP and vLLM pods</text>
-<text class="d-s" x="282" y="588">the same pods in every stage</text>
-<text class="d-title px" x="526" y="20">3. CUT-OVER OF A TENANT</text>
-<rect class="d-tile" x="579.0" y="34" width="100" height="32" rx="8" filter="url(#f3-sh)"/>
-<rect class="d-tile-b" x="579.0" y="34" width="100" height="32" rx="8"/>
-<text class="d-t" x="629.0" y="54.5" text-anchor="middle">Client</text>
-<rect class="d-tab gw" x="540" y="86" width="161" height="20" rx="5"/>
-<text class="d-tabt" x="620.5" y="100" text-anchor="middle">Tenant Gateway (Istio)</text>
-<rect class="d-tile" x="536" y="120" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M536.6 144V128Q536.6 120.6 544 120.6H714Q721.4 120.6 721.4 128V144Z"/>
-<rect class="d-tile-b " x="536" y="120" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-shield" x="544" y="123" width="18" height="18"/>
-<text class="d-kind " x="568" y="136.5">Kuadrant</text>
-<text class="d-s" x="548" y="162">gateway-level policies</text>
-<text class="d-s" x="629.0" y="213" text-anchor="middle">per-model routes removed</text>
-<rect class="d-tile" x="536" y="244" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M536.6 268V252Q536.6 244.6 544 244.6H714Q721.4 244.6 721.4 252V268Z"/>
-<rect class="d-tile-b " x="536" y="244" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-route" x="544" y="247" width="18" height="18"/>
-<text class="d-kind " x="568" y="260.5">Forwarding route</text>
-<text class="d-s" x="548" y="286">all model requests</text>
-<rect class="d-tab px" x="540" y="336" width="98" height="20" rx="5"/>
-<text class="d-tabt" x="589.0" y="350" text-anchor="middle">Praxis proxy</text>
-<rect class="d-tile" x="536" y="370" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M536.6 394V378Q536.6 370.6 544 370.6H714Q721.4 370.6 721.4 378V394Z"/>
-<rect class="d-tile-b " x="536" y="370" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-shield" x="544" y="373" width="18" height="18"/>
-<text class="d-kind " x="568" y="386.5">Policy slot</text>
-<text class="d-s" x="548" y="412">auth and token limits</text>
-<rect class="d-tile" x="536" y="432" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head warn" d="M536.6 456V440Q536.6 432.6 544 432.6H714Q721.4 432.6 721.4 440V456Z"/>
-<rect class="d-tile-b warn" x="536" y="432" width="186" height="54" rx="8"/>
-<use class="d-ico warn" href="#f3-i-route" x="544" y="435" width="18" height="18"/>
-<text class="d-kind warn" x="568" y="448.5">Routing slot</text>
-<text class="d-s" x="548" y="474">backend by model name</text>
-<rect class="d-tile" x="526" y="546" width="240" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M526.6 570V554Q526.6 546.6 534 546.6H758Q765.4 546.6 765.4 554V570Z"/>
-<rect class="d-tile-b " x="526" y="546" width="240" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-pool" x="534" y="549" width="18" height="18"/>
-<text class="d-kind " x="558" y="562.5">EPP and vLLM pods</text>
-<text class="d-s" x="538" y="588">the same pods in every stage</text>
-<text class="d-title px" x="782" y="20">4. CLEAN-UP</text>
-<rect class="d-tile" x="835.0" y="34" width="100" height="32" rx="8" filter="url(#f3-sh)"/>
-<rect class="d-tile-b" x="835.0" y="34" width="100" height="32" rx="8"/>
-<text class="d-t" x="885.0" y="54.5" text-anchor="middle">Client</text>
-<rect class="d-tab gw" x="796" y="86" width="161" height="20" rx="5"/>
-<text class="d-tabt" x="876.5" y="100" text-anchor="middle">Tenant Gateway (Istio)</text>
-<text class="d-s" x="885.0" y="151" text-anchor="middle">Kuadrant policies removed</text>
-<text class="d-s" x="885.0" y="213" text-anchor="middle">per-model routes removed</text>
-<rect class="d-tile" x="792" y="244" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M792.6 268V252Q792.6 244.6 800 244.6H970Q977.4 244.6 977.4 252V268Z"/>
-<rect class="d-tile-b " x="792" y="244" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-route" x="800" y="247" width="18" height="18"/>
-<text class="d-kind " x="824" y="260.5">Forwarding route</text>
-<text class="d-s" x="804" y="286">all model requests</text>
-<rect class="d-tab px" x="796" y="336" width="98" height="20" rx="5"/>
-<text class="d-tabt" x="845.0" y="350" text-anchor="middle">Praxis proxy</text>
-<rect class="d-tile" x="792" y="370" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M792.6 394V378Q792.6 370.6 800 370.6H970Q977.4 370.6 977.4 378V394Z"/>
-<rect class="d-tile-b " x="792" y="370" width="186" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-shield" x="800" y="373" width="18" height="18"/>
-<text class="d-kind " x="824" y="386.5">Policy slot</text>
-<text class="d-s" x="804" y="412">auth and token limits</text>
-<rect class="d-tile" x="792" y="432" width="186" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head warn" d="M792.6 456V440Q792.6 432.6 800 432.6H970Q977.4 432.6 977.4 440V456Z"/>
-<rect class="d-tile-b warn" x="792" y="432" width="186" height="54" rx="8"/>
-<use class="d-ico warn" href="#f3-i-route" x="800" y="435" width="18" height="18"/>
-<text class="d-kind warn" x="824" y="448.5">Routing slot</text>
-<text class="d-s" x="804" y="474">backend by model name</text>
-<rect class="d-tile" x="782" y="546" width="240" height="54" rx="8" filter="url(#f3-sh)"/>
-<path class="d-head " d="M782.6 570V554Q782.6 546.6 790 546.6H1014Q1021.4 546.6 1021.4 554V570Z"/>
-<rect class="d-tile-b " x="782" y="546" width="240" height="54" rx="8"/>
-<use class="d-ico " href="#f3-i-pool" x="790" y="549" width="18" height="18"/>
-<text class="d-kind " x="814" y="562.5">EPP and vLLM pods</text>
-<text class="d-s" x="794" y="588">the same pods in every stage</text>
-<rect class="d-legend" x="16" y="616" width="1008" height="54" rx="8"/>
-<line class="d-edge " x1="32" y1="632.0" x2="62" y2="632.0" marker-end="url(#f3-ah)"/>
-<text class="d-lg" x="70" y="635.8">client request</text>
-<line class="d-edge  dash" x1="178.60000000000002" y1="632.0" x2="208.60000000000002" y2="632.0" marker-end="url(#f3-ah)"/>
-<text class="d-lg" x="216.60000000000002" y="635.8">test traffic, addressed to the proxy directly</text>
-<rect class="d-tile" x="508.1" y="626.0" width="18" height="12" rx="3"/>
-<rect class="d-tile-b warn" x="508.1" y="626.0" width="18" height="12" rx="3"/>
-<text class="d-lg" x="534.1" y="635.8">carries the per-model routing decision</text>
-<rect class="d-grp " x="32" y="648.0" width="18" height="12" rx="3"/>
-<text class="d-lg" x="58" y="657.8">one proxy and the layers inside it</text>
+<rect width="1040" height="484" fill="#0d1117"/>
+<text class="d-title now" x="8" y="20">1    BASELINE</text>
+<rect class="d-tile" x="13" y="36" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M13.6 60V44Q13.6 36.6 21 36.6H245Q252.4 36.6 252.4 44V60Z"/>
+<rect class="d-tile-b now" x="13" y="36" width="240" height="54" rx="8"/>
+<use class="d-ico now" href="#mg-i-hex" x="21" y="39" width="18" height="18"/>
+<text class="d-kind now" x="45" y="52.5">Public URL</text>
+<text class="d-own" x="243" y="52" text-anchor="end">Operator</text>
+<text class="d-s" x="25" y="78">targets direct routes</text>
+<rect class="d-tile" x="13" y="108" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M13.6 132V116Q13.6 108.6 21 108.6H245Q252.4 108.6 252.4 116V132Z"/>
+<rect class="d-tile-b now" x="13" y="108" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="25" y="124.5">Model route</text>
+<text class="d-own" x="243" y="124" text-anchor="end">KServe</text>
+<text class="d-s" x="25" y="150">Serving</text>
+<rect class="d-tile" x="13" y="170" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M13.6 194V178Q13.6 170.6 21 170.6H245Q252.4 170.6 252.4 178V194Z"/>
+<rect class="d-tile-b now" x="13" y="170" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="25" y="186.5">Direct API route</text>
+<text class="d-own" x="243" y="186" text-anchor="end">MaaS</text>
+<text class="d-s" x="25" y="212">Serving</text>
+<rect class="d-tile" x="13" y="232" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M13.6 256V240Q13.6 232.6 21 232.6H245Q252.4 232.6 252.4 240V256Z"/>
+<rect class="d-tile-b now" x="13" y="232" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="25" y="248.5">Payload processors</text>
+<text class="d-own" x="243" y="248" text-anchor="end">AGC</text>
+<text class="d-s" x="25" y="274">Direct path only</text>
+<rect class="d-tile" x="13" y="294" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M13.6 318V302Q13.6 294.6 21 294.6H245Q252.4 294.6 252.4 302V318Z"/>
+<rect class="d-tile-b " x="13" y="294" width="240" height="54" rx="8"/>
+<text class="d-kind " x="25" y="310.5">Forwarding</text>
+<text class="d-own" x="243" y="310" text-anchor="end">AGC</text>
+<text class="d-s" x="25" y="336">Absent</text>
+<rect class="d-tile" x="13" y="366" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M13.6 390V374Q13.6 366.6 21 366.6H245Q252.4 366.6 252.4 374V390Z"/>
+<rect class="d-tile-b " x="13" y="366" width="240" height="54" rx="8"/>
+<text class="d-kind " x="25" y="382.5">Coordination</text>
+<text class="d-own" x="243" y="382" text-anchor="end">AGC</text>
+<text class="d-s" x="25" y="408">Keep direct routing</text>
+<text class="d-title now" x="266" y="20">2    REHEARSAL</text>
+<rect class="d-tile" x="271" y="36" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M271.6 60V44Q271.6 36.6 279 36.6H503Q510.4 36.6 510.4 44V60Z"/>
+<rect class="d-tile-b now" x="271" y="36" width="240" height="54" rx="8"/>
+<use class="d-ico now" href="#mg-i-hex" x="279" y="39" width="18" height="18"/>
+<text class="d-kind now" x="303" y="52.5">Public URL</text>
+<text class="d-own" x="501" y="52" text-anchor="end">Operator</text>
+<text class="d-s" x="283" y="78">targets direct routes</text>
+<rect class="d-tile" x="271" y="108" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M271.6 132V116Q271.6 108.6 279 108.6H503Q510.4 108.6 510.4 116V132Z"/>
+<rect class="d-tile-b now" x="271" y="108" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="283" y="124.5">Model route</text>
+<text class="d-own" x="501" y="124" text-anchor="end">KServe</text>
+<text class="d-s" x="283" y="150">Serving</text>
+<rect class="d-tile" x="271" y="170" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M271.6 194V178Q271.6 170.6 279 170.6H503Q510.4 170.6 510.4 178V194Z"/>
+<rect class="d-tile-b now" x="271" y="170" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="283" y="186.5">Direct API route</text>
+<text class="d-own" x="501" y="186" text-anchor="end">MaaS</text>
+<text class="d-s" x="283" y="212">Serving</text>
+<rect class="d-tile" x="271" y="232" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M271.6 256V240Q271.6 232.6 279 232.6H503Q510.4 232.6 510.4 240V256Z"/>
+<rect class="d-tile-b now" x="271" y="232" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="283" y="248.5">Payload processors</text>
+<text class="d-own" x="501" y="248" text-anchor="end">AGC</text>
+<text class="d-s" x="283" y="274">Direct path only</text>
+<rect class="d-tile" x="271" y="294" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M271.6 318V302Q271.6 294.6 279 294.6H503Q510.4 294.6 510.4 302V318Z"/>
+<rect class="d-tile-b " x="271" y="294" width="240" height="54" rx="8"/>
+<text class="d-kind " x="283" y="310.5">Forwarding</text>
+<text class="d-own" x="501" y="310" text-anchor="end">AGC</text>
+<text class="d-s" x="283" y="336">No client traffic</text>
+<rect class="d-tile" x="271" y="366" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M271.6 390V374Q271.6 366.6 279 366.6H503Q510.4 366.6 510.4 374V390Z"/>
+<rect class="d-tile-b " x="271" y="366" width="240" height="54" rx="8"/>
+<text class="d-kind " x="283" y="382.5">Coordination</text>
+<text class="d-own" x="501" y="382" text-anchor="end">AGC</text>
+<text class="d-s" x="283" y="408">Check each replica</text>
+<text class="d-title next" x="524" y="20">3    SWITCH</text>
+<rect class="d-tile" x="529" y="36" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head next" d="M529.6 60V44Q529.6 36.6 537 36.6H761Q768.4 36.6 768.4 44V60Z"/>
+<rect class="d-tile-b next" x="529" y="36" width="240" height="54" rx="8"/>
+<use class="d-ico next" href="#mg-i-hex" x="537" y="39" width="18" height="18"/>
+<text class="d-kind next" x="561" y="52.5">Public URL</text>
+<text class="d-own" x="759" y="52" text-anchor="end">Operator</text>
+<text class="d-s" x="541" y="78">targets Praxis</text>
+<rect class="d-tile" x="529" y="108" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M529.6 132V116Q529.6 108.6 537 108.6H761Q768.4 108.6 768.4 116V132Z"/>
+<rect class="d-tile-b " x="529" y="108" width="240" height="54" rx="8"/>
+<text class="d-kind " x="541" y="124.5">Model route</text>
+<text class="d-own" x="759" y="124" text-anchor="end">KServe</text>
+<text class="d-s" x="541" y="150">Draining</text>
+<rect class="d-tile" x="529" y="170" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M529.6 194V178Q529.6 170.6 537 170.6H761Q768.4 170.6 768.4 178V194Z"/>
+<rect class="d-tile-b " x="529" y="170" width="240" height="54" rx="8"/>
+<text class="d-kind " x="541" y="186.5">Direct API route</text>
+<text class="d-own" x="759" y="186" text-anchor="end">MaaS</text>
+<text class="d-s" x="541" y="212">Draining</text>
+<rect class="d-tile" x="529" y="232" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head now" d="M529.6 256V240Q529.6 232.6 537 232.6H761Q768.4 232.6 768.4 240V256Z"/>
+<rect class="d-tile-b now" x="529" y="232" width="240" height="54" rx="8"/>
+<text class="d-kind now" x="541" y="248.5">Payload processors</text>
+<text class="d-own" x="759" y="248" text-anchor="end">AGC</text>
+<text class="d-s" x="541" y="274">Direct path only</text>
+<rect class="d-tile" x="529" y="294" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head next" d="M529.6 318V302Q529.6 294.6 537 294.6H761Q768.4 294.6 768.4 302V318Z"/>
+<rect class="d-tile-b next" x="529" y="294" width="240" height="54" rx="8"/>
+<text class="d-kind next" x="541" y="310.5">Forwarding</text>
+<text class="d-own" x="759" y="310" text-anchor="end">AGC</text>
+<text class="d-s" x="541" y="336">Serving</text>
+<rect class="d-tile" x="529" y="366" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M529.6 390V374Q529.6 366.6 537 366.6H761Q768.4 366.6 768.4 374V390Z"/>
+<rect class="d-tile-b " x="529" y="366" width="240" height="54" rx="8"/>
+<text class="d-kind " x="541" y="382.5">Coordination</text>
+<text class="d-own" x="759" y="382" text-anchor="end">AGC</text>
+<text class="d-s" x="541" y="408">Observe the switch</text>
+<text class="d-title next" x="782" y="20">4    RETIREMENT</text>
+<rect class="d-tile" x="787" y="36" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head next" d="M787.6 60V44Q787.6 36.6 795 36.6H1019Q1026.4 36.6 1026.4 44V60Z"/>
+<rect class="d-tile-b next" x="787" y="36" width="240" height="54" rx="8"/>
+<use class="d-ico next" href="#mg-i-hex" x="795" y="39" width="18" height="18"/>
+<text class="d-kind next" x="819" y="52.5">Public URL</text>
+<text class="d-own" x="1017" y="52" text-anchor="end">Operator</text>
+<text class="d-s" x="799" y="78">targets Praxis</text>
+<rect class="d-tile" x="787" y="108" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M787.6 132V116Q787.6 108.6 795 108.6H1019Q1026.4 108.6 1026.4 116V132Z"/>
+<rect class="d-tile-b " x="787" y="108" width="240" height="54" rx="8"/>
+<text class="d-kind " x="799" y="124.5">Model route</text>
+<text class="d-own" x="1017" y="124" text-anchor="end">KServe</text>
+<text class="d-s" x="799" y="150">Detached</text>
+<rect class="d-tile" x="787" y="170" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M787.6 194V178Q787.6 170.6 795 170.6H1019Q1026.4 170.6 1026.4 178V194Z"/>
+<rect class="d-tile-b " x="787" y="170" width="240" height="54" rx="8"/>
+<text class="d-kind " x="799" y="186.5">Direct API route</text>
+<text class="d-own" x="1017" y="186" text-anchor="end">MaaS</text>
+<text class="d-s" x="799" y="212">Detached</text>
+<rect class="d-tile" x="787" y="232" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M787.6 256V240Q787.6 232.6 795 232.6H1019Q1026.4 232.6 1026.4 240V256Z"/>
+<rect class="d-tile-b " x="787" y="232" width="240" height="54" rx="8"/>
+<text class="d-kind " x="799" y="248.5">Payload processors</text>
+<text class="d-own" x="1017" y="248" text-anchor="end">AGC</text>
+<text class="d-s" x="799" y="274">Removed</text>
+<rect class="d-tile" x="787" y="294" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head next" d="M787.6 318V302Q787.6 294.6 795 294.6H1019Q1026.4 294.6 1026.4 302V318Z"/>
+<rect class="d-tile-b next" x="787" y="294" width="240" height="54" rx="8"/>
+<text class="d-kind next" x="799" y="310.5">Forwarding</text>
+<text class="d-own" x="1017" y="310" text-anchor="end">AGC</text>
+<text class="d-s" x="799" y="336">Serving</text>
+<rect class="d-tile" x="787" y="366" width="240" height="54" rx="8" filter="url(#mg-sh)"/>
+<path class="d-head " d="M787.6 390V374Q787.6 366.6 795 366.6H1019Q1026.4 366.6 1026.4 374V390Z"/>
+<rect class="d-tile-b " x="787" y="366" width="240" height="54" rx="8"/>
+<text class="d-kind " x="799" y="382.5">Coordination</text>
+<text class="d-own" x="1017" y="382" text-anchor="end">AGC</text>
+<text class="d-s" x="799" y="408">Confirm detachment</text>
+<rect class="d-legend" x="16" y="440" width="1008" height="32" rx="8"/>
+<rect class="d-tile" x="32" y="450.0" width="18" height="12" rx="3"/>
+<rect class="d-tile-b now" x="32" y="450.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="58" y="459.8">direct traffic</text>
+<rect class="d-tile" x="166.60000000000002" y="450.0" width="18" height="12" rx="3"/>
+<rect class="d-tile-b next" x="166.60000000000002" y="450.0" width="18" height="12" rx="3"/>
+<text class="d-lg" x="192.60000000000002" y="459.8">traffic through Praxis</text>
+<text class="d-lg" x="348.40000000000003" y="459.8">with pure fallback, removal switches traffic</text>
 </svg>

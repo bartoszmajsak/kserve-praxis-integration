@@ -37,7 +37,7 @@ class Fig:
         self.over = []   # tiles and labels
 
     # --- marks -----------------------------------------------------------
-    def title(self, x, y, text, accent):
+    def title(self, x, y, text, accent=""):
         self.over.append(f'<text class="d-title {accent}" x="{x}" y="{y}">{esc(text)}</text>')
 
     def group(self, x, y, w, h, label, accent=""):
@@ -64,19 +64,22 @@ class Fig:
             o.append(f'<text class="d-own" x="{x + w - 10}" y="{y + 16}" text-anchor="end">{esc(owner)}</text>')
         for i, s in enumerate(subs):
             o.append(f'<text class="d-s" x="{x + 12}" y="{y + hh + 18 + i * 16}">{esc(s)}</text>')
+        return (x, y, w, h)
 
     def plain(self, x, y, w, h, text):
         o = self.over
         o.append(f'<rect class="d-tile" x="{x}" y="{y}" width="{w}" height="{h}" rx="8" filter="url(#{self.p}-sh)"/>')
         o.append(f'<rect class="d-tile-b" x="{x}" y="{y}" width="{w}" height="{h}" rx="8"/>')
         o.append(f'<text class="d-t" x="{x + w / 2}" y="{y + h / 2 + 4.5}" text-anchor="middle">{esc(text)}</text>')
+        return (x, y, w, h)
 
-    def edge(self, pts, accent="", dash=False, both=False):
+    def edge(self, pts, accent="", dash=False, both=False, head=True):
         m = f"{self.p}-ah" + (f"-{accent}" if accent else "")
         cls = f"d-edge {accent}" + (" dash" if dash else "")
         p = " ".join(f"{x},{y}" for x, y in pts)
         start = f' marker-start="url(#{m})"' if both else ""
-        self.under.append(f'<polyline class="{cls}" points="{p}"{start} marker-end="url(#{m})"/>')
+        end = f' marker-end="url(#{m})"' if head else ""
+        self.under.append(f'<polyline class="{cls}" points="{p}"{start}{end}/>')
 
     def pill(self, cx, cy, text, accent=""):
         w = round(len(text) * 5.6 + 18)

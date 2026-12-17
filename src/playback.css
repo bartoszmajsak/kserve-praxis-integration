@@ -1,0 +1,70 @@
+  .home .comparison figcaption:has(.flow-player) {
+    display:flex; align-items:center; gap:18px; padding-block:4px 16px;
+  }
+  .flow-player { display:flex; flex:none; align-items:center; gap:5px; }
+  .home .comparison .flow-player button {
+    display:inline-flex; justify-content:center; align-items:center; padding:0;
+    width:34px; height:34px; border:1px solid var(--line); border-radius:7px;
+    color:var(--fg); background:var(--panel); font:500 23px/1 var(--sans);
+  }
+  .home .comparison .flow-player button:last-child { font-size:18px; }
+  .home .comparison .flow-player button:first-child {
+    width:106px; font:600 14px/1 var(--sans); background:var(--fg); color:var(--panel); border-color:var(--fg); gap:9px;
+  }
+  .flow-player button:first-child::before {
+    content:''; width:0; height:0; border-block:5px solid transparent; border-left:8px solid currentColor;
+  }
+  .flow-player button:first-child.playing::before {
+    width:4px; height:10px; border:0; border-inline:3px solid currentColor;
+  }
+  .home .comparison .flow-player button:disabled { opacity:.42; cursor:default; }
+  .home .comparison .flow-player button:hover { text-decoration:none; }
+  .home .comparison .flow-player button:enabled:hover { border-color:var(--gw); color:var(--gw); }
+  .home .comparison .flow-player button:first-child:hover { background:var(--gw); color:var(--panel); }
+  .flow-player + span { font-size:14px; line-height:1.5; min-height:3em; }
+  .home .flow-summary { display:none; }
+  .home .comparison:has(.flow-player) [data-sequence] { cursor:pointer; }
+  .home .comparison [data-sequence]:hover text { text-decoration:none; }
+  .flow-dot { display:none; pointer-events:none; stroke:var(--panel); stroke-width:2; }
+  @media screen {
+    .comparison [data-path="now"] { --lane:var(--gw); }
+    .comparison [data-path="next"] { --lane:var(--px); }
+    .comparison .flow-dot { fill:var(--lane); }
+    .home .comparison figure svg [data-focus][data-layer] > text { text-decoration:none; }
+    .comparison figure [data-layer=route] { color:var(--gw); }
+    .comparison figure [data-layer=shield] { color:var(--gc); }
+    .comparison figure [data-layer=quota] { color:var(--agc); }
+    .comparison figure[data-topic=routing] [data-layer=route] rect,
+    .comparison figure[data-topic=policy] [data-focus=policy] rect,
+    .comparison figure:has(.d-sequence[data-sequence="2"].in-step) [data-layer] rect {
+      stroke:currentColor; stroke-width:2;
+    }
+    @media (hover:hover) {
+      .comparison figure:has([data-layer=route]:hover) [data-layer=route] rect,
+      .comparison figure:has([data-layer=shield]:hover) [data-layer=shield] rect,
+      .comparison figure:has([data-layer=quota]:hover) [data-layer=quota] rect {
+        stroke:currentColor; stroke-width:2;
+        fill:color-mix(in srgb,currentColor 17%,var(--panel));
+      }
+    }
+    .comparison .show-step .d-arrow:not(.in-step) { opacity:.24; }
+    .comparison .show-step .d-arrow.in-step { stroke-width:2.6; }
+    .comparison .show-step .d-sequence:not(.in-step) circle { fill:var(--muted); }
+    .comparison .show-step g:has(> .d-sequence.in-step) > .d-node { stroke:var(--lane); stroke-width:2.6; }
+    .comparison .d-sequence.in-step circle, .comparison .d-sequence:hover circle { stroke:var(--lane); stroke-width:1.6; }
+    .comparison .d-sequence.in-step { filter:drop-shadow(0 0 3px color-mix(in srgb,var(--lane) 44%,transparent)); }
+  }
+  @media screen and (max-width:850px) {
+    .home .comparison figcaption:has(.flow-player) {
+      order:-1; align-items:flex-start; flex-direction:column; padding:10px 18px 0; gap:10px;
+    }
+    .flow-player button { touch-action:manipulation; }
+    .flow-player + span { min-height:4.5em; }
+  }
+  @media screen and (max-width:380px) {
+    .flow-player + span { min-height:6em; }
+  }
+  @media print {
+    .home .flow-summary { display:block; }
+    .flow-player,.flow-player + span,.flow-dot { display:none !important; }
+  }

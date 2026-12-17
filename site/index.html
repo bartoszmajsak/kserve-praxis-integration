@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KServe, MaaS and Praxis integration</title>
-<meta name="description" content="How a KServe LLMInferenceService that is published through MaaS is served when the data plane moves from Gateway API on Istio to Praxis: the decision, the alternatives and the context. A component map describes MaaS, KServe, ai-gateway-controller and Praxis as they are today.">
+<meta name="description" content="Standalone Praxis would simplify how MaaS implements and operates model routing and policy enforcement.">
 <script>
   (function () {
     try {
@@ -74,6 +74,8 @@
   .lede { font-size: 18px; color: var(--muted); }
   section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
   code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
   a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
   a:hover { text-decoration-color: currentColor; }
   .src { color: var(--muted); font-size: 13px; }
@@ -153,6 +155,611 @@
   .cov.no { color: var(--warn); }
   .cov.zero { opacity: 0.45; }
   .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+    .page { gap: 29px; }
+  .page .prose { max-width: 780px; }
+  .page header.prose { max-width: 1000px; gap: 15px; }
+  header.prose + .prose { margin-top: -9px; }
+  .page .eyebrow { color: var(--gw); font:600 12px/1.6 var(--mono); }
+  .page h1 { font-size: clamp(32px, 4vw, 50px); line-height: 1.08; letter-spacing: -.036em; }
+  .lede { line-height: 1.5; font-size: clamp(17px,1.5vw,20px); color: var(--fg); }
+  section:not(.pages) { padding-top: 25px; border-top: 1px solid var(--line); gap: 18px; scroll-margin-top:14px; }
+  .page h2 { font-size: 26px; letter-spacing: -.025em; }
+  .page h3 { font-size: 17px; letter-spacing: -.01em; }
+  .page .prose:not(:first-child) h3 { margin-top: 6px; }
+  .page .answers > div:first-child, .answers > div { border-top: 3px solid var(--gw); }
+  .answers > div:nth-child(2) { border-top-color: var(--agc); }
+  .answers > div:nth-child(3) { border-top-color: var(--px); }
+  .answers .q { color: var(--gw); }
+  .answers > div:nth-child(2) .q { color: var(--agc); }
+  .answers > div:nth-child(3) .q { color: var(--px); }
+  .answers .a { font-size: 18px; }
+  .page .answers p { color: var(--fg); }
+  .page .prose a:not(:has(code)), .page td a { color: var(--gw); }
+  .page .tbl th { background: var(--code-bg); color: var(--fg); }
+  .page .tbl tbody td:first-child { font-weight: 600; width: 24%; }
+  .page .tbl td { padding: 13px 16px; overflow-wrap: anywhere; }
+  .page .tbl td code { font-size: .89em; }
+  .page .tbl tbody tr:hover { background: color-mix(in srgb,var(--gw) 4%,var(--panel)); }
+  .page .tbl.paths td:first-child { color: var(--gw); }
+  .page .tbl.paths tr:last-child td:first-child { color: var(--px); }
+  .page .tbl.paths tr:last-child { background: color-mix(in srgb,var(--px) 5%,var(--panel)); }
+  .page .tbl.meta td { padding: 7px 12px; }
+  .page .tbl.meta thead, .page .tbl.meta tr:has(td:nth-child(2):empty) { display:none; }
+  .page .tbl.meta tr:first-child td { border-top:0; }
+  .page figure { padding-top: 3px; gap: 14px; }
+  .page figcaption { border-left: 3px solid var(--px); padding: 1px 13px; color: var(--fg); max-width: 850px; }
+  .page .who { margin: 0; padding: 10px 0; }
+  .page .who h3 { font-size: 16px; }
+  .page .who li::marker { color: var(--px); }
+  .page .warning { border-color:var(--line); border-left: 3px solid var(--gc); background: color-mix(in srgb,var(--gc) 7%,var(--panel)); padding: 15px 18px; }
+  .page pre { border-left: 4px solid var(--agc); }
+  .meta-detail { margin-bottom: -6px; }
+  .meta-detail > summary { color: var(--muted); cursor:pointer; font-size:14px; font-weight:600; padding-bottom:8px; }
+  .onpage { display:none; }
+  .jumpbox { font-family: var(--sans); display:flex; align-items: center; gap: 10px; margin-top: -6px; }
+  .jumpbox select, .code-copy { font: inherit; font-size: 13px; padding: 7px 11px; border:1px solid var(--line); color:var(--fg); background:var(--panel); border-radius:6px; cursor:pointer; max-width:75%; }
+  .jumpbox span { font-size:13px; color:var(--muted); }
+  .code-copy { padding: 5px 10px; color: var(--agc); font-weight:600; }
+  .code-copy:hover { border-color: var(--agc); }
+  .code-tools { display:flex; gap:8px; align-items:center; justify-content:space-between; font:600 12px var(--mono); color:var(--muted); }
+  .page .code-tools + pre { margin-top:-8px; }
+  .progress { height: 3px; position: fixed; z-index: 3; inset:0 auto auto 0; width: 100%; transform-origin:left; background: var(--px); }
+  @media(min-width:1280px) {
+    body:has(.onpage) .site-bar,body:has(.onpage) .page { margin-left:max(234px, calc((100vw - 1350px)/2 + 248px)); margin-right:28px; }
+    .onpage { position:fixed; top:98px; left:max(18px,calc((100vw - 1350px)/2 + 18px)); width:202px; max-height:calc(100vh - 125px); display:flex; flex-direction:column; gap:2px; overflow-y:auto; font:500 13px/1.4 var(--sans); }
+    .onpage a { padding: 7px 11px; color:var(--muted); border-left:2px solid var(--line); text-decoration:none; }
+    .onpage a:hover { color: var(--fg); }
+    .onpage a[aria-current] { color:var(--gw); border-color:var(--gw); background:color-mix(in srgb,var(--gw) 7%,transparent); }
+    .onpage strong { font:600 11px var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.1em; padding: 8px 12px 13px; }
+    .jumpbox { display:none; }
+  }
+  body:has(.page[hidden]) .onpage,body:has(.page[hidden]) .progress { display:none; }
+  @media(max-width:840px) {
+    .page .answers,.page .who { grid-template-columns: 1fr; }
+    .page .prose,.page .tbl,.page .scroll { max-width: 100%; }
+    .page .answers > div { padding: 12px 15px; }
+    .page { gap: 21px; padding-top: 26px; }
+  }
+  @media print {
+    .site-bar,.onpage,.code-tools,.jumpbox,.progress { display:none !important; }
+    .page .scroll svg,.page table { min-width:0; }
+    .page,.page .prose,.page figure,.page section:not(.pages) { display:block; }
+    .page section, .page p, .page .tbl, .page figure, .page h2, .page h3 { margin-block: 12px; }
+    .page .scroll,.page tr,.page pre,.page .answers { break-inside:avoid; }
+    .page h2,.page h3 { break-after:avoid; }
+    .page .tbl,.page .scroll,.page pre { overflow:visible; }
+    .page pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .page .tbl td { padding:8px; }
+  }
+
+  /* The API pair also reads in order when stacked. */
+  .page .intent-pair, .page .reading-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+  .intent { display:flex; flex-direction:column; gap:14px; padding:20px; border:1px solid var(--line); border-radius:10px; background:var(--panel); min-width:0; }
+  .intent .prose { gap:9px; }
+  .intent .prose:last-child { flex:1; }
+  .intent .prose:last-child pre { flex:1; background:var(--bg); }
+  .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
+  .intent .prose:first-child { min-height:116px; }
+  .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
+  .page .reading-grid .prose h3 { margin:0; }
+  .reading-grid a::after { content:""; position:absolute; inset:0; }
+  .page .reading-grid .prose:hover { border-color:var(--gw); }
+  .reading-grid p { color:var(--muted); font-size:15px; }
+  .page .summary-flow .scroll svg { min-width:765px; }
+  .page .summary-flow .scroll svg + svg { display:none; }
+  @media (max-width:800px) {
+    .page .summary-flow .scroll svg:first-child { display:none; }
+    .page .summary-flow .scroll svg + svg { display:block; min-width:0; max-width:410px; margin:auto; }
+  }
+  .page .summary-flow .who { gap:8px 28px; padding:1px 0; }
+  .page .summary-flow .who ul { padding:0; list-style:none; }
+  .page .summary-flow .who h3 { font-size:15px; }
+  .page .summary-flow .who div { gap:4px; }
+  @media(max-width:900px) {
+    .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
+    .intent .prose:first-child { min-height:0; }
+    .intent { padding:14px; }
+  }
+
+  .drain-example { display:grid; min-width:0; gap:15px; }
+  .drain-example .prose { max-width:100%; }
+  .drain-example pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .drain details summary { color:var(--gw); font-weight:600; cursor:pointer; }
+  .drain details[open] summary { margin-bottom:14px; }
+  .drain-result { padding:18px 22px; display:grid; gap:14px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+  .drain-result > strong { font-size:16px; font-weight:600; max-width:800px; }
+  .drain-result > div > div { display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:10px; align-items:center; border-top:1px solid var(--line); padding:9px 0; }
+  .drain-result code { background:none; padding:0; }
+  .drain-result b { justify-self:start; padding:2px 10px; color:var(--muted); border-radius:6px; font:600 14px var(--mono); background:color-mix(in srgb,currentColor 10%,transparent); }
+  .drain-result .value-True { color:var(--px); }
+  .drain-result .value-False { color:var(--gc); }
+  .drain-result span { color:var(--muted); font-size:14px; }
+  @media(max-width:760px) {
+    .drain-result { padding:14px; }
+    .drain-result > div > div { grid-template-columns:minmax(0,1fr) auto; gap:3px; }
+    .drain-result code { font-size:12px; }
+    .drain-result b { font-size:12px; padding:2px 4px; }
+    .drain-result span { grid-column:1/-1; font-size:13px; }
+    .drain .binding-controls button { padding:6px 10px; font-size:13px; }
+  }
+  @media screen { .page .drain-print { display:none; } }
+  @media print { .drain-result,.drain details { display:none; } }
+  .binding .binding-controls,.drain .binding-controls,.traffic-example .binding-controls { display:flex; flex-wrap:wrap; gap:6px; scroll-margin-top:20px; }
+  .traffic-example .tenant-target { font-size:15px; line-height:1.5; max-width:80ch; }
+  .traffic-example .selected-gate { background:color-mix(in srgb,var(--px) 8%,transparent); }
+  .traffic-example pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding-controls button { cursor:pointer; font:600 14px var(--sans); color:var(--fg); background:var(--panel); border:1px solid var(--line-strong); border-radius:6px; padding:8px 14px; }
+  .binding-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .binding [data-ref][role] { cursor:pointer; }
+  .binding [data-ref].chosen .d-tile-b, .binding [data-ref][role]:hover .d-tile-b, .binding [data-ref][role]:focus-visible .d-tile-b { stroke-width:3; stroke:var(--agc); }
+  .binding pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding .intent .prose:first-child { min-height:0; }
+  .binding .intent .prose:last-child p { font-size:15px; }
+  .binding { container-type:inline-size; }
+  .binding .binding-controls { display:grid; grid-template-columns:repeat(4,max-content); gap:14px 20px; justify-content:space-between; }
+  .binding .binding-group { display:grid; grid-template-columns:repeat(var(--controls,1),max-content); gap:5px; }
+  .binding-group:nth-child(2),.binding-group:nth-child(3) { --controls:2; }
+  .binding-group > span { grid-row:1; grid-column:1/-1; width:100%; color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; }
+  .binding-group button { grid-row:2; white-space:nowrap; }
+  .scope-effect { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .scope-caption { display:flex; gap:6px 12px; align-items:baseline; justify-content:space-between; flex-wrap:wrap; font-size:14px; padding:9px 14px; }
+  .scope-caption button { font:600 13px var(--sans); color:var(--gw); background:none; border:0; cursor:pointer; padding:2px 0; }
+  .policy-steps:not([hidden]) { display:flex; flex-wrap:wrap; gap:3px; }
+  .policy-steps button { color:var(--fg); border-radius:5px; border:1px solid var(--line); padding:5px 10px; }
+  .policy-steps button[aria-pressed=true] { color:var(--panel); background:var(--fg); }
+  .scope-caption button:hover { text-decoration:underline; }
+  .scope-list { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); }
+  .parent-outcome { display:grid; grid-template-columns:1fr auto; padding:10px 14px; align-items:center; column-gap:8px; font-size:14px; }
+  .parent-outcome + .parent-outcome { border-left:1px solid var(--line); }
+  .parent-outcome span { color:var(--muted); grid-area:2 / 1; font:12px/1.6 var(--mono); }
+  .parent-outcome strong { grid-area:1 / 2 / 3; font-size:13px; color:var(--gw); background:color-mix(in srgb,currentColor 9%,transparent); padding:3px 9px; border-radius:5px; }
+  .parent-outcome strong::before { content:"✓ "; }
+  .parent-outcome[data-outcome=Remove] strong { color:var(--warn); }
+  .parent-outcome[data-outcome=Remove] strong::before { content:"− "; }
+  @container (max-width:960px){
+    .binding .binding-controls { display:grid; grid-template-columns:1fr 1fr; }
+    .binding .binding-group { display:flex; flex-wrap:wrap; align-content:start; }
+  }
+  @container (max-width:720px){
+    .scope-list { grid-template-columns:1fr; }
+    .parent-outcome { padding:7px 12px; grid-template-columns:1fr 2fr auto; gap:4px; }
+    .parent-outcome + .parent-outcome { border-left:none; border-top:1px solid var(--line); }
+    .parent-outcome span,.parent-outcome strong { grid-area:auto; }
+    .parent-outcome span { font-size:11px; }
+    .parent-outcome strong { padding:2px 6px; font-size:12px; }
+  }
+  @container (max-width:600px){
+    .binding .binding-controls { gap:10px; }
+    .binding .binding-group { display:flex; flex-direction:column; }
+    .binding .binding-group button { text-align:left; white-space:normal; }
+  }
+  @container (max-width:340px) {
+    .parent-outcome { grid-template-columns:1fr auto; }
+    .parent-outcome span { grid-area:2 / 1; }
+    .parent-outcome strong { grid-area:1 / 2 / 3; }
+  }
+  .binding .binding-controls button { border:1px solid var(--line); padding:8px 11px; }
+  .binding .binding-controls button:hover { border-color:var(--line-strong); }
+  .field-map { display:grid; gap:16px; min-width:0; }
+  .policy-preview { position:relative; scroll-margin-top:18px; }
+  .policy-preview .selection-anchor { position:absolute; top:0; left:0; width:1px; height:1px; scroll-margin-top:18px; }
+  .page .field-question { font-size:19px; letter-spacing:-.015em; }
+  .field-board { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(115px,17%,185px); min-width:0; }
+  .field-column { align-self:center; min-width:0; display:grid; gap:14px; }
+  .field-card { border:1px solid var(--line); border-radius:9px; background:var(--panel); min-width:0; }
+  .field-card .code-tools { padding:9px 15px; background:var(--canvas); border-radius:9px 9px 0 0; border-bottom:1px solid var(--line); font:600 14px var(--sans); color:var(--fg); }
+  .field-card .code-copy { font-size:12px; padding:4px 8px; color:var(--muted); }
+  .field-card .code-copy:hover { color:var(--fg); border-color:var(--line-strong); }
+  .page .field-card pre { margin:0; padding:13px 0; background:transparent; border:0; white-space:normal; line-height:1.65; font-size:clamp(12px,1.33cqw,14px); }
+  .field-row { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding-inline:16px; }
+  .field-key,.field-comment { color:var(--muted); }
+  .field-comment { font-style:italic; }
+  .field-value { color:var(--fg); }
+  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
+  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
+  .field-row:first-child .field-value { font-weight:600; }
+  .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
+  .field-board .ref-model { color:var(--gc); }
+  .field-board .ref-serve,.field-board .ref-port { color:var(--gw); }
+  .field-board .ref-trial { color:var(--px); }
+  .field-board .linked { background:color-mix(in srgb,currentColor 10%,transparent); }
+  .field-board .linked .field-key { color:var(--fg); }
+  .field-board .linked .field-value { font-weight:700; color:inherit; }
+  .field-lines { pointer-events:none; position:absolute; inset:0; overflow:visible; }
+  .field-label { position:absolute; transform:translate(-50%,-50%); padding:2px 10px; font:600 12px/1.25 var(--sans); background:var(--bg); border-radius:14px; border:1px solid color-mix(in srgb,currentColor 60%,var(--bg)); pointer-events:none; }
+  .field-board:is([data-topic=policy],[data-topic=external],[data-topic=handoff]) .field-label { padding-block:1px; line-height:1.1; }
+  .field-notes { font-size:15px; max-width:88ch; border-left:3px solid var(--agc); padding-left:14px; }
+  .field-hint { font-size:13px; color:var(--muted); margin-top:-6px; }
+  .field-all { border-block:1px solid var(--line); padding-block:12px; }
+  .field-all summary { font-size:15px; color:var(--gw); cursor:pointer; font-weight:600; }
+  .field-all[open] summary { margin-bottom:12px; }
+  @container (max-width:815px) {
+    .field-board { --stacked:1; grid-template-columns:minmax(0,1fr); gap:14px; padding-right:40px; }
+    .field-board[data-topic=forward] { padding-right:48px; }
+    .field-label { display:none; }
+    .field-card .code-tools { padding:6px 10px; font-size:13px; }
+    .page .field-card pre { padding:9px 0; font-size:clamp(11px,3.45cqw,13px); line-height:1.55; }
+    .field-row { padding-inline:10px; }
+    .binding .binding-controls button { font-size:13px; padding:6px 10px; }
+    .page .field-question { font-size:17px; }
+    .field-map { gap:12px; }
+  }
+  @media screen { .page .binding .print-source { display:none; } }
+  @media print { .binding-controls,.field-map,.field-hint { display:none !important; } .field-all:not([open]) { display:none; } }
+  .page .stage-controls { display:flex; gap:5px; flex-wrap:wrap; }
+  .page .stage-controls button { padding:7px 15px; font:600 14px var(--sans); background:var(--panel); border:1px solid var(--line); color:var(--fg); border-radius:6px; cursor:pointer; }
+  .page .stage-controls button:hover { border-color:var(--line-strong); }
+  .page .stage-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .page .stage-controls button:nth-child(2)[aria-pressed=true] { background:var(--gw); border-color:var(--gw); }
+  .page .stage-controls button:nth-child(n+3)[aria-pressed=true] { background:var(--px); border-color:var(--px); }
+  .page .stage-output { color:var(--muted); font-size:14px; margin-top:-4px; }
+  .page .stage-readout { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:12px 15px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .stage-readout span { display:grid; gap:2px; font-size:12px; }
+  .stage-readout strong { color:var(--fg); font-size:14px; }
+  .page .stage-readout a { color:var(--gw); font-size:14px; font-weight:600; }
+  .stage-controls { scroll-margin-top:20px; }
+  .page .handoff [data-step][role] { cursor:pointer; }
+  .page .handoff [data-step][role]:hover .d-tile-b { stroke-width:3; }
+  @media print { .page .stage-controls,.page .stage-output { display:none; } }
+  @media screen {
+    .page .handoff .focused-step .d-tile-b,.page .handoff .public-path .d-tile-b { stroke-width:3; }
+    .page .handoff .public-path .d-edge { stroke-width:3; }
+    .page .handoff .other-step .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .other-step .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-edge { opacity:.18; }
+    .page .handoff .offline-path .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .offline-path .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-kind { fill:var(--muted); }
+    .page .gates tr.selected-gate { background:color-mix(in srgb,var(--gw) 7%,var(--panel)); }
+    .page .gates tr.selected-gate td:first-child { box-shadow:inset 4px 0 var(--gw); }
+  }
+  .page .tbl.gates tbody td:first-child { width:13%; }
+  @media(max-width:800px){
+    .page .stage-controls { display:grid; grid-template-columns:repeat(2,1fr); }
+    .page .stage-readout { grid-template-columns:1fr 1fr; }
+    .page :is(.gates,.criteria,.paths-comparison) { border:none; background:transparent; }
+    .page :is(.gates,.criteria,.paths-comparison) table,.page :is(.gates,.criteria,.paths-comparison) tbody { display:block; min-width:0; }
+    .page :is(.gates,.criteria,.paths-comparison) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .page :is(.gates,.criteria,.paths-comparison) tr { display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:12px; overflow:hidden; }
+    .page :is(.gates,.criteria,.paths-comparison) tr td { display:block; }
+    .page .tbl:is(.gates,.criteria,.paths-comparison) tbody td:first-child { width:auto; background:var(--actor); border-top:none; font-size:16px; }
+    .page .gates td:nth-child(2)::before { content:"Tenant admin"; }
+    .page .gates td:nth-child(3)::before { content:"Network operator"; }
+    .page .gates td:nth-child(4)::before { content:"What to verify"; }
+    .page .paths-comparison td:nth-child(2)::before { content:"RHOAI 3.6 · Envoy + ExtProc"; }
+    .page .paths-comparison td:nth-child(3)::before { content:"Proposed · Praxis behind Envoy"; }
+    .page :is(.gates,.paths-comparison) td::before { display:block; font-size:13px; font-weight:600; color:var(--muted); }
+  }
+  @media print { .stage-controls,.stage-output { display:none !important; } }
+
+  .page.home { gap:36px; padding-top:clamp(32px,5vw,64px); padding-bottom:40px; }
+  .page.home header.prose { gap:14px; }
+  .page.home h1 { font-size:clamp(35px,4.5vw,58px); letter-spacing:-.047em; }
+  .home .lede { max-width:765px; color:var(--muted); line-height:1.48; text-wrap:pretty; }
+  .page.home a { color:var(--fg); text-decoration:none; text-underline-offset:4px; }
+  .page.home a:hover { color:var(--gw); text-decoration:underline; }
+  .page.home a:focus-visible,.home summary:focus-visible { outline:2px solid var(--gw); outline-offset:4px; border-radius:3px; }
+  .home .comparison { padding:0; border:1px solid var(--line); border-radius:16px; gap:3px; background:var(--panel); box-shadow:0 4px 16px #121f3407; }
+  .home .comparison .prose { max-width:none; flex-direction:row; justify-content:space-between; align-items:center; padding:21px 30px 0; gap:10px; flex-wrap:wrap; }
+  .page.home .comparison h2 { font-weight:600; font-size:21px; }
+  .home .comparison .prose p { display:flex; flex-wrap:wrap; gap:6px 20px; }
+  .home .comparison .prose a,.home .resources p a { font-weight:600; font-size:15px; color:var(--gw); }
+  .home .comparison .prose a::after,.home .resources p a::after { content:' →'; }
+  .home .comparison figure { gap:0; }
+  .home .comparison .scroll { background:none; border:0; }
+  .home .comparison figure .scroll svg { min-width:0; }
+  .home .comparison .scroll svg + svg { display:none; }
+  .home .comparison figcaption { text-wrap:pretty; padding-top:0; border-top:0; padding-bottom:12px; }
+  .home .trace-controls { border-top:1px solid var(--line); padding:11px 20px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .home .comparison .trace-controls button { border-radius:6px; padding:6px 10px; }
+  .home .trace-controls button:last-child { margin-left:auto; }
+  .home .trace-controls button:last-child::after { content:' ＋'; }
+  .home .trace-controls button:last-child[aria-expanded=true]::after { content:' −'; }
+  .home .comparison .trace-controls button[aria-expanded=true] { color:var(--panel); background:var(--fg); }
+  .home .trace-controls button:hover:not([aria-expanded=true]) { background:var(--code-bg); text-decoration:none; }
+  .home .comparison button { font:600 14px/1.5 var(--sans); color:var(--gw); background:transparent; border:0; padding:2px 0; cursor:pointer; }
+  .home .comparison button:hover { text-decoration:underline; text-underline-offset:3px; }
+  .home .comparison button:focus-visible { outline:2px solid var(--gw); outline-offset:3px; border-radius:3px; }
+  .home .request-details details { border-top:1px solid var(--line); padding:18px 30px; scroll-margin-block:12px; }
+  .home .request-details details[open] summary { margin-bottom:15px; }
+  .home .request-details summary { font-size:18px; font-weight:600; cursor:pointer; }
+  .home .request-details { min-width:0; }
+  .home .request-details details[open] summary { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .home .request-details details[open] summary::after { content:'×'; color:var(--muted); font:400 24px/1 var(--sans); }
+  .home .request-details details[open] summary:hover::after { color:var(--fg); }
+  .home .request-details .scroll { background:var(--canvas); border:1px solid var(--line); min-width:0; }
+  .home .request-details details > p,.home .flow-result { font-size:15px; margin-top:16px; }
+  .home .flow-result { display:flex; align-items:center; gap:16px; justify-content:space-between; }
+  .home .flow-result button { flex:none; }
+  .home .request-details a { color:var(--gw); text-decoration:underline; }
+  .home .flow-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+  .home .flow-pair > div { --accent:var(--gw); display:grid; gap:12px; grid-template-rows:auto auto 1fr; padding:14px 18px; background:color-mix(in srgb,var(--accent) 5%,var(--panel)); border-radius:10px; }
+  .home .flow-pair > div + div { --accent:var(--px); }
+  .home .flow-pair h3 { color:var(--accent); font:600 12px/1.4 var(--mono); text-transform:uppercase; letter-spacing:.06em; }
+  .home .flow-pair p { font-size:15px; }
+  .flow-pair .exchange,.flow-pair .stream { color:var(--accent); display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:5px; }
+  .flow-pair .exchange strong,.flow-pair .stream strong { border:1px solid color-mix(in srgb,var(--accent) 32%,var(--panel)); color:var(--fg); font-size:14px; background:var(--panel); padding:6px 10px; border-radius:6px; text-align:center; font-weight:600; }
+  .flow-pair .exchange > span { flex:1; display:grid; text-align:center; font-size:13px; font-weight:500; }
+  .flow-pair .exchange > span span { padding:2px 0; }
+  .flow-pair .exchange > span span + span { border-top:1px solid color-mix(in srgb,var(--accent) 28%,var(--panel)); }
+  @media screen and (max-width:970px) {
+    .flow-pair .stream strong { font-size:13px; padding:5px; }
+    .home .request-details details { padding:16px 18px; }
+    .home .flow-pair { gap:12px; }
+    .home .flow-pair > div { padding:12px; }
+  }
+  @media screen and (max-width:805px) {
+    .home .flow-pair { grid-template-columns:1fr; }
+    .home .flow-result { flex-direction:column; gap:10px; align-items:flex-start; }
+  }
+  @media screen and (max-width:460px) {
+    .home .request-details details { padding:14px 12px; }
+    .home .flow-pair > div { gap:6px; padding:10px; }
+    .flow-pair .exchange strong { font-size:13px; padding:5px 6px; }
+    .flow-pair .exchange > span { font-size:12px; }
+    .flow-pair .stream { gap:2px; }
+    .flow-pair .stream strong { padding:3px 0; font-size:clamp(11px,3.5vw,13px); background:none; border:none; }
+  }
+  .home figcaption { border-left:0; color:var(--muted); max-width:none; padding:14px 30px; border-top:1px solid var(--line); font-size:15px; }
+  .decisions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6%; }
+  .decisions > div { position:relative; gap:7px; }
+  .decisions .decision-status { display:flex; gap:7px; align-items:center; color:var(--px); font-size:13px; font-weight:600; }
+  .decisions > div + div .decision-status { color:var(--gw); }
+  .decisions .decision-status::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .decisions > div + div .decision-status::before { background:none; border:1.5px solid currentColor; }
+  .page.home .decisions h2 { font-size:24px; }
+  .decisions a::after { content:' ↗'; color:var(--muted); font-size:.8em; font-weight:400; }
+  .decisions a::before { content:''; position:absolute; inset:0; }
+  .decisions p:last-child { color:var(--muted); line-height:1.55; text-wrap:pretty; }
+  .home .resources { border-top:1px solid var(--line); padding-top:18px; position:relative; }
+  .home .resources > p { position:absolute; right:0; top:18px; }
+  .home .resources summary { cursor:pointer; width:fit-content; font-size:15px; color:var(--muted); font-weight:600; }
+  .home .resources summary:hover { color:var(--fg); }
+  .home .directory { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; margin-top:24px; }
+  .home .directory ul { list-style:none; padding:10px 0; font-size:15px; gap:6px; }
+  .page.home .directory a { color:var(--gw); }
+  @media screen {
+    .comparison:has(.trace-controls) [data-focus] { cursor:pointer; }
+    .comparison [data-focus]:hover:not(:has([data-focus]:hover)) > text { text-decoration:underline; }
+    .comparison [data-topic=routing] [data-focus=routing] > text,
+    .comparison [data-topic=policy] [data-focus=policy] > text { font-weight:700; text-decoration:underline; }
+    .comparison [data-topic=picker] [data-focus=picker] rect,
+    .comparison [data-topic=worker] [data-focus=worker] rect { fill:var(--fg); }
+    .comparison [data-topic=picker] [data-focus=picker] text,
+    .comparison [data-topic=worker] [data-focus=worker] text { fill:var(--panel); }
+    .comparison [data-topic=picker] .lookup,.comparison [data-topic=worker] .response { stroke-width:3; }
+    .comparison [data-topic=picker] :is(.request,.response),.comparison [data-topic=worker] :is(.lookup,.request) { opacity:.3; }
+  }
+  @media screen and (max-width:850px) {
+    .home .comparison figure .scroll { margin-inline:auto; width:100%; max-width:445px; }
+    .home .comparison figure .scroll svg:first-child { display:none; }
+    .home .comparison figure .scroll svg + svg { display:block; }
+    .home .trace-controls { padding:10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .home .trace-controls button:last-child { grid-column:1/-1; margin:0; }
+    .home .comparison .trace-controls button { padding:7px 2px; font-size:13px; }
+    .home .comparison .prose,.home figcaption { padding-inline:18px; }
+    .home .comparison .prose { padding-top:16px; }
+    .home .comparison .prose a { font-size:14px; }
+    .page.home .comparison h2 { font-size:18px; }
+    .home .directory { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .page.home { gap:26px; }
+  }
+  @media (max-width:480px) {
+    .home .directory { grid-template-columns:1fr; gap:12px; }
+  }
+  @media (max-width:660px) {
+    .decisions { grid-template-columns:1fr; gap:24px; }
+    .home .resources { display:flex; flex-direction:column-reverse; gap:18px; }
+    .home .resources > p { position:static; }
+  }
+  @media print {
+    .site-bar,.onpage,.jumpbox,.progress,.code-tools { display:none !important; }
+    .page .scroll svg { min-width:0; }
+    .page .tbl table { min-width:0; }
+    .page .scroll,.decisions > div { break-inside:avoid; }
+  }
+  .home .comparison figcaption:has(.flow-player) {
+    display:flex; align-items:center; gap:18px; padding-block:4px 16px;
+  }
+  .flow-player { display:flex; flex:none; align-items:center; gap:5px; }
+  .home .comparison .flow-player button {
+    display:inline-flex; justify-content:center; align-items:center; padding:0;
+    width:34px; height:34px; border:1px solid var(--line); border-radius:7px;
+    color:var(--fg); background:var(--panel); font:500 23px/1 var(--sans);
+  }
+  .home .comparison .flow-player button:last-child { font-size:18px; }
+  .home .comparison .flow-player button:first-child {
+    width:106px; font:600 14px/1 var(--sans); background:var(--fg); color:var(--panel); border-color:var(--fg); gap:9px;
+  }
+  .flow-player button:first-child::before {
+    content:''; width:0; height:0; border-block:5px solid transparent; border-left:8px solid currentColor;
+  }
+  .flow-player button:first-child.playing::before {
+    width:4px; height:10px; border:0; border-inline:3px solid currentColor;
+  }
+  .home .comparison .flow-player button:disabled { opacity:.42; cursor:default; }
+  .home .comparison .flow-player button:hover { text-decoration:none; }
+  .home .comparison .flow-player button:enabled:hover { border-color:var(--gw); color:var(--gw); }
+  .home .comparison .flow-player button:first-child:hover { background:var(--gw); color:var(--panel); }
+  .flow-player + span { font-size:14px; line-height:1.5; min-height:3em; }
+  .home .flow-summary { display:none; }
+  .home .comparison:has(.flow-player) [data-sequence] { cursor:pointer; }
+  .home .comparison [data-sequence]:hover text { text-decoration:none; }
+  .flow-dot { display:none; pointer-events:none; stroke:var(--panel); stroke-width:2; }
+  @media screen {
+    .comparison [data-path="now"] { --lane:var(--gw); }
+    .comparison [data-path="next"] { --lane:var(--px); }
+    .comparison .flow-dot { fill:var(--lane); }
+    .home .comparison figure svg [data-focus][data-layer] > text { text-decoration:none; }
+    .comparison figure [data-layer=route] { color:var(--gw); }
+    .comparison figure [data-layer=shield] { color:var(--gc); }
+    .comparison figure [data-layer=quota] { color:var(--agc); }
+    .comparison figure[data-topic=routing] [data-layer=route] rect,
+    .comparison figure[data-topic=policy] [data-focus=policy] rect,
+    .comparison figure:has(.d-sequence[data-sequence="2"].in-step) [data-layer] rect {
+      stroke:currentColor; stroke-width:2;
+    }
+    @media (hover:hover) {
+      .comparison figure:has([data-layer=route]:hover) [data-layer=route] rect,
+      .comparison figure:has([data-layer=shield]:hover) [data-layer=shield] rect,
+      .comparison figure:has([data-layer=quota]:hover) [data-layer=quota] rect {
+        stroke:currentColor; stroke-width:2;
+        fill:color-mix(in srgb,currentColor 17%,var(--panel));
+      }
+    }
+    .comparison .show-step .d-arrow:not(.in-step) { opacity:.24; }
+    .comparison .show-step .d-arrow.in-step { stroke-width:2.6; }
+    .comparison .show-step .d-sequence:not(.in-step) circle { fill:var(--muted); }
+    .comparison .show-step g:has(> .d-sequence.in-step) > .d-node { stroke:var(--lane); stroke-width:2.6; }
+    .comparison .d-sequence.in-step circle, .comparison .d-sequence:hover circle { stroke:var(--lane); stroke-width:1.6; }
+    .comparison .d-sequence.in-step { filter:drop-shadow(0 0 3px color-mix(in srgb,var(--lane) 44%,transparent)); }
+  }
+  @media screen and (max-width:850px) {
+    .home .comparison figcaption:has(.flow-player) {
+      order:-1; align-items:flex-start; flex-direction:column; padding:10px 18px 0; gap:10px;
+    }
+    .flow-player button { touch-action:manipulation; }
+    .flow-player + span { min-height:4.5em; }
+  }
+  @media screen and (max-width:380px) {
+    .flow-player + span { min-height:6em; }
+  }
+  @media print {
+    .home .flow-summary { display:block; }
+    .flow-player,.flow-player + span,.flow-dot { display:none !important; }
+  }
+</style>
+<style id="diagram-styles">
+/* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+  /* Flow diagram labels and connectors. */
+  .d-title { fill: var(--fg); }
+  .d-tile-b.now { stroke: var(--gw); stroke-width: 1.6; }
+  .d-head.now { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: var(--gw); }
+  .d-ico.now { color: var(--gw); }
+  .d-grp.now { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-pill.now { stroke: var(--gw); }
+  .d-edge.now, .d-rail.now { stroke: var(--gw); stroke-width: 2; }
+  .d-tile-b.next { stroke: var(--px); stroke-width: 1.6; }
+  .d-head.next { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: var(--px); }
+  .d-ico.next { color: var(--px); }
+  .d-grp.next { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-pill.next { stroke: var(--px); }
+  .d-edge.next, .d-rail.next { stroke: var(--px); stroke-width: 2; }
+  .d-tile-b.w1 { stroke: var(--ks); stroke-width: 1.6; }
+  .d-head.w1 { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: var(--ks); }
+  .d-ico.w1 { color: var(--ks); }
+  .d-grp.w1 { fill: color-mix(in srgb, var(--ks) 8%, var(--canvas)); stroke: var(--ks); }
+  .d-pill.w1 { stroke: var(--ks); }
+  .d-edge.w1, .d-rail.w1 { stroke: var(--ks); stroke-width: 2; }
+  .d-tile-b.w2 { stroke: var(--maas); stroke-width: 1.6; }
+  .d-head.w2 { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: var(--maas); }
+  .d-ico.w2 { color: var(--maas); }
+  .d-grp.w2 { fill: color-mix(in srgb, var(--maas) 8%, var(--canvas)); stroke: var(--maas); }
+  .d-pill.w2 { stroke: var(--maas); }
+  .d-edge.w2, .d-rail.w2 { stroke: var(--maas); stroke-width: 2; }
+  .d-tile-b.w3 { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.w3 { fill: color-mix(in srgb, var(--agc) 13%, var(--panel)); }
+  .d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: var(--agc); }
+  .d-ico.w3 { color: var(--agc); }
+  .d-grp.w3 { fill: color-mix(in srgb, var(--agc) 8%, var(--canvas)); stroke: var(--agc); }
+  .d-pill.w3 { stroke: var(--agc); }
+  .d-edge.w3, .d-rail.w3 { stroke: var(--agc); stroke-width: 2; }
+  .d-tile-b.w4 { stroke: var(--gc); stroke-width: 1.6; }
+  .d-head.w4 { fill: color-mix(in srgb, var(--gc) 15%, var(--panel)); }
+  .d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: var(--gc); }
+  .d-ico.w4 { color: var(--gc); }
+  .d-grp.w4 { fill: color-mix(in srgb, var(--gc) 8%, var(--canvas)); stroke: var(--gc); }
+  .d-pill.w4 { stroke: var(--gc); }
+  .d-edge.w4, .d-rail.w4 { stroke: var(--gc); stroke-width: 2; }
+
+  .d-track { fill:var(--line); }
+  .d-path-label { font:600 12px var(--sans); letter-spacing:.075em; }
+  .d-path-label.now, .d-node-name.now { fill:var(--gw); }
+  .d-path-label.next, .d-node-name.next { fill:var(--px); }
+  .d-path-name { font:600 16px var(--sans); fill:var(--fg); }
+  .d-node { fill:var(--panel); stroke:var(--line-strong); }
+  .d-node.now { fill:color-mix(in srgb, var(--gw) 6%, var(--panel)); stroke:var(--gw); stroke-width:1.5; }
+  .d-node.next { fill:color-mix(in srgb, var(--px) 6%, var(--panel)); stroke:var(--px); stroke-width:1.5; }
+  .d-node-name { font:600 15px var(--sans); fill:var(--fg); }
+  .d-node-info { font:500 13.5px var(--sans); fill:var(--fg); }
+  .d-path-note { font:500 12px var(--sans); fill:var(--muted); }
+  .d-arrow { fill:none; stroke-linecap:round; stroke-width:1.5; }
+  .d-arrow.request.now { stroke:var(--gw); }
+  .d-arrow.request.next { stroke:var(--px); }
+  .d-arrow.response, .d-arrow.lookup { stroke:var(--fg); }
+  .d-arrow.lookup { stroke-dasharray:3 4; }
+  .d-sequence.now circle { fill:var(--gw); }
+  .d-sequence.next circle { fill:var(--px); }
+  .d-sequence-n { fill:var(--panel); font:700 11.5px var(--sans); }
+  .d-layer { stroke-width:1; }
+  .d-layer.route { fill:color-mix(in srgb, var(--gw) 10%, var(--panel)); stroke:color-mix(in srgb, var(--gw) 37%, var(--panel)); }
+  .d-layer.shield { fill:color-mix(in srgb, var(--gc) 9%, var(--panel)); stroke:color-mix(in srgb, var(--gc) 35%, var(--panel)); }
+  .d-layer.quota { fill:color-mix(in srgb, var(--agc) 9%, var(--panel)); stroke:color-mix(in srgb, var(--agc) 37%, var(--panel)); }
+  .d-layer-title { font:600 14px var(--sans); }
+  .d-layer-detail { font:500 12.5px var(--sans); fill:var(--fg); }
+  .d-layer-title.route { fill:var(--gw); }
+  .d-layer-title.shield { fill:var(--gc); }
+  .d-layer-title.quota { fill:var(--agc); }
+  .d-glyph.route { color:var(--gw); }
+  .d-glyph.shield { color:var(--gc); }
+  .d-glyph.quota { color:var(--agc); }
 </style>
 <style>
   .site-bar {
@@ -177,32 +784,52 @@
   .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
   .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
   .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 480px) {
+    .site-bar .groups { justify-content:space-between; width:100%; font-size:clamp(12px,3.4vw,14px); gap:4px 6px; }
+    .site-bar .controls { justify-content:space-between; gap:6px; width:100%; }
+    .site-bar .switch span { padding:5px clamp(5px,1.7vw,9px); }
+    .site-bar .switch { font-size:12px; }
+    .md-view .md-source { padding:12px; }
+  }
+  @media (max-width: 350px) {
+    .site-bar { padding-inline:max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+    .site-bar .groups { column-gap:4px; letter-spacing:-.01em; }
+    .site-bar .group { font-size:12px; column-gap:12px; }
+  }
   .md-view {
     max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
     font-family: var(--sans);
   }
-  .md-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .md-copy { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
-  .md-copy:hover { background: var(--code-bg); }
-  .md-copy:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-images { display:flex; gap:6px; font-size:14px; align-items:center; cursor:pointer; }
+  .md-images input { accent-color:var(--gw); }
+  .md-figure, .md-view:has(.md-images input:not(:checked)) .md-embed { display:none; }
+  .md-view:has(.md-images input:checked) .md-ref { display:none; }
+  .md-view:has(.md-images input:checked) .md-figure { display:block; overflow-x:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; }
+  .md-figure img { display:block; width:100%; min-width:820px; }
+  .md-tools { display: flex; flex-wrap:wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy, .md-embed { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover, .md-embed:hover { background: var(--code-bg); }
+  .md-copy:focus-visible, .md-embed:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
   .md-status { font-size: 13px; color: var(--muted); }
   .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .pages a { color: inherit; text-underline-offset: 3px; }
-  .pages h3 { font-size: 17px; }
-  .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
 </style>
 </head>
 <body>
 <div class="site-bar">
   <nav class="groups" aria-label="Sections">
     <a href="index.html" aria-current="page">Overview</a>
-    <a href="decision.html">Decision record</a>
-    <a href="components.html">Component map</a>
-    <a href="migration.html">Migration</a>
+    <a href="decision.html">Integration</a>
+    <a href="migration-adr.html">Migration</a>
+    <a href="context.html">Analysis</a>
+    <a href="acceptance.html">Testing</a>
   </nav>
   <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
     <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
       <label><input type="radio" name="theme" value="system"><span>System</span></label>
       <label><input type="radio" name="theme" value="light"><span>Light</span></label>
@@ -211,86 +838,769 @@
   </div>
 </div>
 
-<div class="page">
-
+<div class="page home">
 <header class="prose">
-  <h1>KServe, MaaS and Praxis integration</h1>
-  <p class="lede">How a KServe <code>LLMInferenceService</code> that is published through MaaS is served when the data plane moves from Gateway API on Istio to Praxis: the decision, the alternatives and the context. A component map describes MaaS, KServe, ai-gateway-controller and Praxis as they are today.</p>
+  <h1>KServe, MaaS and Praxis</h1>
+  <p class="lede">Standalone Praxis would simplify how MaaS implements and operates model routing and policy enforcement. Moving those decisions out of Envoy’s filter chain would let platform teams upgrade the Gateway with less risk of disrupting inference.</p>
 </header>
-
-<section class="pages">
+<section class="comparison">
   <div class="prose">
-    <h2>Decision record</h2>
-    <p>How a model published through MaaS is served once Praxis is the proxy, and the options that were considered.</p>
+    <h2>Inference request and response</h2>
+    <p><a href="context.html#why-standalone-praxis">Why Praxis?</a> <a href="walkthrough.html">Migration walkthrough</a></p>
   </div>
-  <div class="prose">
-    <h3><a href="decision.html">Decision</a></h3>
-    <p>The decision: <code>MaaSModelRef</code> stays the object users write, KServe publishes the backend in status, and MaaS writes the routing into the tenant's <code>Proxy</code>. What it gains, what it costs and what changes in KServe and MaaS.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="alternatives.html">Alternatives</a></h3>
-    <p>The options that were considered and not preferred, with the custom resources of each: which one references which, which one owns which, and which controller writes each.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="context.html">Context</a></h3>
-    <p>How a request reaches the model today and with Praxis, what the move exposes in the integration between MaaS and KServe, and what Praxis supports of Gateway API.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="modes.html">Modes</a></h3>
-    <p>The request path in each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with <code>ext_proc</code> servers, the drafts, and Praxis as the proxy. Which component wires each step, and what the move from Envoy to Praxis means for the objects that configure Istio.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="doc-edition.html">Doc edition</a></h3>
-    <p>The decision in the format of an Open Data Hub architecture decision record, for pasting into a doc. It leaves out the code references, the state of Praxis and the migration.</p>
+  <figure>
+    <div class="scroll">
+      <svg data-figure="overview" viewBox="0 0 1040 516" role="img" aria-label="In 3.6, Envoy selects a model HTTPRoute. Kuadrant applies the Gateway AuthPolicy and the model route’s TokenRateLimitPolicy. In the proposal, one tenant HTTPRoute forwards to Praxis. Praxis selects the model and enforces the tenant policy. The endpoint picker returns a worker address to the calling proxy. The response streams back through the same proxies to the client.">
+        <defs>
+        <marker id="path-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="path-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="path-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="path-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="path-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="path-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="path-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="path-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="path-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        <symbol id="path-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+        <symbol id="path-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+        <symbol id="path-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+        <symbol id="path-i-quota" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13a7 7 0 1 1 14 0M9 12l4-5M3 9l1.6.7M9 4v2"/><circle cx="9" cy="12" r="1.5"/></symbol>
+        </defs>
+        <line class="d-rule" x1="520" y1="17" x2="520" y2="499"/>
+        <g data-path="now" transform="translate(24 0)">
+        <text class="d-path-label now" x="0" y="27" text-anchor="start">RHOAI 3.6</text>
+        <text class="d-path-name" x="106" y="28" text-anchor="start">Envoy + ExtProc</text>
+        <g transform="translate(157 66)">
+        <rect class="d-node" x="-57.0" y="-18" width="114" height="36" rx="9"/>
+        <text class="d-node-name" x="0" y="5" text-anchor="middle">Client</text>
+        </g>
+        <path class="d-arrow request now" data-leg="ingress" d="M147 87L147 121" marker-end="url(#path-ah-now)"/>
+        <path class="d-arrow response " data-leg="client" d="M167 121L167 87" marker-end="url(#path-ah)"/>
+        <g class="d-sequence now" data-sequence="1"><circle cx="58" cy="104" r="9"/>
+        <text class="d-sequence-n" x="58" y="108" text-anchor="middle">1</text>
+        </g>
+        <text class="d-path-note" x="73" y="108" text-anchor="start">Request</text>
+        <g class="d-sequence now" data-sequence="5"><circle cx="193" cy="104" r="9"/>
+        <text class="d-sequence-n" x="193" y="108" text-anchor="middle">5</text>
+        </g>
+        <text class="d-path-note" x="208" y="108" text-anchor="start">Stream</text>
+        <g data-focus="routing">
+        <rect class="d-node now" x="0" y="124" width="314" height="310" rx="12"/>
+        <g class="d-sequence now" data-sequence="2"><circle cx="20" cy="143" r="9"/>
+        <text class="d-sequence-n" x="20" y="147" text-anchor="middle">2</text>
+        </g>
+        <text class="d-node-name now" x="157" y="148" text-anchor="middle">Gateway · Envoy</text>
+        </g>
+        <g data-focus="routing">
+        <text class="d-node-name" x="157" y="187" text-anchor="middle">ExtProc · two stages</text>
+        <text class="d-node-info" x="157" y="206" text-anchor="middle">Extract model ID and prepare payload</text>
+        </g>
+        <g data-focus="routing" data-layer="route" transform="translate(10 219)">
+        <rect class="d-layer route" width="294" height="46" rx="6"/>
+        <use class="d-glyph route" href="#path-i-route" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title route" x="40" y="19" text-anchor="start">Per-model HTTPRoute</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Model header selects the pool</text>
+        </g>
+        <g data-focus="policy">
+        <text class="d-node-name" x="157" y="314" text-anchor="middle">Kuadrant</text>
+        </g>
+        <g data-focus="policy" data-layer="shield" transform="translate(10 324)">
+        <rect class="d-layer shield" width="294" height="46" rx="6"/>
+        <use class="d-glyph shield" href="#path-i-shield" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title shield" x="40" y="19" text-anchor="start">AuthPolicy</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Gateway · Authorino</text>
+        </g>
+        <g data-focus="policy" data-layer="quota" transform="translate(10 377)">
+        <rect class="d-layer quota" width="294" height="46" rx="6"/>
+        <use class="d-glyph quota" href="#path-i-quota" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title quota" x="40" y="19" text-anchor="start">TokenRateLimitPolicy</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Model HTTPRoute · Limitador</text>
+        </g>
+        <path class="d-arrow lookup " data-leg="select" d="M317 278L374 278" marker-end="url(#path-ah)"/>
+        <path class="d-arrow lookup " data-leg="address" d="M374 294L317 294" marker-end="url(#path-ah)"/>
+        <text class="d-path-note" x="345.5" y="266" text-anchor="middle">gRPC</text>
+        <text class="d-path-note" x="345.5" y="313" text-anchor="middle">Address</text>
+        <g transform="translate(423.0 286)" data-focus="picker">
+        <rect class="d-node" x="-46.0" y="-18" width="92" height="36" rx="9"/>
+        <g class="d-sequence now" data-sequence="3"><circle cx="-31.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-31.0" y="4" text-anchor="middle">3</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">EPP</text>
+        </g>
+        <path class="d-arrow request now" data-leg="dispatch" d="M147 437L147 460" marker-end="url(#path-ah-now)"/>
+        <path class="d-arrow response " data-leg="reply" d="M167 460L167 437" marker-end="url(#path-ah)"/>
+        <g transform="translate(157 481)" data-focus="worker">
+        <rect class="d-node" x="-82.0" y="-18" width="164" height="36" rx="9"/>
+        <g class="d-sequence now" data-sequence="4"><circle cx="-67.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-67.0" y="4" text-anchor="middle">4</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">KServe worker</text>
+        </g>
+        </g>
+        <g data-path="next" transform="translate(544 0)">
+        <text class="d-path-label next" x="0" y="27" text-anchor="start">PROPOSED</text>
+        <text class="d-path-name" x="106" y="28" text-anchor="start">Standalone Praxis</text>
+        <g transform="translate(157 66)">
+        <rect class="d-node" x="-57.0" y="-18" width="114" height="36" rx="9"/>
+        <text class="d-node-name" x="0" y="5" text-anchor="middle">Client</text>
+        </g>
+        <path class="d-arrow request next" data-leg="ingress" d="M147 87L147 121" marker-end="url(#path-ah-next)"/>
+        <path class="d-arrow response " data-leg="client" d="M167 121L167 87" marker-end="url(#path-ah)"/>
+        <g class="d-sequence next" data-sequence="1"><circle cx="58" cy="104" r="9"/>
+        <text class="d-sequence-n" x="58" y="108" text-anchor="middle">1</text>
+        </g>
+        <text class="d-path-note" x="73" y="108" text-anchor="start">Request</text>
+        <g class="d-sequence next" data-sequence="5"><circle cx="193" cy="104" r="9"/>
+        <text class="d-sequence-n" x="193" y="108" text-anchor="middle">5</text>
+        </g>
+        <text class="d-path-note" x="208" y="108" text-anchor="start">Stream</text>
+        <g data-focus="routing">
+        <rect class="d-node now" x="0" y="124" width="314" height="94" rx="12"/>
+        <text class="d-node-name now" x="157" y="148" text-anchor="middle">Gateway · Envoy</text>
+        </g>
+        <g data-focus="routing" data-layer="route" transform="translate(10 161)">
+        <rect class="d-layer route" width="294" height="46" rx="6"/>
+        <use class="d-glyph route" href="#path-i-route" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title route" x="40" y="19" text-anchor="start">Catch-all HTTPRoute</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Forwards requests to Praxis</text>
+        </g>
+        <path class="d-arrow request next" data-leg="forward" d="M147 221L147 245" marker-end="url(#path-ah-next)"/>
+        <path class="d-arrow response " data-leg="relay" d="M167 245L167 221" marker-end="url(#path-ah)"/>
+        <g data-focus="routing">
+        <rect class="d-node next" x="0" y="248" width="314" height="186" rx="12"/>
+        <g class="d-sequence next" data-sequence="2"><circle cx="20" cy="267" r="9"/>
+        <text class="d-sequence-n" x="20" y="271" text-anchor="middle">2</text>
+        </g>
+        <text class="d-node-name next" x="157" y="272" text-anchor="middle">Standalone Praxis</text>
+        </g>
+        <g data-focus="routing">
+        <text class="d-node-info" x="157" y="292" text-anchor="middle">Route by model ID in the body</text>
+        </g>
+        <g data-focus="policy">
+        <text class="d-node-name" x="157" y="314" text-anchor="middle">Praxis Policy Engine</text>
+        </g>
+        <g data-focus="policy" data-layer="shield" transform="translate(10 324)">
+        <rect class="d-layer shield" width="294" height="46" rx="6"/>
+        <use class="d-glyph shield" href="#path-i-shield" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title shield" x="40" y="19" text-anchor="start">Model access</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Check the caller’s subscription</text>
+        </g>
+        <g data-focus="policy" data-layer="quota" transform="translate(10 377)">
+        <rect class="d-layer quota" width="294" height="46" rx="6"/>
+        <use class="d-glyph quota" href="#path-i-quota" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title quota" x="40" y="19" text-anchor="start">Token limit</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Check balance and record usage</text>
+        </g>
+        <path class="d-arrow lookup " data-leg="select" d="M317 278L374 278" marker-end="url(#path-ah)"/>
+        <path class="d-arrow lookup " data-leg="address" d="M374 294L317 294" marker-end="url(#path-ah)"/>
+        <text class="d-path-note" x="345.5" y="266" text-anchor="middle">gRPC</text>
+        <text class="d-path-note" x="345.5" y="313" text-anchor="middle">Address</text>
+        <g transform="translate(423.0 286)" data-focus="picker">
+        <rect class="d-node" x="-46.0" y="-18" width="92" height="36" rx="9"/>
+        <g class="d-sequence next" data-sequence="3"><circle cx="-31.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-31.0" y="4" text-anchor="middle">3</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">EPP</text>
+        </g>
+        <path class="d-arrow request next" data-leg="dispatch" d="M147 437L147 460" marker-end="url(#path-ah-next)"/>
+        <path class="d-arrow response " data-leg="reply" d="M167 460L167 437" marker-end="url(#path-ah)"/>
+        <g transform="translate(157 481)" data-focus="worker">
+        <rect class="d-node" x="-82.0" y="-18" width="164" height="36" rx="9"/>
+        <g class="d-sequence next" data-sequence="4"><circle cx="-67.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-67.0" y="4" text-anchor="middle">4</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">KServe worker</text>
+        </g>
+        </g>
+      </svg>
+      <svg viewBox="0 0 416 1032" role="img" aria-label="In 3.6, Envoy selects a model HTTPRoute. Kuadrant applies the Gateway AuthPolicy and the model route’s TokenRateLimitPolicy. In the proposal, one tenant HTTPRoute forwards to Praxis. Praxis selects the model and enforces the tenant policy. The endpoint picker returns a worker address to the calling proxy. The response streams back through the same proxies to the client.">
+        <defs>
+        <marker id="path-small-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="path-small-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+        <filter id="path-small-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+        <symbol id="path-small-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="path-small-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+        <symbol id="path-small-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+        <symbol id="path-small-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+        <symbol id="path-small-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+        <symbol id="path-small-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+        <symbol id="path-small-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+        <symbol id="path-small-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+        <symbol id="path-small-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+        <symbol id="path-small-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+        <symbol id="path-small-i-quota" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13a7 7 0 1 1 14 0M9 12l4-5M3 9l1.6.7M9 4v2"/><circle cx="9" cy="12" r="1.5"/></symbol>
+        </defs>
+        <line class="d-rule" x1="12" y1="516" x2="404" y2="516"/>
+        <g data-path="now" transform="translate(12 0)">
+        <text class="d-path-label now" x="0" y="27" text-anchor="start">RHOAI 3.6</text>
+        <text class="d-path-name" x="106" y="28" text-anchor="start">Envoy + ExtProc</text>
+        <g transform="translate(132 66)">
+        <rect class="d-node" x="-57.0" y="-18" width="114" height="36" rx="9"/>
+        <text class="d-node-name" x="0" y="5" text-anchor="middle">Client</text>
+        </g>
+        <path class="d-arrow request now" data-leg="ingress" d="M122 87L122 121" marker-end="url(#path-small-ah-now)"/>
+        <path class="d-arrow response " data-leg="client" d="M142 121L142 87" marker-end="url(#path-small-ah)"/>
+        <g class="d-sequence now" data-sequence="1"><circle cx="33" cy="104" r="9"/>
+        <text class="d-sequence-n" x="33" y="108" text-anchor="middle">1</text>
+        </g>
+        <text class="d-path-note" x="48" y="108" text-anchor="start">Request</text>
+        <g class="d-sequence now" data-sequence="5"><circle cx="168" cy="104" r="9"/>
+        <text class="d-sequence-n" x="168" y="108" text-anchor="middle">5</text>
+        </g>
+        <text class="d-path-note" x="183" y="108" text-anchor="start">Stream</text>
+        <g data-focus="routing">
+        <rect class="d-node now" x="0" y="124" width="264" height="310" rx="12"/>
+        <g class="d-sequence now" data-sequence="2"><circle cx="20" cy="143" r="9"/>
+        <text class="d-sequence-n" x="20" y="147" text-anchor="middle">2</text>
+        </g>
+        <text class="d-node-name now" x="132" y="148" text-anchor="middle">Gateway · Envoy</text>
+        </g>
+        <g data-focus="routing">
+        <text class="d-node-name" x="132" y="187" text-anchor="middle">ExtProc · two stages</text>
+        <text class="d-node-info" x="132" y="206" text-anchor="middle">Extract model ID and prepare payload</text>
+        </g>
+        <g data-focus="routing" data-layer="route" transform="translate(10 219)">
+        <rect class="d-layer route" width="244" height="46" rx="6"/>
+        <use class="d-glyph route" href="#path-small-i-route" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title route" x="40" y="19" text-anchor="start">Per-model HTTPRoute</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Model header selects the pool</text>
+        </g>
+        <g data-focus="policy">
+        <text class="d-node-name" x="132" y="314" text-anchor="middle">Kuadrant</text>
+        </g>
+        <g data-focus="policy" data-layer="shield" transform="translate(10 324)">
+        <rect class="d-layer shield" width="244" height="46" rx="6"/>
+        <use class="d-glyph shield" href="#path-small-i-shield" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title shield" x="40" y="19" text-anchor="start">AuthPolicy</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Gateway · Authorino</text>
+        </g>
+        <g data-focus="policy" data-layer="quota" transform="translate(10 377)">
+        <rect class="d-layer quota" width="244" height="46" rx="6"/>
+        <use class="d-glyph quota" href="#path-small-i-quota" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title quota" x="40" y="19" text-anchor="start">TokenRateLimitPolicy</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Model HTTPRoute · Limitador</text>
+        </g>
+        <path class="d-arrow lookup " data-leg="select" d="M267 278L313 278" marker-end="url(#path-small-ah)"/>
+        <path class="d-arrow lookup " data-leg="address" d="M313 294L267 294" marker-end="url(#path-small-ah)"/>
+        <text class="d-path-note" x="290.0" y="266" text-anchor="middle">gRPC</text>
+        <text class="d-path-note" x="290.0" y="313" text-anchor="middle">Address</text>
+        <g transform="translate(354.0 286)" data-focus="picker">
+        <rect class="d-node" x="-38.0" y="-18" width="76" height="36" rx="9"/>
+        <g class="d-sequence now" data-sequence="3"><circle cx="-23.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-23.0" y="4" text-anchor="middle">3</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">EPP</text>
+        </g>
+        <path class="d-arrow request now" data-leg="dispatch" d="M122 437L122 460" marker-end="url(#path-small-ah-now)"/>
+        <path class="d-arrow response " data-leg="reply" d="M142 460L142 437" marker-end="url(#path-small-ah)"/>
+        <g transform="translate(132 481)" data-focus="worker">
+        <rect class="d-node" x="-82.0" y="-18" width="164" height="36" rx="9"/>
+        <g class="d-sequence now" data-sequence="4"><circle cx="-67.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-67.0" y="4" text-anchor="middle">4</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">KServe worker</text>
+        </g>
+        </g>
+        <g data-path="next" transform="translate(12 516)">
+        <text class="d-path-label next" x="0" y="27" text-anchor="start">PROPOSED</text>
+        <text class="d-path-name" x="106" y="28" text-anchor="start">Standalone Praxis</text>
+        <g transform="translate(132 66)">
+        <rect class="d-node" x="-57.0" y="-18" width="114" height="36" rx="9"/>
+        <text class="d-node-name" x="0" y="5" text-anchor="middle">Client</text>
+        </g>
+        <path class="d-arrow request next" data-leg="ingress" d="M122 87L122 121" marker-end="url(#path-small-ah-next)"/>
+        <path class="d-arrow response " data-leg="client" d="M142 121L142 87" marker-end="url(#path-small-ah)"/>
+        <g class="d-sequence next" data-sequence="1"><circle cx="33" cy="104" r="9"/>
+        <text class="d-sequence-n" x="33" y="108" text-anchor="middle">1</text>
+        </g>
+        <text class="d-path-note" x="48" y="108" text-anchor="start">Request</text>
+        <g class="d-sequence next" data-sequence="5"><circle cx="168" cy="104" r="9"/>
+        <text class="d-sequence-n" x="168" y="108" text-anchor="middle">5</text>
+        </g>
+        <text class="d-path-note" x="183" y="108" text-anchor="start">Stream</text>
+        <g data-focus="routing">
+        <rect class="d-node now" x="0" y="124" width="264" height="94" rx="12"/>
+        <text class="d-node-name now" x="132" y="148" text-anchor="middle">Gateway · Envoy</text>
+        </g>
+        <g data-focus="routing" data-layer="route" transform="translate(10 161)">
+        <rect class="d-layer route" width="244" height="46" rx="6"/>
+        <use class="d-glyph route" href="#path-small-i-route" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title route" x="40" y="19" text-anchor="start">Catch-all HTTPRoute</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Forwards requests to Praxis</text>
+        </g>
+        <path class="d-arrow request next" data-leg="forward" d="M122 221L122 245" marker-end="url(#path-small-ah-next)"/>
+        <path class="d-arrow response " data-leg="relay" d="M142 245L142 221" marker-end="url(#path-small-ah)"/>
+        <g data-focus="routing">
+        <rect class="d-node next" x="0" y="248" width="264" height="186" rx="12"/>
+        <g class="d-sequence next" data-sequence="2"><circle cx="20" cy="267" r="9"/>
+        <text class="d-sequence-n" x="20" y="271" text-anchor="middle">2</text>
+        </g>
+        <text class="d-node-name next" x="132" y="272" text-anchor="middle">Standalone Praxis</text>
+        </g>
+        <g data-focus="routing">
+        <text class="d-node-info" x="132" y="292" text-anchor="middle">Route by model ID in the body</text>
+        </g>
+        <g data-focus="policy">
+        <text class="d-node-name" x="132" y="314" text-anchor="middle">Praxis Policy Engine</text>
+        </g>
+        <g data-focus="policy" data-layer="shield" transform="translate(10 324)">
+        <rect class="d-layer shield" width="244" height="46" rx="6"/>
+        <use class="d-glyph shield" href="#path-small-i-shield" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title shield" x="40" y="19" text-anchor="start">Model access</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Check the caller’s subscription</text>
+        </g>
+        <g data-focus="policy" data-layer="quota" transform="translate(10 377)">
+        <rect class="d-layer quota" width="244" height="46" rx="6"/>
+        <use class="d-glyph quota" href="#path-small-i-quota" x="9" y="12" width="22" height="22"/>
+        <text class="d-layer-title quota" x="40" y="19" text-anchor="start">Token limit</text>
+        <text class="d-layer-detail" x="40" y="35" text-anchor="start">Check balance and record usage</text>
+        </g>
+        <path class="d-arrow lookup " data-leg="select" d="M267 278L313 278" marker-end="url(#path-small-ah)"/>
+        <path class="d-arrow lookup " data-leg="address" d="M313 294L267 294" marker-end="url(#path-small-ah)"/>
+        <text class="d-path-note" x="290.0" y="266" text-anchor="middle">gRPC</text>
+        <text class="d-path-note" x="290.0" y="313" text-anchor="middle">Address</text>
+        <g transform="translate(354.0 286)" data-focus="picker">
+        <rect class="d-node" x="-38.0" y="-18" width="76" height="36" rx="9"/>
+        <g class="d-sequence next" data-sequence="3"><circle cx="-23.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-23.0" y="4" text-anchor="middle">3</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">EPP</text>
+        </g>
+        <path class="d-arrow request next" data-leg="dispatch" d="M122 437L122 460" marker-end="url(#path-small-ah-next)"/>
+        <path class="d-arrow response " data-leg="reply" d="M142 460L142 437" marker-end="url(#path-small-ah)"/>
+        <g transform="translate(132 481)" data-focus="worker">
+        <rect class="d-node" x="-82.0" y="-18" width="164" height="36" rx="9"/>
+        <g class="d-sequence next" data-sequence="4"><circle cx="-67.0" cy="0" r="9"/>
+        <text class="d-sequence-n" x="-67.0" y="4" text-anchor="middle">4</text>
+        </g>
+        <text class="d-node-name" x="9" y="5" text-anchor="middle">KServe worker</text>
+        </g>
+        </g>
+      </svg>
+    </div>
+    <figcaption>In 3.6, MaaS attaches access rules to the Gateway and token limits to each model route. Praxis would enforce both behind one tenant route.</figcaption>
+  </figure>
+  <div class="request-details">
+    <details id="request-routing">
+      <summary>Which component maps the model ID to a backend?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="exchange"><strong>Envoy</strong> <span><span>Request body →</span> <span>← Model header</span></span> <strong>ExtProc</strong></p>
+          <p>A processor extracts <code>llama</code> into a header before Kuadrant checks access. A second processor prepares the upstream request. Envoy matches the model’s HTTPRoute.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="exchange"><strong>Envoy</strong> <span><span>HTTP request →</span></span> <strong>Praxis</strong></p>
+          <p>Envoy forwards the request to Praxis. Praxis reads <code>llama</code> from the body, checks the model policy and selects the backend in the same process.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>Publishing another model changes the <a href="flows.html#model-publication">tenant proxy configuration</a>. The Gateway keeps the same forwarding route.</p></div>
+    </details>
+    <details id="request-policy">
+      <summary>Where do access and token policies apply?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="exchange"><strong>MaaS</strong> <span><span>Gateway policy →</span> <span>Route limit →</span></span> <strong>Kuadrant</strong></p>
+          <p>MaaS targets the Gateway with an <code>AuthPolicy</code> and each model HTTPRoute with a <code>TokenRateLimitPolicy</code>. Authorino checks access. Limitador enforces the subscription limit.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="exchange"><strong>MaaS</strong> <span><span>Tenant policy →</span></span> <strong>Praxis</strong></p>
+          <p>The Praxis Policy Engine reads the tenant <code>Policy</code> to check access and quota for <code>llama</code>. The Gateway forwards requests to Praxis through a single HTTPRoute.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>During migration, the <a href="cutover.html#policy-selection-on-one-listener">old route’s limit can still apply</a> to forwarded requests. Verify that <a href="migration.html#token-limits-during-a-tenant-switch">each billable request is charged once</a>.</p></div>
+    </details>
+    <details id="request-picker">
+      <summary>Who calls the endpoint picker (EPP)?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="exchange"><strong>Envoy</strong> <span><span>gRPC request →</span> <span>← Worker address</span></span> <strong>KServe EPP</strong></p>
+          <p>Istio configures Envoy to call the picker for the InferencePool named by the model route.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="exchange"><strong>Praxis</strong> <span><span>gRPC request →</span> <span>← Worker address</span></span> <strong>KServe EPP</strong></p>
+          <p>Praxis calls the same picker using the backend information KServe publishes in service status.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>KServe keeps the pool and scheduling logic. The picker still uses the <code>ext_proc</code> protocol. Praxis must <a href="flows.html#controller-dependencies">verify the picker’s identity</a>.</p></div>
+    </details>
+    <details id="request-worker">
+      <summary>Where does the response stream?</summary>
+      <div class="flow-pair">
+        <div>
+          <h3>RHOAI 3.6</h3>
+          <p class="stream"><strong>Worker</strong> → <strong>Envoy</strong> → <strong>Client</strong></p>
+          <p>Envoy connects to the selected worker and streams the response to the client. The original path must settle final token usage.</p>
+        </div>
+        <div>
+          <h3>Standalone Praxis</h3>
+          <p class="stream"><strong>Worker</strong> → <strong>Praxis</strong> → <strong>Envoy</strong> → <strong>Client</strong></p>
+          <p>Praxis streams the worker’s response back to the same ingress Envoy that received the client request. The Praxis Policy Engine must account for usage.</p>
+        </div>
+      </div>
+      <div class="flow-result"><p>Praxis adds a proxy hop. During a switch, <a href="cutover.html#longer-drain-on-one-listener">stream completion and final accounting</a> both need verification on the path that accepted the request.</p></div>
+    </details>
+    <details id="request-flow">
+      <summary>Full request flow</summary>
+      <div class="scroll">
+        <svg data-figure="requests" viewBox="0 0 1040 582" role="img" aria-label="In RHOAI 3.6, Envoy uses external processing and Kuadrant policies, calls the endpoint picker and contacts a worker. In the proposed data plane, Envoy forwards to standalone Praxis, which checks policy, calls the same picker and sends the request to the chosen worker.">
+          <defs>
+          <marker id="rq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+          <marker id="rq-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+          <filter id="rq-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+          <symbol id="rq-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+          <symbol id="rq-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+          <symbol id="rq-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+          <symbol id="rq-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+          <symbol id="rq-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+          <symbol id="rq-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+          <symbol id="rq-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+          <symbol id="rq-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+          <symbol id="rq-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+          <symbol id="rq-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+          </defs>
+          <rect class="d-grp next" x="548" y="250" width="476" height="154" rx="12"/>
+          <rect class="d-grp next" x="548" y="126" width="476" height="92" rx="12"/>
+          <rect class="d-grp now" x="16" y="126" width="476" height="216" rx="12"/>
+          <polyline class="d-edge " points="254.0,72 254.0,126" marker-end="url(#rq-ah)"/>
+          <polyline class="d-edge " points="786.0,72 786.0,126" marker-end="url(#rq-ah)"/>
+          <polyline class="d-edge " points="786.0,218 786.0,250" marker-end="url(#rq-ah)"/>
+          <polyline class="d-edge warn dash" points="480,301.0 520.0,301.0 520.0,363.0 560,363.0" marker-end="url(#rq-ah-warn)"/>
+          <polyline class="d-edge " points="126.5,342 126.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
+          <polyline class="d-edge " points="379.5,342 379.5,464" marker-end="url(#rq-ah)"/>
+          <polyline class="d-edge " points="658.5,404 658.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
+          <polyline class="d-edge " points="911.5,404 911.5,464" marker-end="url(#rq-ah)"/>
+          <text class="d-title now" x="16" y="20">RHOAI 3.6 DATA PLANE    /    ENVOY + EXTPROC</text>
+          <text class="d-title next" x="548" y="20">PROPOSED DATA PLANE    /    STANDALONE PRAXIS</text>
+          <rect class="d-tile" x="132.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
+          <rect class="d-tile-b" x="132.0" y="36" width="244" height="36" rx="8"/>
+          <text class="d-t" x="254.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
+          <rect class="d-pill " x="203.0" y="90.0" width="102" height="18" rx="9"/>
+          <text class="d-pillt " x="254.0" y="102.6" text-anchor="middle">same public URL</text>
+          <rect class="d-tile" x="664.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
+          <rect class="d-tile-b" x="664.0" y="36" width="244" height="36" rx="8"/>
+          <text class="d-t" x="786.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
+          <rect class="d-pill " x="735.0" y="90.0" width="102" height="18" rx="9"/>
+          <text class="d-pillt " x="786.0" y="102.6" text-anchor="middle">same public URL</text>
+          <rect class="d-tile" x="28" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M28.6 174V158Q28.6 150.6 36 150.6H472Q479.4 150.6 479.4 158V174Z"/>
+          <rect class="d-tile-b " x="28" y="150" width="452" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-route" x="36" y="153" width="18" height="18"/>
+          <text class="d-kind " x="60" y="166.5">Model HTTPRoute</text>
+          <text class="d-own" x="470" y="166" text-anchor="end">KServe</text>
+          <text class="d-s" x="40" y="192">matches the request and names the pool</text>
+          <rect class="d-tile" x="28" y="212" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M28.6 236V220Q28.6 212.6 36 212.6H472Q479.4 212.6 479.4 220V236Z"/>
+          <rect class="d-tile-b " x="28" y="212" width="452" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-shield" x="36" y="215" width="18" height="18"/>
+          <text class="d-kind " x="60" y="228.5">Authorization and limits</text>
+          <text class="d-own" x="470" y="228" text-anchor="end">MaaS</text>
+          <text class="d-s" x="40" y="254">Kuadrant applies Gateway and route policies</text>
+          <rect class="d-tile" x="28" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head warn" d="M28.6 298V282Q28.6 274.6 36 274.6H472Q479.4 274.6 479.4 282V298Z"/>
+          <rect class="d-tile-b warn" x="28" y="274" width="452" height="54" rx="8"/>
+          <use class="d-ico warn" href="#rq-i-ext" x="36" y="277" width="18" height="18"/>
+          <text class="d-kind warn" x="60" y="290.5">Endpoint selection</text>
+          <text class="d-own" x="470" y="290" text-anchor="end">Istio</text>
+          <text class="d-s" x="40" y="316">Envoy asks the picker for a worker</text>
+          <rect class="d-tab now" x="30" y="116" width="186" height="20" rx="5"/>
+          <text class="d-tabt" x="123.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
+          <rect class="d-tile" x="560" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M560.6 174V158Q560.6 150.6 568 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
+          <rect class="d-tile-b " x="560" y="150" width="452" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-route" x="568" y="153" width="18" height="18"/>
+          <text class="d-kind " x="592" y="166.5">Forwarding HTTPRoute</text>
+          <text class="d-own" x="1002" y="166" text-anchor="end">AGC</text>
+          <text class="d-s" x="572" y="192">sends inference requests to the proxy Service</text>
+          <rect class="d-tab next" x="562" y="116" width="186" height="20" rx="5"/>
+          <text class="d-tabt" x="655.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
+          <rect class="d-tile" x="560" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M560.6 298V282Q560.6 274.6 568 274.6H1004Q1011.4 274.6 1011.4 282V298Z"/>
+          <rect class="d-tile-b " x="560" y="274" width="452" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-shield" x="568" y="277" width="18" height="18"/>
+          <text class="d-kind " x="592" y="290.5">Authorization and limits</text>
+          <text class="d-own" x="1002" y="290" text-anchor="end">MaaS</text>
+          <text class="d-s" x="572" y="316">PPE applies the tenant policy for this model</text>
+          <rect class="d-tile" x="560" y="336" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head warn" d="M560.6 360V344Q560.6 336.6 568 336.6H1004Q1011.4 336.6 1011.4 344V360Z"/>
+          <rect class="d-tile-b warn" x="560" y="336" width="452" height="54" rx="8"/>
+          <use class="d-ico warn" href="#rq-i-ext" x="568" y="339" width="18" height="18"/>
+          <text class="d-kind warn" x="592" y="352.5">Endpoint selection</text>
+          <text class="d-own" x="1002" y="352" text-anchor="end">Praxis</text>
+          <text class="d-s" x="572" y="378">Praxis asks the picker for a worker</text>
+          <rect class="d-tab next" x="562" y="240" width="205" height="20" rx="5"/>
+          <text class="d-tabt" x="664.5" y="254" text-anchor="middle">Praxis   /   standalone proxy</text>
+          <rect class="d-pill warn" x="497.0" y="323.0" width="46" height="18" rx="9"/>
+          <text class="d-pillt warn" x="520.0" y="335.6" text-anchor="middle">moves</text>
+          <rect class="d-pill " x="95.0" y="394.0" width="63" height="18" rx="9"/>
+          <text class="d-pillt " x="126.5" y="406.6" text-anchor="middle">1   gRPC</text>
+          <rect class="d-tile" x="16" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M16.6 488V472Q16.6 464.6 24 464.6H229Q236.4 464.6 236.4 472V488Z"/>
+          <rect class="d-tile-b " x="16" y="464" width="221" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-ext" x="24" y="467" width="18" height="18"/>
+          <text class="d-kind " x="48" y="480.5">EPP</text>
+          <text class="d-own" x="227" y="480" text-anchor="end">KServe</text>
+          <text class="d-s" x="28" y="506">selects a pod from the pool</text>
+          <rect class="d-pill " x="325.5" y="394.0" width="108" height="18" rx="9"/>
+          <text class="d-pillt " x="379.5" y="406.6" text-anchor="middle">2   HTTP request</text>
+          <rect class="d-tile" x="267" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M267.6 488V472Q267.6 464.6 275 464.6H484Q491.4 464.6 491.4 472V488Z"/>
+          <rect class="d-tile-b " x="267" y="464" width="225" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-pool" x="275" y="467" width="18" height="18"/>
+          <text class="d-kind " x="299" y="480.5">Worker</text>
+          <text class="d-own" x="482" y="480" text-anchor="end">KServe</text>
+          <text class="d-s" x="279" y="506">serves the model</text>
+          <rect class="d-pill " x="627.0" y="425.0" width="63" height="18" rx="9"/>
+          <text class="d-pillt " x="658.5" y="437.6" text-anchor="middle">1   gRPC</text>
+          <rect class="d-tile" x="548" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M548.6 488V472Q548.6 464.6 556 464.6H761Q768.4 464.6 768.4 472V488Z"/>
+          <rect class="d-tile-b " x="548" y="464" width="221" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-ext" x="556" y="467" width="18" height="18"/>
+          <text class="d-kind " x="580" y="480.5">EPP</text>
+          <text class="d-own" x="759" y="480" text-anchor="end">KServe</text>
+          <text class="d-s" x="560" y="506">selects a pod from the pool</text>
+          <rect class="d-pill " x="857.5" y="425.0" width="108" height="18" rx="9"/>
+          <text class="d-pillt " x="911.5" y="437.6" text-anchor="middle">2   HTTP request</text>
+          <rect class="d-tile" x="799" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
+          <path class="d-head " d="M799.6 488V472Q799.6 464.6 807 464.6H1016Q1023.4 464.6 1023.4 472V488Z"/>
+          <rect class="d-tile-b " x="799" y="464" width="225" height="54" rx="8"/>
+          <use class="d-ico " href="#rq-i-pool" x="807" y="467" width="18" height="18"/>
+          <text class="d-kind " x="831" y="480.5">Worker</text>
+          <text class="d-own" x="1014" y="480" text-anchor="end">KServe</text>
+          <text class="d-s" x="811" y="506">serves the model</text>
+          <rect class="d-legend" x="16" y="538" width="1008" height="32" rx="8"/>
+          <rect class="d-tile" x="32" y="548.0" width="18" height="12" rx="3"/>
+          <rect class="d-tile-b warn" x="32" y="548.0" width="18" height="12" rx="3"/>
+          <text class="d-lg" x="58" y="557.8">caller of the picker</text>
+          <line class="d-edge " x1="202.0" y1="554.0" x2="232.0" y2="554.0" marker-end="url(#rq-ah)"/>
+          <text class="d-lg" x="240.0" y="557.8">request or picker call</text>
+          <rect class="d-grp " x="395.8" y="548.0" width="18" height="12" rx="3"/>
+          <text class="d-lg" x="421.8" y="557.8">one proxy</text>
+          <text class="d-lg" x="500.9" y="557.8">right label identifies the controller</text>
+        </svg>
+      </div>
+      <p>The picker returns an address. The calling proxy sends the inference request to the worker. For a <a href="flows.html#one-inference-request">model without a picker</a>, it uses the workload Service.</p>
+    </details>
   </div>
 </section>
+<div class="decisions">
+  <div class="prose">
+    <p class="decision-status">Approved</p>
+    <h2><a href="decision.html">KServe integration</a></h2>
+    <p>Model owners keep publishing through <code>MaaSModelRef</code>. KServe reports the backend, MaaS defines policy and the AI Gateway Controller configures routing.</p>
+  </div>
+  <div class="prose">
+    <p class="decision-status">Proposed</p>
+    <h2><a href="migration-adr.html">Tenant migration</a></h2>
+    <p>Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.</p>
+  </div>
+</div>
+<div class="resources">
+  <details>
+    <summary>All documentation</summary>
+    <div class="directory"><div><h3>Integration</h3><ul><li><a href="decision.html">Decision</a></li>
+<li><a href="alternatives.html">Alternatives</a></li>
+<li><a href="doc-edition.html">Integration doc edition</a></li></ul></div>
+<div><h3>Migration</h3><ul><li><a href="migration-adr.html">Migration ADR</a></li>
+<li><a href="walkthrough.html">Walkthrough</a></li>
+<li><a href="api.html">API</a></li>
+<li><a href="flows.html">Flows</a></li>
+<li><a href="migration.html">Procedure</a></li>
+<li><a href="external-models.html">External models</a></li>
+<li><a href="migration-edition.html">Migration doc edition</a></li></ul></div>
+<div><h3>Analysis</h3><ul><li><a href="context.html">Context</a></li>
+<li><a href="modes.html">Data plane modes</a></li>
+<li><a href="components.html">Component map</a></li>
+<li><a href="resources.html">Resources</a></li>
+<li><a href="features.html">Features</a></li>
+<li><a href="code-map.html">Code map</a></li>
+<li><a href="assessment.html">Assessment</a></li></ul></div>
+<div><h3>Testing</h3><ul><li><a href="acceptance.html">Acceptance tests</a></li>
+<li><a href="cutover.html">Spike results</a></li>
+<li><a href="testing.html">Coverage audit</a></li></ul></div></div>
+  </details>
+  <p><a href="cutover.html">Spike results</a></p>
+</div>
+</div>
 
-<section class="pages">
-  <div class="prose">
-    <h2>Component map</h2>
-    <p>MaaS, KServe, ai-gateway-controller and Praxis as they are today.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="components.html">Components</a></h3>
-    <p>The controllers and servers behind a MaaS tenant: who installs which, which Praxis repositories are involved, the processes a request passes and what happens when one of them does not answer.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="resources.html">Resources</a></h3>
-    <p>The custom resources of MaaS, KServe, AGC and odh-model-controller as they are today: who writes which object for a tenant and for a model, which controller reacts to which change, and what one component reads from another without a typed reference.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="features.html">Features</a></h3>
-    <p>The features of KServe, MaaS and AGC that cross a component boundary: where each is configured, which component acts on it, and what is limited or unsupported in the combination today.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="code-map.html">Code map</a></h3>
-    <p>Where to read the code: entry points per repository and, for each flow between MaaS, KServe, AGC and odh-model-controller, the functions to open in order, linked at the commit that was read.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="assessment.html">Assessment</a></h3>
-    <p>An assessment of the architecture as it is today: what holds up, where the components depend on conventions, which objects have more than one writer, and the changes that would remove the most risk.</p>
-  </div>
-</section>
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><button type="button" class="md-embed">Copy with images</button><label class="md-images"><input type="checkbox" checked>Show figures</label><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># KServe, MaaS and Praxis
 
-<section class="pages">
-  <div class="prose">
-    <h2>Migration</h2>
-    <p>The stages of the move to Praxis, the external models, and the behaviour that has to stay the same.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="migration.html">Migration</a></h3>
-    <p>Work in progress: the stages in which a tenant can move to Praxis, what each stage depends on, what can start now in MaaS and KServe, and how each stage is rolled back.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="external-models.html">External models</a></h3>
-    <p>How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.</p>
-  </div>
-  <div class="prose">
-    <h3><a href="testing.html">Testing</a></h3>
-    <p>Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass after the cut-over and why the others fail, and what cannot be tested yet.</p>
-  </div>
-</section>
+Standalone Praxis would simplify how MaaS implements and operates model routing and policy enforcement. Moving those decisions out of Envoy’s filter chain would let platform teams upgrade the Gateway with less risk of disrupting inference.
 
+## Inference request and response
+
+[Why Praxis?](https://bartoszmajsak.github.io/kserve-praxis-integration/context.html#why-standalone-praxis) [Migration walkthrough](https://bartoszmajsak.github.io/kserve-praxis-integration/walkthrough.html)
+
+<span class="md-ref" data-image="overview">![In 3.6, Envoy selects a model HTTPRoute. Kuadrant applies the Gateway AuthPolicy and the model route’s TokenRateLimitPolicy. In the proposal, one tenant HTTPRoute forwards to Praxis. Praxis selects the model and enforces the tenant policy. The endpoint picker returns a worker address to the calling proxy. The response streams back through the same proxies to the client.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/overview.png)</span>
+
+In 3.6, MaaS attaches access rules to the Gateway and token limits to each model route. Praxis would enforce both behind one tenant route.
+
+&lt;details&gt;
+&lt;summary&gt;Which component maps the model ID to a backend?&lt;/summary&gt;
+
+### RHOAI 3.6
+
+- **Envoy** → **ExtProc** (Request body)
+- **ExtProc** → **Envoy** (Model header)
+
+A processor extracts `llama` into a header before Kuadrant checks access. A second processor prepares the upstream request. Envoy matches the model’s HTTPRoute.
+
+### Standalone Praxis
+
+- **Envoy** → **Praxis** (HTTP request)
+
+Envoy forwards the request to Praxis. Praxis reads `llama` from the body, checks the model policy and selects the backend in the same process.
+
+Publishing another model changes the [tenant proxy configuration](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#model-publication). The Gateway keeps the same forwarding route.
+
+&lt;/details&gt;
+
+&lt;details&gt;
+&lt;summary&gt;Where do access and token policies apply?&lt;/summary&gt;
+
+### RHOAI 3.6
+
+- **MaaS** → **Kuadrant** (Gateway policy)
+- **MaaS** → **Kuadrant** (Route limit)
+
+MaaS targets the Gateway with an `AuthPolicy` and each model HTTPRoute with a `TokenRateLimitPolicy`. Authorino checks access. Limitador enforces the subscription limit.
+
+### Standalone Praxis
+
+- **MaaS** → **Praxis** (Tenant policy)
+
+The Praxis Policy Engine reads the tenant `Policy` to check access and quota for `llama`. The Gateway forwards requests to Praxis through a single HTTPRoute.
+
+During migration, the [old route’s limit can still apply](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-selection-on-one-listener) to forwarded requests. Verify that [each billable request is charged once](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch).
+
+&lt;/details&gt;
+
+&lt;details&gt;
+&lt;summary&gt;Who calls the endpoint picker (EPP)?&lt;/summary&gt;
+
+### RHOAI 3.6
+
+- **Envoy** → **KServe EPP** (gRPC request)
+- **KServe EPP** → **Envoy** (Worker address)
+
+Istio configures Envoy to call the picker for the InferencePool named by the model route.
+
+### Standalone Praxis
+
+- **Praxis** → **KServe EPP** (gRPC request)
+- **KServe EPP** → **Praxis** (Worker address)
+
+Praxis calls the same picker using the backend information KServe publishes in service status.
+
+KServe keeps the pool and scheduling logic. The picker still uses the `ext_proc` protocol. Praxis must [verify the picker’s identity](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#controller-dependencies).
+
+&lt;/details&gt;
+
+&lt;details&gt;
+&lt;summary&gt;Where does the response stream?&lt;/summary&gt;
+
+### RHOAI 3.6
+
+**Worker** → **Envoy** → **Client**
+
+Envoy connects to the selected worker and streams the response to the client. The original path must settle final token usage.
+
+### Standalone Praxis
+
+**Worker** → **Praxis** → **Envoy** → **Client**
+
+Praxis streams the worker’s response back to the same ingress Envoy that received the client request. The Praxis Policy Engine must account for usage.
+
+Praxis adds a proxy hop. During a switch, [stream completion and final accounting](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#longer-drain-on-one-listener) both need verification on the path that accepted the request.
+
+&lt;/details&gt;
+
+&lt;details&gt;
+&lt;summary&gt;Full request flow&lt;/summary&gt;
+
+<span class="md-ref" data-image="requests">![The RHOAI 3.6 and proposed MaaS data planes use the same Gateway, endpoint picker and workers.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/requests.png)</span>
+
+The picker returns an address. The calling proxy sends the inference request to the worker. For a [model without a picker](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#one-inference-request), it uses the workload Service.
+
+&lt;/details&gt;
+
+Approved
+
+## [KServe integration](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html)
+
+Model owners keep publishing through `MaaSModelRef`. KServe reports the backend, MaaS defines policy and the AI Gateway Controller configures routing.
+
+Proposed
+
+## [Tenant migration](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html)
+
+Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.
+
+&lt;details&gt;
+&lt;summary&gt;All documentation&lt;/summary&gt;
+
+### Integration
+
+- [Decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html)
+- [Alternatives](https://bartoszmajsak.github.io/kserve-praxis-integration/alternatives.html)
+- [Integration doc edition](https://bartoszmajsak.github.io/kserve-praxis-integration/doc-edition.html)
+
+### Migration
+
+- [Migration ADR](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html)
+- [Walkthrough](https://bartoszmajsak.github.io/kserve-praxis-integration/walkthrough.html)
+- [API](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html)
+- [Flows](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html)
+- [Procedure](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html)
+- [External models](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html)
+- [Migration doc edition](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-edition.html)
+
+### Analysis
+
+- [Context](https://bartoszmajsak.github.io/kserve-praxis-integration/context.html)
+- [Data plane modes](https://bartoszmajsak.github.io/kserve-praxis-integration/modes.html)
+- [Component map](https://bartoszmajsak.github.io/kserve-praxis-integration/components.html)
+- [Resources](https://bartoszmajsak.github.io/kserve-praxis-integration/resources.html)
+- [Features](https://bartoszmajsak.github.io/kserve-praxis-integration/features.html)
+- [Code map](https://bartoszmajsak.github.io/kserve-praxis-integration/code-map.html)
+- [Assessment](https://bartoszmajsak.github.io/kserve-praxis-integration/assessment.html)
+
+### Testing
+
+- [Acceptance tests](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html)
+- [Spike results](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html)
+- [Coverage audit](https://bartoszmajsak.github.io/kserve-praxis-integration/testing.html)
+
+&lt;/details&gt;
+
+[Spike results](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html)
+</pre>
 </div>
 
 <script>
@@ -313,6 +1623,345 @@
     });
     control.hidden = false;
   })();
+
+// Take a static snapshot before the page scripts change the SVG viewBox or
+// highlight a selection. Each image has its own SVG IDs and uses the page theme.
+function markdownFigures(page, view) {
+  const links = [...view.querySelectorAll('.md-ref')];
+  if (!links.length) return;
+  const source = document.getElementById('diagram-styles').textContent;
+  const images = links.map(link => {
+    const svg = page.querySelector('svg[data-figure="' + link.dataset.image + '"]').cloneNode(true);
+    const img = document.createElement('img');
+    img.alt = svg.getAttribute('aria-label');
+    const style = document.createElementNS(svg.namespaceURI, 'style');
+    svg.prepend(style);
+    const frame = document.createElement('span');
+    frame.className = 'md-figure';
+    frame.tabIndex = 0;
+    frame.append(img);
+    link.after(frame);
+    return {svg, style, img};
+  });
+  const toggle = view.querySelector('.md-images input');
+  function draw() {
+    if (view.hidden || !toggle.checked) return;
+    const tokens = getComputedStyle(document.documentElement);
+    const rules = source.replace(/var\((--[\w-]+)\)/g, (_, key) => tokens.getPropertyValue(key));
+    for (const {svg, style, img} of images) {
+      if (style.textContent === rules) continue;
+      style.textContent = rules;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    }
+  }
+  toggle.addEventListener('change', draw);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, {attributeFilter: ['data-theme']});
+  return draw;
+}
+
+// PNG data URLs let reviewers paste the Markdown before the figures are published.
+function withEmbeddedFigures(source) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  return Array.from(source.childNodes, node => {
+    if (!node.classList?.contains('md-ref')) return node.textContent;
+    const img = node.nextElementSibling.querySelector('img');
+    if (!img.naturalWidth) throw new Error('Figure has not finished loading');
+    canvas.width = 1560;
+    canvas.height = Math.round(canvas.width * img.naturalHeight / img.naturalWidth);
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel');
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return node.textContent.replace(/https:.*\.png/, canvas.toDataURL('image/png'));
+  }).join('');
+}
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    var draw = markdownFigures(page, view);
+    function show(name, updateUrl = true) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      if (markdown && draw) draw();
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      if (!updateUrl) return;
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    async function copy(embedded) {
+      try {
+        const value = embedded ? withEmbeddedFigures(source) : source.textContent;
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const text = document.createElement("textarea");
+          text.value = value;
+          document.body.append(text);
+          text.select();
+          try {
+            if (!document.execCommand("copy")) throw new Error();
+          } finally {
+            text.remove();
+          }
+        }
+        status.textContent = embedded ? "Copied with embedded PNGs" : "Copied";
+      } catch {
+        status.textContent = "Could not copy. Try again or select the source text.";
+      }
+    }
+    view.querySelector(".md-copy").addEventListener("click", () => copy(false));
+    view.querySelector(".md-embed")?.addEventListener("click", () => copy(true));
+    control.hidden = false;
+    function fromHash() {
+      show(location.hash === "#markdown" ? "markdown" : "page", false);
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+  })();
+
+// Both paths share a timeline. A forwarding leg exists only on the Praxis path.
+// The times set the reading pace and do not represent measured latency.
+function createFlowPlayback(figure, closeDetails) {
+  const steps = [
+    {ms: 2300, legs: ['ingress'],
+      text: 'The client requests llama at the tenant URL. Both paths start at the Gateway’s Envoy.'},
+    {ms: 3200, legs: ['forward'],
+      text: 'In 3.6, Kuadrant checks access at the Gateway and quota on the model route. The proposed catch-all sends both decisions to Praxis.'},
+    {ms: 3300, legs: ['select', 'address'],
+      text: 'Envoy calls the endpoint picker (EPP) in 3.6. Praxis calls the same picker in the proposal. It returns a worker address over gRPC.'},
+    {ms: 2400, legs: ['dispatch'],
+      text: 'The proxy that called the picker connects directly to the selected KServe worker.'},
+    {ms: 3600, legs: ['reply', 'relay', 'client'],
+      text: 'The worker streams back to Envoy, directly in 3.6 and through Praxis in the proposal. Envoy relays the stream to the client.'}
+  ];
+  const caption = figure.querySelector('figcaption');
+  const original = document.createElement('span');
+  original.className = 'flow-summary';
+  original.textContent = caption.textContent;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const paths = [...figure.querySelectorAll('[data-path]')].map(group => {
+    const dot = document.createElementNS(group.namespaceURI, 'circle');
+    dot.setAttribute('class', 'flow-dot');
+    dot.setAttribute('r', '5');
+    group.append(dot);
+    const arrows = new Map([...group.querySelectorAll('[data-leg]')].map(line => [line.dataset.leg, line]));
+    return {group, arrows, dot, legs: []};
+  });
+
+  const controls = document.createElement('div');
+  controls.className = 'flow-player';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Inference flow playback');
+  const message = document.createElement('span');
+  message.setAttribute('role', 'status');
+  caption.replaceChildren(controls, message, original);
+  function button(label, text, action) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.textContent = text;
+    if (label) {
+      element.setAttribute('aria-label', label);
+      element.title = label;
+    }
+    element.addEventListener('click', action);
+    controls.append(element);
+    return element;
+  }
+
+  let step = -1;
+  let elapsed = 0;
+  let frame = null;
+  let previousTime;
+  const play = button('', 'Play flow', toggle);
+  const back = button('Previous step', '‹', () => jump(step - 1));
+  const next = button('Next step', '›', () => jump(step + 1));
+  const reset = button('Reset flow', '↺', () => jump(-1));
+  function updateControls() {
+    const done = step === steps.length - 1 && elapsed >= steps[step].ms;
+    play.textContent = frame !== null ? 'Pause' : done ? 'Replay' : step < 0 ? 'Play flow' : 'Resume';
+    play.classList.toggle('playing', frame !== null);
+    back.disabled = step <= 0;
+    next.disabled = step === steps.length - 1;
+    reset.disabled = step < 0;
+  }
+
+  function enter(index) {
+    step = index;
+    elapsed = 0;
+    const current = steps[step];
+    message.textContent = current ? (step + 1) + ' / ' + steps.length + '  ·  ' + current.text : original.textContent;
+    figure.classList.toggle('show-step', Boolean(current));
+    for (const path of paths) {
+      path.legs = current ? current.legs.map(key => path.arrows.get(key)).filter(Boolean) : [];
+      path.dot.style.display = 'none';
+      for (const line of path.arrows.values()) line.classList.toggle('in-step', path.legs.includes(line));
+      path.group.querySelectorAll('[data-sequence]').forEach(mark => {
+        mark.classList.toggle('in-step', Number(mark.dataset.sequence) === step + 1);
+      });
+    }
+    updateControls();
+  }
+
+  function draw(fraction) {
+    for (const {legs, dot, group} of paths) {
+      if (!legs.length || !group.ownerSVGElement.getClientRects().length) continue;
+      // Traverse the visible arrows in order, holding briefly at each node.
+      const position = Math.min(fraction, 1) * legs.length;
+      const line = legs[Math.floor(position)];
+      const part = position % 1;
+      if (!line || reduced.matches || part < .07 || part > .90) {
+        dot.style.display = 'none';
+        continue;
+      }
+      const point = line.getPointAtLength(line.getTotalLength() * (part - .07) / .83);
+      dot.setAttribute('cx', point.x);
+      dot.setAttribute('cy', point.y);
+      dot.style.display = 'block';
+    }
+  }
+
+  function tick(time) {
+    elapsed += time - previousTime;
+    previousTime = time;
+    if (elapsed >= steps[step].ms) {
+      if (step === steps.length - 1) {
+        draw(1);
+        pause();
+        return;
+      }
+      enter(step + 1);
+    }
+    draw(elapsed / steps[step].ms);
+    frame = requestAnimationFrame(tick);
+  }
+
+  function pause() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    updateControls();
+  }
+
+  function toggle() {
+    if (frame !== null) return pause();
+    closeDetails();
+    if (step < 0 || elapsed >= steps[step].ms) {
+      enter(0);
+      const box = figure.getBoundingClientRect();
+      if (box.height <= innerHeight && (box.top < 0 || box.bottom > innerHeight)) {
+        figure.scrollIntoView({block: 'nearest'});
+      }
+    }
+    previousTime = performance.now();
+    frame = requestAnimationFrame(tick);
+    updateControls();
+  }
+
+  function jump(index) {
+    pause();
+    if (index >= 0) closeDetails();
+    enter(index);
+  }
+
+  figure.addEventListener('click', event => {
+    const badge = event.target.closest('[data-sequence]');
+    if (badge) jump(Number(badge.dataset.sequence) - 1);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  new MutationObserver(() => { if (figure.closest('[hidden]')) pause(); })
+    .observe(figure.closest('.page'), {attributeFilter: ['hidden']});
+  enter(-1);
+  return () => jump(-1);
+}
+// The diagram is complete without scripting. Enhance the native disclosures
+// with a shared set of buttons for both paths and their compact layout.
+(() => {
+  const panel = document.querySelector('.comparison');
+  const figure = panel.querySelector('figure');
+  const details = [...panel.querySelectorAll('.request-details details')];
+  const labels = ['Model routing', 'Access and limits', 'Endpoint picker', 'Response stream', 'Full request flow'];
+  const controls = document.createElement('div');
+  controls.className = 'trace-controls';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Compare request paths');
+  const buttons = details.map((detail, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = labels[i];
+    button.setAttribute('aria-controls', detail.id);
+    button.addEventListener('click', () => select(detail.open ? null : detail));
+    controls.append(button);
+    return button;
+  });
+  figure.after(controls);
+  const resetFlow = createFlowPlayback(figure, () => {
+    if (details.some(detail => detail.open)) select(null);
+  });
+
+  function select(active, updateHash = true) {
+    if (active) resetFlow();
+    details.forEach((detail, i) => {
+      detail.hidden = detail !== active;
+      detail.open = detail === active;
+      buttons[i].setAttribute('aria-expanded', String(detail.open));
+    });
+    figure.dataset.topic = active ? active.id.slice('request-'.length) : '';
+    if (!updateHash) return;
+    const address = location.pathname + location.search + (active ? '#' + active.id : '');
+    try { history.replaceState(null, '', address); } catch { /* Some file URLs restrict history changes. */ }
+    if (active && active.getBoundingClientRect().bottom > innerHeight) {
+      active.scrollIntoView({block: active.offsetHeight > innerHeight ? 'start' : 'nearest'});
+    }
+  }
+
+  function close(detail) {
+    select(null);
+    buttons[details.indexOf(detail)].focus();
+  }
+
+  details.forEach((detail, i) => {
+    detail.querySelector('summary').addEventListener('click', event => {
+      event.preventDefault();
+      close(detail);
+    });
+    if (i === details.length - 1) return;
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.textContent = 'Next · ' + labels[i + 1] + ' →';
+    next.setAttribute('aria-controls', details[i + 1].id);
+    next.addEventListener('click', () => {
+      select(details[i + 1]);
+      details[i + 1].querySelector('summary').focus({preventScroll:true});
+    });
+    detail.querySelector('.flow-result').append(next);
+  });
+
+  // A diagram label and the equivalent keyboard control open the same panel.
+  figure.addEventListener('click', event => {
+    const node = event.target.closest('[data-focus]');
+    if (!node || event.target.closest('[data-sequence]')) return;
+    const id = 'request-' + node.dataset.focus;
+    buttons.find(button => button.getAttribute('aria-controls') === id).click();
+  });
+  panel.addEventListener('keydown', event => {
+    const active = details.find(detail => detail.open);
+    if (event.key !== 'Escape') return;
+    if (active) close(active);
+    else resetFlow();
+  });
+  function fromHash() {
+    select(details.find(detail => '#' + detail.id === location.hash), false);
+  }
+  fromHash();
+  addEventListener('hashchange', fromHash);
+})();
 </script>
 </body>
 </html>

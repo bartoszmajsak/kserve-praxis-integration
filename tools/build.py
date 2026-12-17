@@ -30,7 +30,9 @@ import html2md
 import site_html
 import themes
 from errors import BuildError, require
+from layout import FlowFig
 from figures import FIGURES
+import migration_figures  # register the migration diagrams
 
 ROOT = Path(__file__).resolve().parent.parent
 GENERATED = ("docs", "site", "build/artifact")
@@ -38,119 +40,46 @@ KEPT = "docs/figs/png/"  # rendered by tools/png.py
 STYLE = "src/style.css"
 
 SITE_TITLE = "KServe, MaaS and Praxis integration"
-SITE_LEDE = (
-    "How a KServe `LLMInferenceService` that is published through MaaS is served when the data plane moves "
-    "from Gateway API on Istio to Praxis: the decision, the alternatives and the context. A component map "
-    "describes MaaS, KServe, ai-gateway-controller and Praxis as they are today."
-)
+SITE_LEDE = "Standalone Praxis would simplify how MaaS implements and operates model routing and policy enforcement."
 
 
 class Group(NamedTuple):
     label: str           # in the navigation and on the site index
-    description: str     # one sentence for the site index
-    artifact_title: str  # a fragment is listed by its host on its own, where a one-word title says too little
+    artifact_title: str  # a fragment can be listed by itself
 
 
-DECISION = Group(
-    "Decision record",
-    "How a model published through MaaS is served once Praxis is the proxy, and the options that were considered.",
-    "Praxis {}",
-)
-COMPONENT_MAP = Group(
-    "Component map",
-    "MaaS, KServe, ai-gateway-controller and Praxis as they are today.",
-    "MaaS and KServe {}",
-)
-MIGRATION = Group(
-    "Migration",
-    "The stages of the move to Praxis, the external models, and the behaviour that has to stay the same.",
-    "Praxis {}",
-)
+DECISION = Group("Integration", "Praxis {}")
+MIGRATION = Group("Migration", "Praxis {}")
+ANALYSIS = Group("Analysis", "MaaS and KServe {}")
+TESTING = Group("Testing", "Praxis {}")
 
 
 class Page(NamedTuple):
     name: str         # src/NAME.html
-    description: str  # one sentence for the site index
+    description: str  # page metadata
     group: Group
 
 
 # In the order of the navigation. The pages of a group follow each other.
 PAGES = (
-    Page(
-        "decision",
-        "The decision: `MaaSModelRef` stays the object users write, KServe publishes the backend in "
-        "status, and MaaS writes the routing into the tenant's `Proxy`. What it gains, what it costs and "
-        "what changes in KServe and MaaS.",
-        DECISION,
-    ),
-    Page(
-        "alternatives",
-        "The options that were considered and not preferred, with the custom resources of each: which one "
-        "references which, which one owns which, and which controller writes each.",
-        DECISION,
-    ),
-    Page(
-        "context",
-        "How a request reaches the model today and with Praxis, what the move exposes in the integration "
-        "between MaaS and KServe, and what Praxis supports of Gateway API.",
-        DECISION,
-    ),
-    Page(
-        "modes",
-        "The request path in each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with `ext_proc` "
-        "servers, the drafts, and Praxis as the proxy. Which component wires each step, and what the move from "
-        "Envoy to Praxis means for the objects that configure Istio.",
-        DECISION,
-    ),
-    Page(
-        "components",
-        "The controllers and servers behind a MaaS tenant: who installs which, which Praxis repositories are "
-        "involved, the processes a request passes and what happens when one of them does not answer.",
-        COMPONENT_MAP,
-    ),
-    Page(
-        "resources",
-        "The custom resources of MaaS, KServe, AGC and odh-model-controller as they are today: who writes "
-        "which object for a tenant and for a model, which controller reacts to which change, and what one "
-        "component reads from another without a typed reference.",
-        COMPONENT_MAP,
-    ),
-    Page(
-        "features",
-        "The features of KServe, MaaS and AGC that cross a component boundary: where each is configured, which "
-        "component acts on it, and what is limited or unsupported in the combination today.",
-        COMPONENT_MAP,
-    ),
-    Page(
-        "code-map",
-        "Where to read the code: entry points per repository and, for each flow between MaaS, KServe, AGC and "
-        "odh-model-controller, the functions to open in order, linked at the commit that was read.",
-        COMPONENT_MAP,
-    ),
-    Page(
-        "assessment",
-        "An assessment of the architecture as it is today: what holds up, where the components depend on "
-        "conventions, which objects have more than one writer, and the changes that would remove the most risk.",
-        COMPONENT_MAP,
-    ),
-    Page(
-        "migration",
-        "Work in progress: the stages in which a tenant can move to Praxis, what each stage depends on, what can start "
-        "now in MaaS and KServe, and how each stage is rolled back.",
-        MIGRATION,
-    ),
-    Page(
-        "external-models",
-        "How MaaS external models are routed today, what Praxis offers when it connects to the provider itself, "
-        "and what is undefined. It is a MaaS concern and not part of the decision.",
-        MIGRATION,
-    ),
-    Page(
-        "testing",
-        "Draft: the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass "
-        "after the cut-over and why the others fail, and what cannot be tested yet.",
-        MIGRATION,
-    ),
+    Page("decision", "The approved publication API, backend discovery and controller responsibilities.", DECISION),
+    Page("alternatives", "Other integration options and the resources each controller would own.", DECISION),
+    Page("migration-adr", "Proposed decision, alternatives and unresolved production requirements.", MIGRATION),
+    Page("walkthrough", "Follow a tenant from its Gateway claim to the routing change. Explore the YAML references.", MIGRATION),
+    Page("api", "Tenant intent, Gateway delegation, status conditions and alternatives for shared Gateways.", MIGRATION),
+    Page("flows", "Model and API requests, controller reconciliation, watches and recovery.", MIGRATION),
+    Page("migration", "Rehearsal, listener drain, accounting and rollback for operators.", MIGRATION),
+    Page("external-models", "Provider routing, credentials, admission and checks for mixed tenants.", MIGRATION),
+    Page("context", "Why standalone Praxis, how the request path changes and what the Gateway API Inference Extension still provides.", ANALYSIS),
+    Page("modes", "How Gateway API, Envoy external processing and standalone Praxis route requests.", ANALYSIS),
+    Page("components", "Controllers and servers, their installation and failure behaviour.", ANALYSIS),
+    Page("resources", "Which controllers read, write and watch each resource.", ANALYSIS),
+    Page("features", "Settings and limitations across KServe, MaaS and AGC.", ANALYSIS),
+    Page("code-map", "Repository entry points and call sequences at the revisions reviewed.", ANALYSIS),
+    Page("assessment", "Shared ownership, implicit dependencies and possible improvements.", ANALYSIS),
+    Page("acceptance", "Proposed checks for tenant cutover, route retirement and rollback on the target platform.", TESTING),
+    Page("cutover", "Measured stream completion, policy reloads, counter changes and test limitations.", TESTING),
+    Page("testing", "Historical audit of MaaS test scenarios and gaps in the end-to-end suites.", TESTING),
 )
 
 # Old page name to the page that replaced it.
@@ -161,7 +90,7 @@ REDIRECTS = {"ingress-paths": "decision", "cr-relationships": "alternatives"}
 # address, so there the link points at the published site.
 SITE_URL = "https://bartoszmajsak.github.io/kserve-praxis-integration/"
 RAW_URL = "https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/"
-PAGE_LINK = re.compile(r'href="([a-z0-9-]+)\.html"')
+PAGE_LINK = re.compile(r'href="([a-z0-9-]+)\.html(#[^"]*)?"')
 
 PLACEHOLDER = re.compile(r"^([ \t]*)<!-- figure: ([a-z0-9-]+) -->[ \t]*$", flags=re.M)
 BODY = '<div class="page">'
@@ -202,6 +131,15 @@ def check_classes(page, figs, css):
     require(not missing, f"{page.name}: figure classes without a rule in {STYLE}: {missing}")
 
 
+def inline_figures(body, figures):
+    def render(match):
+        indent, name = match.groups()
+        # Only the first SVG represents the Markdown figure. A compact
+        # alternative for narrow screens may follow in the same placeholder.
+        return figures[name].inline(indent).replace("<svg ", f'<svg data-figure="{name}" ', 1)
+    return PLACEHOLDER.sub(render, body)
+
+
 def portable(markdown):
     """The Markdown of a page for pasting somewhere else: figures as plain PNG images,
     which more places take than SVG, and links to other pages with their full address."""
@@ -210,7 +148,26 @@ def portable(markdown):
         lambda m: f"![{html.unescape(m.group(2))}]({RAW_URL}figs/png/{m.group(1)}.png)",
         markdown,
     )
-    return re.sub(r"\]\(([a-z0-9-]+)\.md\)", lambda m: f"]({SITE_URL}{m.group(1)}.html)", markdown)
+    return re.sub(r"\]\(([a-z0-9-]+)\.md(#[^)]*)?\)", lambda m: f"]({SITE_URL}{m.group(1)}.html{m.group(2) or ''})", markdown)
+
+
+def check_markdown_links(files):
+    """Check relative links after conversion, including the two composed editions."""
+    pages = {Path(path).name: text for path, text in files.items() if path.endswith(".md")}
+    anchors = {}
+    for name, text in pages.items():
+        anchors[name] = set()
+        for heading in re.findall(r"^#{1,6} +(.+)", text, flags=re.M):
+            title = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading)
+            slug = re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+            anchors[name].add(slug)
+
+    for name, text in pages.items():
+        for label, fragment in re.findall(r"\]\(([a-z0-9-]+\.md)?(#[^)]*)?\)", text):
+            target = label or name
+            require(target in pages, f"{name}: no page {target}")
+            if fragment:
+                require(fragment[1:] in anchors[target], f"{name}: no heading {target}{fragment}")
 
 
 def render():
@@ -218,7 +175,11 @@ def render():
     out, placed = {}, {}
     css = (ROOT / STYLE).read_text(encoding="utf-8")
     themes.check_tokens(css)
+    base_css = css
+    css = (css[:css.index(themes.MARKS)] + (ROOT / "src/migration.css").read_text(encoding="utf-8")
+           + themes.marks_css(base_css) + (ROOT / "src/flow-marks.css").read_text(encoding="utf-8"))
     standalone = {theme: themes.standalone_css(css, theme) for theme in themes.THEMES}
+    original = {theme: themes.standalone_css(base_css, theme) for theme in themes.THEMES}
     sources = {page.name: read_source(page) for page in PAGES}
     groups = list(dict.fromkeys(page.group for page in PAGES))
     require(
@@ -243,10 +204,10 @@ def render():
         require(len(set(prefixes)) == len(prefixes), f"{page.name}: two figures share an id prefix: {prefixes}")
         check_classes(page, figs, css)
 
-        body = PLACEHOLDER.sub(lambda m: figs[m.group(2)].inline(m.group(1)), src.body)
+        body = inline_figures(src.body, figs)
         require("<!-- figure:" not in body, f"{page.name}: a figure placeholder has to be on a line of its own")
-        for target in PAGE_LINK.findall(src.body):
-            require(target in sources, f"{page.name}: link to {target}.html, which is not a page")
+        for target, _ in PAGE_LINK.findall(src.body):
+            require(target in sources or target in {"migration-edition", edition.NAME, "index"}, f"{page.name}: link to {target}.html, which is not a page")
 
         alt = {name: FIGURES[name].alt for name in figs}
         try:
@@ -259,7 +220,7 @@ def render():
         head = re.sub(r"<title>.*?</title>", lambda m: f"<title>{title}</title>", src.head, count=1)
         out[f"build/artifact/{page.name}.html"] = (
             f"{head.rstrip()}\n<style>\n{css}</style>\n\n"
-            + PAGE_LINK.sub(lambda m: f'href="{SITE_URL}{m.group(1)}.html"', body)
+            + PAGE_LINK.sub(lambda m: f'href="{SITE_URL}{m.group(1)}.html{m.group(2) or ""}"', body)
         )
         out[f"site/{page.name}.html"] = site_html.document(
             f"{src.title} - {SITE_TITLE}", page.description, src.font_links, css, body, nav, f"{page.name}.html",
@@ -268,24 +229,33 @@ def render():
         for name, fig in figs.items():
             for theme in themes.THEMES:
                 suffix = "" if theme == "light" else f"-{theme}"
-                out[f"docs/figs/{name}{suffix}.svg"] = fig.standalone(standalone[theme], themes.BACKGROUND[theme])
+                colors = standalone if isinstance(fig, FlowFig) else original
+                out[f"docs/figs/{name}{suffix}.svg"] = fig.standalone(colors[theme], themes.BACKGROUND[theme])
 
     unplaced = sorted(set(FIGURES) - set(placed))
     require(not unplaced, f"figures without a placeholder in any page: {unplaced}")
 
-    # The index has no source of its own and no figure, so it takes the layout rules only.
+    # Keep the full directory available without repeating the section descriptions.
     fonts = sources[PAGES[0].name].font_links
-    layout = css[:css.index(themes.MARKS)].rstrip() + "\n"
-    # The doc edition is the decision as one document, so the index lists it with that group.
-    listed = {
-        group: [(f"{p.name}.html", sources[p.name].title, p.description) for p in PAGES if p.group == group]
-        for group in groups
-    }
-    listed[DECISION].append((f"{edition.NAME}.html", edition.LABEL, edition.DESCRIPTION))
-    sections = [(group.label, group.description, entries) for group, entries in listed.items()]
+    listed = {group: links.copy() for group, (_, links) in zip(groups, nav)}
+    listed[DECISION].append((f"{edition.NAME}.html", "Integration doc edition"))
+    listed[MIGRATION].append(("migration-edition.html", "Migration doc edition"))
+    overview = site_html.index_body([(group.label, entries) for group, entries in listed.items()])
+    chart = migration_figures.RequestComparison()
+    overview_css = css + (ROOT / "src/overview.css").read_text(encoding="utf-8")
+    check_classes(Page("index", SITE_LEDE, DECISION), {"overview": chart}, overview_css)
+    for theme in themes.THEMES:
+        suffix = "" if theme == "light" else f"-{theme}"
+        out[f"docs/figs/overview{suffix}.svg"] = chart.standalone(
+            themes.standalone_css(overview_css, theme), themes.BACKGROUND[theme],
+        )
+    charts = {"overview": chart, "requests": FIGURES["requests"].build()}
+    intro = html2md.convert(overview, {"overview": chart.label, "requests": FIGURES["requests"].alt})
+    out["docs/index.md"] = intro
     out["site/index.html"] = site_html.document(
-        SITE_TITLE, SITE_LEDE, fonts, layout,
-        site_html.index_body(SITE_TITLE, SITE_LEDE, sections), nav, site_html.INDEX,
+        SITE_TITLE, SITE_LEDE, fonts, overview_css,
+        inline_figures(overview, charts), nav, site_html.INDEX,
+        markdown=portable(intro),
     )
 
     for old, new in REDIRECTS.items():
@@ -296,18 +266,25 @@ def render():
 
     # The doc edition is composed from the pages, so their figures appear in it a second time.
     # It is listed on the index and not in the navigation, which shows the pages of its group.
-    source = edition.compose({name: src.body for name, src in sources.items()})
-    figs = {name: FIGURES[name].build() for _, name in PLACEHOLDER.findall(source)}
-    try:
-        markdown = html2md.convert(source, {name: FIGURES[name].alt for name in figs})
-    except BuildError as error:
-        raise BuildError(f"{edition.NAME}: {error}") from None
-    out[f"docs/{edition.NAME}.md"] = markdown
-    out[f"site/{edition.NAME}.html"] = site_html.document(
-        f"{edition.TITLE} - {SITE_TITLE}", edition.DESCRIPTION, fonts, css,
-        PLACEHOLDER.sub(lambda m: figs[m.group(2)].inline(m.group(1)), source),
-        nav, f"{edition.NAME}.html", markdown=portable(markdown), group=DECISION.label,
-    )
+    def add_edition(name, title, description, source, group):
+        figs = {key: FIGURES[key].build() for _, key in PLACEHOLDER.findall(source)}
+        try:
+            markdown = html2md.convert(source, {key: FIGURES[key].alt for key in figs})
+        except BuildError as error:
+            raise BuildError(f"{name}: {error}") from None
+        out[f"docs/{name}.md"] = markdown
+        out[f"site/{name}.html"] = site_html.document(
+            f"{title} - {SITE_TITLE}", description, fonts, css,
+            inline_figures(source, figs),
+            nav, f"{name}.html", markdown=portable(markdown), group=group.label,
+        )
+
+    add_edition(edition.NAME, edition.TITLE, edition.DESCRIPTION,
+                edition.compose({name: src.body for name, src in sources.items()}), DECISION)
+    migration = re.sub(r'<section class="record">.*?</section>', '', sources['migration-adr'].body, flags=re.S)
+    add_edition("migration-edition", "Tenant migration ADR", "The proposed migration decision without YAML examples.",
+                migration, MIGRATION)
+    check_markdown_links(out)
     return out
 
 

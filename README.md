@@ -1,42 +1,36 @@
-# kserve-praxis-integration
+# KServe, MaaS and Praxis
 
-How a KServe `LLMInferenceService` that is published through MaaS is served when the data plane moves from Gateway API on Istio to Praxis, written as a decision record, and the scripts that build it.
+[Start with the overview](docs/index.md) or open `site/index.html` in a browser to compare request routing, policy enforcement and endpoint selection.
 
-## Pages
+## Architecture decisions
 
-### Decision record
+- **Approved integration.** The [KServe integration ADR](docs/decision.md) keeps `MaaSModelRef` as the publication API. KServe reports the backend, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. See the [alternatives](docs/alternatives.md).
+- **Proposed migration.** The [migration ADR](docs/migration-adr.md) describes moving an existing tenant to standalone Praxis behind the same Gateway. The [walkthrough](docs/walkthrough.md) connects the tenant request to the Gateway, model publications and routes.
 
-How a model published through MaaS is served once Praxis is the proxy, and the options that were considered.
+Both decisions have short editions for design reviews, one for [integration](docs/doc-edition.md) and one for [migration](docs/migration-edition.md).
 
-- [Decision](docs/decision.md) describes the decision: `MaaSModelRef` stays the object users write, KServe publishes the backend in status, and MaaS writes the routing into the tenant's `Proxy`. It lists what that gains, what it costs and what changes in KServe and MaaS.
-- [Alternatives](docs/alternatives.md) describes the options that were considered and not preferred, with the custom resources of each: which one references which, which one owns which, and which controller writes each.
-- [Context](docs/context.md) covers how a request reaches the model today and with Praxis, what the move exposes in the integration between MaaS and KServe, and what Praxis supports of Gateway API.
-- [Modes](docs/modes.md) follows a request through each data plane mode: Gateway API on Istio, the MaaS tenant Gateway with `ext_proc` servers, the drafts, and Praxis as the proxy. It names the component that wires each step, and what the move from Envoy to Praxis means for the objects that configure Istio.
-- [Doc edition](docs/doc-edition.md) is the decision as one document, in the format of an Open Data Hub architecture decision record, for pasting into a doc. The build composes it from the pages. It leaves out the code references, the state of Praxis and the migration.
+## Migration details
 
-### Component map
+- [API and status](docs/api.md) and [controller responsibilities](docs/flows.md) explain what each controller writes, observes and verifies.
+- [Migration and rollback](docs/migration.md) covers stream completion, token accounting and route retirement. [External models](docs/external-models.md) covers the additional checks for providers in a mixed tenant.
 
-MaaS, KServe, ai-gateway-controller and Praxis as they are today.
+## Analysis
 
-- [Components](docs/components.md) lists the controllers and servers behind a MaaS tenant as they are today: who installs which, which Praxis repositories are involved, the processes a request passes and what happens when one of them does not answer.
-- [Resources](docs/resources.md) covers the custom resources of MaaS, KServe, AGC and odh-model-controller: who writes which object, which controller reacts to which change, and what one component reads from another without a typed reference.
-- [Features](docs/features.md) lists the features that cross a component boundary, where each is configured, which component acts on it and what is limited today.
-- [Code map](docs/code-map.md) gives the entry points per repository and a reading order per flow, linked at the commit that was read.
-- [Assessment](docs/assessment.md) is our judgement of the architecture as it is today: what holds up, where the components depend on conventions, and the changes that would remove the most risk.
+[Why standalone Praxis](docs/context.md#why-standalone-praxis) compares the payload processing calls that would go away with the extra forwarding hop through Praxis. Compare [data plane modes](docs/modes.md), then use the [component map](docs/components.md), [resources](docs/resources.md), [features](docs/features.md) and [code map](docs/code-map.md) to trace the dependencies in the [architecture assessment](docs/assessment.md).
 
-### Migration
+## Testing
 
-The stages of the move to Praxis, the external models, and the behaviour that has to stay the same.
-
-- [Migration](docs/migration.md) is a work in progress. It describes the stages in which a tenant can move, what each stage depends on, what can start now in MaaS and KServe, and how each stage is rolled back.
-- [External models](docs/external-models.md) covers how MaaS external models are routed today, what Praxis offers when it connects to the provider itself, and what is undefined. It is a MaaS concern and not part of the decision.
-- [Testing](docs/testing.md) is a draft. It lists the behaviour that has to stay the same during the migration, how many MaaS e2e tests still pass after the cut-over and why the others fail, and what cannot be tested yet.
+- [Acceptance tests](docs/acceptance.md) define what cutover and rollback must preserve on the target platform.
+- [Spike results](docs/cutover.md) document what the experiments on kind demonstrated and what remains open.
+- [Coverage audit](docs/testing.md) estimates which scenarios the MaaS test suites covered at the revisions reviewed.
 
 ## Reading
 
-The pages are published at https://bartoszmajsak.github.io/kserve-praxis-integration/ with a light and dark theme switch. Every page has a Markdown view with a copy button, for pasting a section somewhere else. Its address ends in `#markdown`.
+The pages are published at https://bartoszmajsak.github.io/kserve-praxis-integration/ with a light and dark theme switch. Every page has a Markdown view at `#markdown`. Figures render from the page itself, including offline. Clear **Show figures** to inspect the image links.
 
-GitHub also renders the Markdown in [`docs/`](docs/), and the figures follow its light or dark theme.
+**Copy Markdown** keeps the published image URLs. Before publication, **Copy with images** embeds PNGs in the Markdown for editors that support data URLs. The files under `docs/` use relative links to the local figures.
+
+The overview numbers the same five steps on both paths. Use **Play flow** to follow the request and response, or select a number to inspect a step. The timing illustrates the order of calls. It gives no estimate of latency. Select a component or topic to compare both paths. The walkthrough connects the corresponding YAML references. GitHub renders static versions of the diagrams and examples in [`docs/`](docs/), and the figures follow its light or dark theme.
 
 [`site/`](site/) is the source of the published pages: standalone HTML that also works from the file system, so you can clone the repository and open `site/index.html` in a browser.
 
@@ -60,11 +54,22 @@ You need Python 3 and `make`. The build uses the standard library only and no ne
 src/                  page sources: an HTML fragment each, with a placeholder per figure
 src/style.css         the stylesheet all pages share, with the colour tokens and the diagram rules
 tools/build.py        what `make build` runs, with the list of pages
-tools/figures.py      the figures, one function each
+src/migration.css     layouts and controls for the overview and migration
+src/flow-marks.css    diagram rules for the migration figures
+src/compare.js        connects the overview to the detailed comparisons
+src/playback.js       plays or steps through the request and response
+src/playback.css      playback controls and active steps
+src/overview.css      styles the request comparison
+src/markdown.js       previews diagrams and embeds them in copied Markdown
+src/reading.js        navigation, code examples and migration steps
+src/bindings.js       links between YAML fields in the walkthrough
+tools/figures.py      integration and component diagrams
+tools/layout.py       layout helpers for request flows
+tools/migration_figures.py  migration diagrams
 tools/figkit.py       drawing primitives for the figures
 tools/themes.py       light and dark colours of the standalone figures
 tools/html2md.py      HTML to Markdown converter
-tools/edition.py      composes the doc edition, an ADR, from sections of the pages
+tools/edition.py      composes the integration ADR from sections of the pages
 tools/png.py          renders the PNG figures and checks that they are current
 tools/site_html.py    standalone HTML documents, navigation, theme switch and Markdown view
 tools/errors.py       the error a failed build check raises

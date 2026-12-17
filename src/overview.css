@@ -1,0 +1,30 @@
+  .d-path-label { font:600 12px var(--sans); letter-spacing:.075em; }
+  .d-path-label.now, .d-node-name.now { fill:var(--gw); }
+  .d-path-label.next, .d-node-name.next { fill:var(--px); }
+  .d-path-name { font:600 16px var(--sans); fill:var(--fg); }
+  .d-node { fill:var(--panel); stroke:var(--line-strong); }
+  .d-node.now { fill:color-mix(in srgb, var(--gw) 6%, var(--panel)); stroke:var(--gw); stroke-width:1.5; }
+  .d-node.next { fill:color-mix(in srgb, var(--px) 6%, var(--panel)); stroke:var(--px); stroke-width:1.5; }
+  .d-node-name { font:600 15px var(--sans); fill:var(--fg); }
+  .d-node-info { font:500 13.5px var(--sans); fill:var(--fg); }
+  .d-path-note { font:500 12px var(--sans); fill:var(--muted); }
+  .d-arrow { fill:none; stroke-linecap:round; stroke-width:1.5; }
+  .d-arrow.request.now { stroke:var(--gw); }
+  .d-arrow.request.next { stroke:var(--px); }
+  .d-arrow.response, .d-arrow.lookup { stroke:var(--fg); }
+  .d-arrow.lookup { stroke-dasharray:3 4; }
+  .d-sequence.now circle { fill:var(--gw); }
+  .d-sequence.next circle { fill:var(--px); }
+  .d-sequence-n { fill:var(--panel); font:700 11.5px var(--sans); }
+  .d-layer { stroke-width:1; }
+  .d-layer.route { fill:color-mix(in srgb, var(--gw) 10%, var(--panel)); stroke:color-mix(in srgb, var(--gw) 37%, var(--panel)); }
+  .d-layer.shield { fill:color-mix(in srgb, var(--gc) 9%, var(--panel)); stroke:color-mix(in srgb, var(--gc) 35%, var(--panel)); }
+  .d-layer.quota { fill:color-mix(in srgb, var(--agc) 9%, var(--panel)); stroke:color-mix(in srgb, var(--agc) 37%, var(--panel)); }
+  .d-layer-title { font:600 14px var(--sans); }
+  .d-layer-detail { font:500 12.5px var(--sans); fill:var(--fg); }
+  .d-layer-title.route { fill:var(--gw); }
+  .d-layer-title.shield { fill:var(--gc); }
+  .d-layer-title.quota { fill:var(--agc); }
+  .d-glyph.route { color:var(--gw); }
+  .d-glyph.shield { color:var(--gc); }
+  .d-glyph.quota { color:var(--agc); }

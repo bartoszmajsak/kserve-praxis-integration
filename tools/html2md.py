@@ -98,8 +98,13 @@ def inline(node):
             parts.append(code("".join(child.children)))
         elif child.tag == "a":
             href = child.attrs.get("href", "")
-            if re.fullmatch(r"[a-z0-9-]+\.html", href):  # another page of this repository
-                href = href[:-len("html")] + "md"
+            page, sep, fragment = href.partition("#")
+            # The interactive YAML tabs share one comparison in the static edition.
+            if fragment in {"scoped-policy", "forwarding-route"}:
+                fragment = "optional-routing-policy" if fragment == "scoped-policy" else "follow-the-references"
+                href = page + sep + fragment
+            if re.fullmatch(r"[a-z0-9-]+\.html", page):
+                href = page.removesuffix(".html") + ".md" + sep + fragment
             parts.append(f"[{inline(child)}]({href})")
         elif child.tag == "strong":
             parts.append(f"**{inline(child)}**")
@@ -110,6 +115,20 @@ def inline(node):
         else:
             raise unknown(child, f"<{child.tag}> inside <{node.tag}>")
     return " ".join("".join(parts).split())
+
+
+def exchange(node):
+    """Write both directions explicitly when the visual layout is unavailable."""
+    left, labels, right = children(node, "strong", "span")
+    result = []
+    for item in children(labels, "span"):
+        label = inline(item)
+        reverse = label.startswith("←")
+        require(reverse or label.endswith("→"), f"line {item.line}: missing direction")
+        sender, receiver = (right, left) if reverse else (left, right)
+        description = label.strip("←→ ")
+        result.append(f"- **{inline(sender)}** → **{inline(receiver)}** ({description})")
+    return "\n".join(result)
 
 
 def block_start(text):
@@ -149,6 +168,23 @@ def html_table(node):
                 rows.append(cells)
     require(head, f"line {node.line}: a pipe table needs a header row")
     return table(head, rows, node.line)
+
+
+def fenced(node):
+    """A `<pre><code class="language-NAME">` block as a fenced code block. The text is
+    taken as it is, so the block starts at the left margin of the source."""
+    parts = [child for child in node.children if isinstance(child, Node) or child.strip()]
+    if len(parts) != 1 or not isinstance(parts[0], Node) or parts[0].tag != "code":
+        raise unknown(node, "a <pre> that is not one <code> element")
+    code_node = parts[0]
+    if any(isinstance(part, Node) for part in code_node.children):
+        raise unknown(code_node, "markup inside <pre><code>")
+    text = "".join(code_node.children).strip("\n")
+    language = next((c[len("language-"):] for c in sorted(code_node.classes) if c.startswith("language-")), "")
+    fence = "```"
+    while fence in text:
+        fence += "`"
+    return f"{fence}{language}\n{text}\n{fence}"
 
 
 def answers(node):
@@ -213,6 +249,8 @@ class Converter:
                 if tag == "h1" and self.eyebrow:
                     out.append(self.eyebrow)
                     self.eyebrow = None
+            elif tag == "p" and "exchange" in classes:
+                out.append(exchange(node))
             elif tag == "p" and "warning" in classes:
                 out.append("> [!WARNING]\n> " + inline(node))
             elif tag == "p" and "src" in classes:
@@ -221,6 +259,10 @@ class Converter:
                 out.append(block_start(inline(node)))
             elif tag == "ul":
                 out.append("\n".join("- " + block_start(inline(li)) for li in children(node, "li")))
+            elif tag == "ol":
+                out.append("\n".join(f"{n}. " + inline(li) for n, li in enumerate(children(node, "li"), 1)))
+            elif tag == "pre":
+                out.append(fenced(node))
             elif tag == "table":
                 out.append(html_table(node))
             elif tag == "details":

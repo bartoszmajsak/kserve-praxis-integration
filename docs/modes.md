@@ -1,14 +1,14 @@
 # Data plane modes
 
-Praxis data plane, repositories read 2026-12-04.
+Analysis, repositories reviewed 2026-12-04.
 
-A request for a model served by KServe reaches the pod on one of three paths today, and Envoy is the proxy on all of them. Praxis is either absent or a server that Envoy calls. The decided arrangement makes Praxis the proxy behind the tenant Gateway, which moves every step that depends on the model out of Envoy and leaves the wiring that was written for Istio without a reader.
+Praxis can run as an external processor that Envoy calls or as a proxy that connects to the backend. The [approved integration](decision.md) puts the proxy behind the tenant Gateway.
 
 | Topic | Summary | Detail |
 |---|---|---|
-| In use today | Envoy is the proxy in every mode | Istio deploys the Envoy of the Gateway, programs it from the HTTPRoute of the model and Envoy connects to the pod. On a MaaS tenant Gateway Praxis is an `ext_proc` server that Envoy calls twice for each request. |
-| Decided | Praxis is the proxy behind the tenant Gateway | The Gateway keeps the hostname and forwards with one route. Authentication, token limits, routing by model name, the call to the EPP and the connection to the pod move into the Praxis proxy of the tenant. |
-| What changes across the stack | The objects that configure Envoy lose their purpose | The per-model HTTPRoute, the `EnvoyFilter`, the `DestinationRule`s and the Kuadrant policies all configure Envoy. Each one is replaced by configuration of the proxy or is no longer needed, and nothing writes route and pool status for KServe. |
+| RHOAI 3.6 | Envoy selects the model route | Two external processing stages handle the payload before and after Kuadrant. Envoy calls the endpoint picker when the route targets an InferencePool. |
+| Praxis behind Envoy | Praxis selects the backend | Envoy forwards to the tenant proxy. Praxis processes the payload, enforces policy and calls the picker when configured. |
+| Praxis as ingress | Praxis accepts client connections | This [separate design](#praxis-in-place-of-the-gateway) removes Envoy from the inference path. The [migration proposal](migration-adr.md) retains it. |
 
 ## The modes
 
@@ -102,7 +102,7 @@ The path of the alternative proposal. One Praxis deployment takes the place of t
 - The per-model token limit has no equivalent yet. It is attached to the HTTPRoute of the model today, and route matching in the policy engine cannot use headers ([`policy#352`](https://github.com/praxis-proxy/policy/issues/352), open, milestone 0.9.0).
 - The draft does not say how Envoy calls the single deployment, or where the filter of the pool runs relative to it. Today that position is set by the `EnvoyFilter` relative to the two payload filters and the Kuadrant filter.
 
-The draft changes the order of the [migration stages](migration.md). There Kuadrant is removed last, after the per-model routes. In the draft Kuadrant is removed first, while the per-model routes and Envoy stay.
+This alternative replaces Kuadrant while Envoy still handles model routing. In the [proposed tenant migration](migration-adr.md), MaaS verifies policy isolation and accounting before a more specific route is removed. Kuadrant must continue to protect requests that still use the original path.
 
 ## Praxis in place of the Gateway
 
@@ -144,7 +144,7 @@ Each object below is written by one component and read by Istio or by Kuadrant, 
 
 ### Differences between the two proxies
 
-- Istio sends configuration to Envoy over xDS. A change of a route does not interrupt requests that are running. A change that rebuilds the listener, which includes an `EnvoyFilter` that adds or removes an HTTP filter, ends the requests that are still open after the drain time. Both were measured, and the numbers are in [Migration](migration.md). Switching a tenant between the modes that keep Envoy changes the filters of its Gateway.
+- Istio sends configuration to Envoy over xDS. The original test with Service backends preserved in-flight requests during route changes. With Kuadrant installed, the same type of edit changed the listener’s filter chain. Both removal and restoration could then interrupt streams at the end of the drain period. See the [measured results](cutover.md#longer-drain-on-one-listener).
 - Praxis reads its configuration from a ConfigMap that is mounted into the pod. A change of a filter chain is reloaded without replacing pods, and it arrives when the kubelet has updated the mounted file. A change of a listener replaces the pods ([`README.md:5-17`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L5-L17)), and a pod that is replaced has 30 s to finish its requests ([`proxy_controller.go:38`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L38)).
 - The `EnvoyFilter` depends on details of Istio. It anchors on filter names that changed between releases, it carries a copy of the pool filter that Istio generates and has to follow a change to it ([`envoy-filter.yaml:275-284`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L275-L284)), and it names routes the way Istio does. A `Proxy` states the order of its filters directly.
 - Envoy connects to any pod address. A `Proxy` does not route to private addresses unless `insecureOptions.allowPrivateEndpoints` is set ([`proxy_types.go:174-178`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/api/praxis/v1alpha1/proxy_types.go#L174-L178)). Pods have private addresses, so AFAICT the `Proxy` of a tenant needs it.
@@ -154,7 +154,7 @@ Each object below is written by one component and read by Istio or by Kuadrant, 
 
 The modes are described from code, manifests and drafts at the commits that are linked. The following was not verified.
 
-- Nothing was run on a cluster for this comparison. The only measurements are the ones of requests in flight in [Migration](migration.md).
+- The mode comparison records the pinned implementation reviews. The [migration experiments](cutover.md) cover specific configurations on kind.
 - The mode with the policy engine and the two arrangements without Envoy are read from drafts that can change.
 - Which Kuadrant version places its filter where is read from the comments in the `EnvoyFilter`.
 - Whether the two payload filters stay on a tenant Gateway after its requests are forwarded to the proxy.

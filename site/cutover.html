@@ -1,0 +1,2090 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spike results - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="Measured stream completion, policy reloads, counter changes and test limitations.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .cases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cases details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+  .cases summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 28px; align-items: baseline; cursor: pointer; padding: 10px 14px; font-size: 14.5px; list-style: none; font-variant-numeric: tabular-nums; }
+  .cases summary::-webkit-details-marker { display: none; }
+  .cases summary:focus-visible { outline: 2px solid var(--gw); outline-offset: 2px; border-radius: 8px; }
+  .cases summary .area { grid-row: span 2; font-weight: 600; padding-left: 16px; position: relative; }
+  .cases summary .area::before { content: ""; position: absolute; left: 0; top: 7px; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .cases details[open] > summary .area::before { transform: rotate(90deg); }
+  .cases summary .total { display: block; color: var(--muted); font-weight: 400; }
+  .cases .suite { display: grid; grid-template-columns: 140px 96px 160px 84px; align-items: baseline; }
+  .cases .suite .k { color: var(--muted); }
+  @media (max-width: 760px) {
+    .cases summary { grid-template-columns: minmax(0, 1fr); }
+    .cases summary .area { grid-row: auto; }
+    .cases .suite { grid-template-columns: 1fr; }
+  }
+  .cases details[open] > summary { border-bottom: 1px solid var(--line); }
+  .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
+  .cases table { table-layout: fixed; min-width: 900px; }
+  .cases th:nth-child(1) { width: 36%; }
+  .cases td strong, .cases td .step { display: block; }
+  .cases td .step { margin-top: 4px; }
+  .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
+  .cases td a { display: block; width: fit-content; max-width: 100%; }
+  .cases td a + a { margin-top: 3px; }
+  /* A coverage label with a mark in front: filled, half filled or empty. */
+  .cov { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .cov::before { content: ""; flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+  .cov.yes { color: var(--px); } .cov.yes::before { background: currentColor; }
+  .cov.part { color: var(--agc); } .cov.part::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .cov.no { color: var(--warn); }
+  .cov.zero { opacity: 0.45; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+    .page { gap: 29px; }
+  .page .prose { max-width: 780px; }
+  .page header.prose { max-width: 1000px; gap: 15px; }
+  header.prose + .prose { margin-top: -9px; }
+  .page .eyebrow { color: var(--gw); font:600 12px/1.6 var(--mono); }
+  .page h1 { font-size: clamp(32px, 4vw, 50px); line-height: 1.08; letter-spacing: -.036em; }
+  .lede { line-height: 1.5; font-size: clamp(17px,1.5vw,20px); color: var(--fg); }
+  section:not(.pages) { padding-top: 25px; border-top: 1px solid var(--line); gap: 18px; scroll-margin-top:14px; }
+  .page h2 { font-size: 26px; letter-spacing: -.025em; }
+  .page h3 { font-size: 17px; letter-spacing: -.01em; }
+  .page .prose:not(:first-child) h3 { margin-top: 6px; }
+  .page .answers > div:first-child, .answers > div { border-top: 3px solid var(--gw); }
+  .answers > div:nth-child(2) { border-top-color: var(--agc); }
+  .answers > div:nth-child(3) { border-top-color: var(--px); }
+  .answers .q { color: var(--gw); }
+  .answers > div:nth-child(2) .q { color: var(--agc); }
+  .answers > div:nth-child(3) .q { color: var(--px); }
+  .answers .a { font-size: 18px; }
+  .page .answers p { color: var(--fg); }
+  .page .prose a:not(:has(code)), .page td a { color: var(--gw); }
+  .page .tbl th { background: var(--code-bg); color: var(--fg); }
+  .page .tbl tbody td:first-child { font-weight: 600; width: 24%; }
+  .page .tbl td { padding: 13px 16px; overflow-wrap: anywhere; }
+  .page .tbl td code { font-size: .89em; }
+  .page .tbl tbody tr:hover { background: color-mix(in srgb,var(--gw) 4%,var(--panel)); }
+  .page .tbl.paths td:first-child { color: var(--gw); }
+  .page .tbl.paths tr:last-child td:first-child { color: var(--px); }
+  .page .tbl.paths tr:last-child { background: color-mix(in srgb,var(--px) 5%,var(--panel)); }
+  .page .tbl.meta td { padding: 7px 12px; }
+  .page .tbl.meta thead, .page .tbl.meta tr:has(td:nth-child(2):empty) { display:none; }
+  .page .tbl.meta tr:first-child td { border-top:0; }
+  .page figure { padding-top: 3px; gap: 14px; }
+  .page figcaption { border-left: 3px solid var(--px); padding: 1px 13px; color: var(--fg); max-width: 850px; }
+  .page .who { margin: 0; padding: 10px 0; }
+  .page .who h3 { font-size: 16px; }
+  .page .who li::marker { color: var(--px); }
+  .page .warning { border-color:var(--line); border-left: 3px solid var(--gc); background: color-mix(in srgb,var(--gc) 7%,var(--panel)); padding: 15px 18px; }
+  .page pre { border-left: 4px solid var(--agc); }
+  .meta-detail { margin-bottom: -6px; }
+  .meta-detail > summary { color: var(--muted); cursor:pointer; font-size:14px; font-weight:600; padding-bottom:8px; }
+  .onpage { display:none; }
+  .jumpbox { font-family: var(--sans); display:flex; align-items: center; gap: 10px; margin-top: -6px; }
+  .jumpbox select, .code-copy { font: inherit; font-size: 13px; padding: 7px 11px; border:1px solid var(--line); color:var(--fg); background:var(--panel); border-radius:6px; cursor:pointer; max-width:75%; }
+  .jumpbox span { font-size:13px; color:var(--muted); }
+  .code-copy { padding: 5px 10px; color: var(--agc); font-weight:600; }
+  .code-copy:hover { border-color: var(--agc); }
+  .code-tools { display:flex; gap:8px; align-items:center; justify-content:space-between; font:600 12px var(--mono); color:var(--muted); }
+  .page .code-tools + pre { margin-top:-8px; }
+  .progress { height: 3px; position: fixed; z-index: 3; inset:0 auto auto 0; width: 100%; transform-origin:left; background: var(--px); }
+  @media(min-width:1280px) {
+    body:has(.onpage) .site-bar,body:has(.onpage) .page { margin-left:max(234px, calc((100vw - 1350px)/2 + 248px)); margin-right:28px; }
+    .onpage { position:fixed; top:98px; left:max(18px,calc((100vw - 1350px)/2 + 18px)); width:202px; max-height:calc(100vh - 125px); display:flex; flex-direction:column; gap:2px; overflow-y:auto; font:500 13px/1.4 var(--sans); }
+    .onpage a { padding: 7px 11px; color:var(--muted); border-left:2px solid var(--line); text-decoration:none; }
+    .onpage a:hover { color: var(--fg); }
+    .onpage a[aria-current] { color:var(--gw); border-color:var(--gw); background:color-mix(in srgb,var(--gw) 7%,transparent); }
+    .onpage strong { font:600 11px var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.1em; padding: 8px 12px 13px; }
+    .jumpbox { display:none; }
+  }
+  body:has(.page[hidden]) .onpage,body:has(.page[hidden]) .progress { display:none; }
+  @media(max-width:840px) {
+    .page .answers,.page .who { grid-template-columns: 1fr; }
+    .page .prose,.page .tbl,.page .scroll { max-width: 100%; }
+    .page .answers > div { padding: 12px 15px; }
+    .page { gap: 21px; padding-top: 26px; }
+  }
+  @media print {
+    .site-bar,.onpage,.code-tools,.jumpbox,.progress { display:none !important; }
+    .page .scroll svg,.page table { min-width:0; }
+    .page,.page .prose,.page figure,.page section:not(.pages) { display:block; }
+    .page section, .page p, .page .tbl, .page figure, .page h2, .page h3 { margin-block: 12px; }
+    .page .scroll,.page tr,.page pre,.page .answers { break-inside:avoid; }
+    .page h2,.page h3 { break-after:avoid; }
+    .page .tbl,.page .scroll,.page pre { overflow:visible; }
+    .page pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .page .tbl td { padding:8px; }
+  }
+
+  /* The API pair also reads in order when stacked. */
+  .page .intent-pair, .page .reading-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+  .intent { display:flex; flex-direction:column; gap:14px; padding:20px; border:1px solid var(--line); border-radius:10px; background:var(--panel); min-width:0; }
+  .intent .prose { gap:9px; }
+  .intent .prose:last-child { flex:1; }
+  .intent .prose:last-child pre { flex:1; background:var(--bg); }
+  .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
+  .intent .prose:first-child { min-height:116px; }
+  .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
+  .page .reading-grid .prose h3 { margin:0; }
+  .reading-grid a::after { content:""; position:absolute; inset:0; }
+  .page .reading-grid .prose:hover { border-color:var(--gw); }
+  .reading-grid p { color:var(--muted); font-size:15px; }
+  .page .summary-flow .scroll svg { min-width:765px; }
+  .page .summary-flow .scroll svg + svg { display:none; }
+  @media (max-width:800px) {
+    .page .summary-flow .scroll svg:first-child { display:none; }
+    .page .summary-flow .scroll svg + svg { display:block; min-width:0; max-width:410px; margin:auto; }
+  }
+  .page .summary-flow .who { gap:8px 28px; padding:1px 0; }
+  .page .summary-flow .who ul { padding:0; list-style:none; }
+  .page .summary-flow .who h3 { font-size:15px; }
+  .page .summary-flow .who div { gap:4px; }
+  @media(max-width:900px) {
+    .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
+    .intent .prose:first-child { min-height:0; }
+    .intent { padding:14px; }
+  }
+
+  .drain-example { display:grid; min-width:0; gap:15px; }
+  .drain-example .prose { max-width:100%; }
+  .drain-example pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .drain details summary { color:var(--gw); font-weight:600; cursor:pointer; }
+  .drain details[open] summary { margin-bottom:14px; }
+  .drain-result { padding:18px 22px; display:grid; gap:14px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+  .drain-result > strong { font-size:16px; font-weight:600; max-width:800px; }
+  .drain-result > div > div { display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:10px; align-items:center; border-top:1px solid var(--line); padding:9px 0; }
+  .drain-result code { background:none; padding:0; }
+  .drain-result b { justify-self:start; padding:2px 10px; color:var(--muted); border-radius:6px; font:600 14px var(--mono); background:color-mix(in srgb,currentColor 10%,transparent); }
+  .drain-result .value-True { color:var(--px); }
+  .drain-result .value-False { color:var(--gc); }
+  .drain-result span { color:var(--muted); font-size:14px; }
+  @media(max-width:760px) {
+    .drain-result { padding:14px; }
+    .drain-result > div > div { grid-template-columns:minmax(0,1fr) auto; gap:3px; }
+    .drain-result code { font-size:12px; }
+    .drain-result b { font-size:12px; padding:2px 4px; }
+    .drain-result span { grid-column:1/-1; font-size:13px; }
+    .drain .binding-controls button { padding:6px 10px; font-size:13px; }
+  }
+  @media screen { .page .drain-print { display:none; } }
+  @media print { .drain-result,.drain details { display:none; } }
+  .binding .binding-controls,.drain .binding-controls,.traffic-example .binding-controls { display:flex; flex-wrap:wrap; gap:6px; scroll-margin-top:20px; }
+  .traffic-example .tenant-target { font-size:15px; line-height:1.5; max-width:80ch; }
+  .traffic-example .selected-gate { background:color-mix(in srgb,var(--px) 8%,transparent); }
+  .traffic-example pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding-controls button { cursor:pointer; font:600 14px var(--sans); color:var(--fg); background:var(--panel); border:1px solid var(--line-strong); border-radius:6px; padding:8px 14px; }
+  .binding-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .binding [data-ref][role] { cursor:pointer; }
+  .binding [data-ref].chosen .d-tile-b, .binding [data-ref][role]:hover .d-tile-b, .binding [data-ref][role]:focus-visible .d-tile-b { stroke-width:3; stroke:var(--agc); }
+  .binding pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding .intent .prose:first-child { min-height:0; }
+  .binding .intent .prose:last-child p { font-size:15px; }
+  .binding { container-type:inline-size; }
+  .binding .binding-controls { display:grid; grid-template-columns:repeat(4,max-content); gap:14px 20px; justify-content:space-between; }
+  .binding .binding-group { display:grid; grid-template-columns:repeat(var(--controls,1),max-content); gap:5px; }
+  .binding-group:nth-child(2),.binding-group:nth-child(3) { --controls:2; }
+  .binding-group > span { grid-row:1; grid-column:1/-1; width:100%; color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; }
+  .binding-group button { grid-row:2; white-space:nowrap; }
+  .scope-effect { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .scope-caption { display:flex; gap:6px 12px; align-items:baseline; justify-content:space-between; flex-wrap:wrap; font-size:14px; padding:9px 14px; }
+  .scope-caption button { font:600 13px var(--sans); color:var(--gw); background:none; border:0; cursor:pointer; padding:2px 0; }
+  .policy-steps:not([hidden]) { display:flex; flex-wrap:wrap; gap:3px; }
+  .policy-steps button { color:var(--fg); border-radius:5px; border:1px solid var(--line); padding:5px 10px; }
+  .policy-steps button[aria-pressed=true] { color:var(--panel); background:var(--fg); }
+  .scope-caption button:hover { text-decoration:underline; }
+  .scope-list { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); }
+  .parent-outcome { display:grid; grid-template-columns:1fr auto; padding:10px 14px; align-items:center; column-gap:8px; font-size:14px; }
+  .parent-outcome + .parent-outcome { border-left:1px solid var(--line); }
+  .parent-outcome span { color:var(--muted); grid-area:2 / 1; font:12px/1.6 var(--mono); }
+  .parent-outcome strong { grid-area:1 / 2 / 3; font-size:13px; color:var(--gw); background:color-mix(in srgb,currentColor 9%,transparent); padding:3px 9px; border-radius:5px; }
+  .parent-outcome strong::before { content:"✓ "; }
+  .parent-outcome[data-outcome=Remove] strong { color:var(--warn); }
+  .parent-outcome[data-outcome=Remove] strong::before { content:"− "; }
+  @container (max-width:960px){
+    .binding .binding-controls { display:grid; grid-template-columns:1fr 1fr; }
+    .binding .binding-group { display:flex; flex-wrap:wrap; align-content:start; }
+  }
+  @container (max-width:720px){
+    .scope-list { grid-template-columns:1fr; }
+    .parent-outcome { padding:7px 12px; grid-template-columns:1fr 2fr auto; gap:4px; }
+    .parent-outcome + .parent-outcome { border-left:none; border-top:1px solid var(--line); }
+    .parent-outcome span,.parent-outcome strong { grid-area:auto; }
+    .parent-outcome span { font-size:11px; }
+    .parent-outcome strong { padding:2px 6px; font-size:12px; }
+  }
+  @container (max-width:600px){
+    .binding .binding-controls { gap:10px; }
+    .binding .binding-group { display:flex; flex-direction:column; }
+    .binding .binding-group button { text-align:left; white-space:normal; }
+  }
+  @container (max-width:340px) {
+    .parent-outcome { grid-template-columns:1fr auto; }
+    .parent-outcome span { grid-area:2 / 1; }
+    .parent-outcome strong { grid-area:1 / 2 / 3; }
+  }
+  .binding .binding-controls button { border:1px solid var(--line); padding:8px 11px; }
+  .binding .binding-controls button:hover { border-color:var(--line-strong); }
+  .field-map { display:grid; gap:16px; min-width:0; }
+  .policy-preview { position:relative; scroll-margin-top:18px; }
+  .policy-preview .selection-anchor { position:absolute; top:0; left:0; width:1px; height:1px; scroll-margin-top:18px; }
+  .page .field-question { font-size:19px; letter-spacing:-.015em; }
+  .field-board { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(115px,17%,185px); min-width:0; }
+  .field-column { align-self:center; min-width:0; display:grid; gap:14px; }
+  .field-card { border:1px solid var(--line); border-radius:9px; background:var(--panel); min-width:0; }
+  .field-card .code-tools { padding:9px 15px; background:var(--canvas); border-radius:9px 9px 0 0; border-bottom:1px solid var(--line); font:600 14px var(--sans); color:var(--fg); }
+  .field-card .code-copy { font-size:12px; padding:4px 8px; color:var(--muted); }
+  .field-card .code-copy:hover { color:var(--fg); border-color:var(--line-strong); }
+  .page .field-card pre { margin:0; padding:13px 0; background:transparent; border:0; white-space:normal; line-height:1.65; font-size:clamp(12px,1.33cqw,14px); }
+  .field-row { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding-inline:16px; }
+  .field-key,.field-comment { color:var(--muted); }
+  .field-comment { font-style:italic; }
+  .field-value { color:var(--fg); }
+  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
+  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
+  .field-row:first-child .field-value { font-weight:600; }
+  .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
+  .field-board .ref-model { color:var(--gc); }
+  .field-board .ref-serve,.field-board .ref-port { color:var(--gw); }
+  .field-board .ref-trial { color:var(--px); }
+  .field-board .linked { background:color-mix(in srgb,currentColor 10%,transparent); }
+  .field-board .linked .field-key { color:var(--fg); }
+  .field-board .linked .field-value { font-weight:700; color:inherit; }
+  .field-lines { pointer-events:none; position:absolute; inset:0; overflow:visible; }
+  .field-label { position:absolute; transform:translate(-50%,-50%); padding:2px 10px; font:600 12px/1.25 var(--sans); background:var(--bg); border-radius:14px; border:1px solid color-mix(in srgb,currentColor 60%,var(--bg)); pointer-events:none; }
+  .field-board:is([data-topic=policy],[data-topic=external],[data-topic=handoff]) .field-label { padding-block:1px; line-height:1.1; }
+  .field-notes { font-size:15px; max-width:88ch; border-left:3px solid var(--agc); padding-left:14px; }
+  .field-hint { font-size:13px; color:var(--muted); margin-top:-6px; }
+  .field-all { border-block:1px solid var(--line); padding-block:12px; }
+  .field-all summary { font-size:15px; color:var(--gw); cursor:pointer; font-weight:600; }
+  .field-all[open] summary { margin-bottom:12px; }
+  @container (max-width:815px) {
+    .field-board { --stacked:1; grid-template-columns:minmax(0,1fr); gap:14px; padding-right:40px; }
+    .field-board[data-topic=forward] { padding-right:48px; }
+    .field-label { display:none; }
+    .field-card .code-tools { padding:6px 10px; font-size:13px; }
+    .page .field-card pre { padding:9px 0; font-size:clamp(11px,3.45cqw,13px); line-height:1.55; }
+    .field-row { padding-inline:10px; }
+    .binding .binding-controls button { font-size:13px; padding:6px 10px; }
+    .page .field-question { font-size:17px; }
+    .field-map { gap:12px; }
+  }
+  @media screen { .page .binding .print-source { display:none; } }
+  @media print { .binding-controls,.field-map,.field-hint { display:none !important; } .field-all:not([open]) { display:none; } }
+  .page .stage-controls { display:flex; gap:5px; flex-wrap:wrap; }
+  .page .stage-controls button { padding:7px 15px; font:600 14px var(--sans); background:var(--panel); border:1px solid var(--line); color:var(--fg); border-radius:6px; cursor:pointer; }
+  .page .stage-controls button:hover { border-color:var(--line-strong); }
+  .page .stage-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .page .stage-controls button:nth-child(2)[aria-pressed=true] { background:var(--gw); border-color:var(--gw); }
+  .page .stage-controls button:nth-child(n+3)[aria-pressed=true] { background:var(--px); border-color:var(--px); }
+  .page .stage-output { color:var(--muted); font-size:14px; margin-top:-4px; }
+  .page .stage-readout { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:12px 15px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .stage-readout span { display:grid; gap:2px; font-size:12px; }
+  .stage-readout strong { color:var(--fg); font-size:14px; }
+  .page .stage-readout a { color:var(--gw); font-size:14px; font-weight:600; }
+  .stage-controls { scroll-margin-top:20px; }
+  .page .handoff [data-step][role] { cursor:pointer; }
+  .page .handoff [data-step][role]:hover .d-tile-b { stroke-width:3; }
+  @media print { .page .stage-controls,.page .stage-output { display:none; } }
+  @media screen {
+    .page .handoff .focused-step .d-tile-b,.page .handoff .public-path .d-tile-b { stroke-width:3; }
+    .page .handoff .public-path .d-edge { stroke-width:3; }
+    .page .handoff .other-step .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .other-step .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-edge { opacity:.18; }
+    .page .handoff .offline-path .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .offline-path .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-kind { fill:var(--muted); }
+    .page .gates tr.selected-gate { background:color-mix(in srgb,var(--gw) 7%,var(--panel)); }
+    .page .gates tr.selected-gate td:first-child { box-shadow:inset 4px 0 var(--gw); }
+  }
+  .page .tbl.gates tbody td:first-child { width:13%; }
+  @media(max-width:800px){
+    .page .stage-controls { display:grid; grid-template-columns:repeat(2,1fr); }
+    .page .stage-readout { grid-template-columns:1fr 1fr; }
+    .page :is(.gates,.criteria,.paths-comparison) { border:none; background:transparent; }
+    .page :is(.gates,.criteria,.paths-comparison) table,.page :is(.gates,.criteria,.paths-comparison) tbody { display:block; min-width:0; }
+    .page :is(.gates,.criteria,.paths-comparison) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .page :is(.gates,.criteria,.paths-comparison) tr { display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:12px; overflow:hidden; }
+    .page :is(.gates,.criteria,.paths-comparison) tr td { display:block; }
+    .page .tbl:is(.gates,.criteria,.paths-comparison) tbody td:first-child { width:auto; background:var(--actor); border-top:none; font-size:16px; }
+    .page .gates td:nth-child(2)::before { content:"Tenant admin"; }
+    .page .gates td:nth-child(3)::before { content:"Network operator"; }
+    .page .gates td:nth-child(4)::before { content:"What to verify"; }
+    .page .paths-comparison td:nth-child(2)::before { content:"RHOAI 3.6 · Envoy + ExtProc"; }
+    .page .paths-comparison td:nth-child(3)::before { content:"Proposed · Praxis behind Envoy"; }
+    .page :is(.gates,.paths-comparison) td::before { display:block; font-size:13px; font-weight:600; color:var(--muted); }
+  }
+  @media print { .stage-controls,.stage-output { display:none !important; } }
+
+  .page.home { gap:36px; padding-top:clamp(32px,5vw,64px); padding-bottom:40px; }
+  .page.home header.prose { gap:14px; }
+  .page.home h1 { font-size:clamp(35px,4.5vw,58px); letter-spacing:-.047em; }
+  .home .lede { max-width:765px; color:var(--muted); line-height:1.48; text-wrap:pretty; }
+  .page.home a { color:var(--fg); text-decoration:none; text-underline-offset:4px; }
+  .page.home a:hover { color:var(--gw); text-decoration:underline; }
+  .page.home a:focus-visible,.home summary:focus-visible { outline:2px solid var(--gw); outline-offset:4px; border-radius:3px; }
+  .home .comparison { padding:0; border:1px solid var(--line); border-radius:16px; gap:3px; background:var(--panel); box-shadow:0 4px 16px #121f3407; }
+  .home .comparison .prose { max-width:none; flex-direction:row; justify-content:space-between; align-items:center; padding:21px 30px 0; gap:10px; flex-wrap:wrap; }
+  .page.home .comparison h2 { font-weight:600; font-size:21px; }
+  .home .comparison .prose p { display:flex; flex-wrap:wrap; gap:6px 20px; }
+  .home .comparison .prose a,.home .resources p a { font-weight:600; font-size:15px; color:var(--gw); }
+  .home .comparison .prose a::after,.home .resources p a::after { content:' →'; }
+  .home .comparison figure { gap:0; }
+  .home .comparison .scroll { background:none; border:0; }
+  .home .comparison figure .scroll svg { min-width:0; }
+  .home .comparison .scroll svg + svg { display:none; }
+  .home .comparison figcaption { text-wrap:pretty; padding-top:0; border-top:0; padding-bottom:12px; }
+  .home .trace-controls { border-top:1px solid var(--line); padding:11px 20px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .home .comparison .trace-controls button { border-radius:6px; padding:6px 10px; }
+  .home .trace-controls button:last-child { margin-left:auto; }
+  .home .trace-controls button:last-child::after { content:' ＋'; }
+  .home .trace-controls button:last-child[aria-expanded=true]::after { content:' −'; }
+  .home .comparison .trace-controls button[aria-expanded=true] { color:var(--panel); background:var(--fg); }
+  .home .trace-controls button:hover:not([aria-expanded=true]) { background:var(--code-bg); text-decoration:none; }
+  .home .comparison button { font:600 14px/1.5 var(--sans); color:var(--gw); background:transparent; border:0; padding:2px 0; cursor:pointer; }
+  .home .comparison button:hover { text-decoration:underline; text-underline-offset:3px; }
+  .home .comparison button:focus-visible { outline:2px solid var(--gw); outline-offset:3px; border-radius:3px; }
+  .home .request-details details { border-top:1px solid var(--line); padding:18px 30px; scroll-margin-block:12px; }
+  .home .request-details details[open] summary { margin-bottom:15px; }
+  .home .request-details summary { font-size:18px; font-weight:600; cursor:pointer; }
+  .home .request-details { min-width:0; }
+  .home .request-details details[open] summary { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .home .request-details details[open] summary::after { content:'×'; color:var(--muted); font:400 24px/1 var(--sans); }
+  .home .request-details details[open] summary:hover::after { color:var(--fg); }
+  .home .request-details .scroll { background:var(--canvas); border:1px solid var(--line); min-width:0; }
+  .home .request-details details > p,.home .flow-result { font-size:15px; margin-top:16px; }
+  .home .flow-result { display:flex; align-items:center; gap:16px; justify-content:space-between; }
+  .home .flow-result button { flex:none; }
+  .home .request-details a { color:var(--gw); text-decoration:underline; }
+  .home .flow-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+  .home .flow-pair > div { --accent:var(--gw); display:grid; gap:12px; grid-template-rows:auto auto 1fr; padding:14px 18px; background:color-mix(in srgb,var(--accent) 5%,var(--panel)); border-radius:10px; }
+  .home .flow-pair > div + div { --accent:var(--px); }
+  .home .flow-pair h3 { color:var(--accent); font:600 12px/1.4 var(--mono); text-transform:uppercase; letter-spacing:.06em; }
+  .home .flow-pair p { font-size:15px; }
+  .flow-pair .exchange,.flow-pair .stream { color:var(--accent); display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:5px; }
+  .flow-pair .exchange strong,.flow-pair .stream strong { border:1px solid color-mix(in srgb,var(--accent) 32%,var(--panel)); color:var(--fg); font-size:14px; background:var(--panel); padding:6px 10px; border-radius:6px; text-align:center; font-weight:600; }
+  .flow-pair .exchange > span { flex:1; display:grid; text-align:center; font-size:13px; font-weight:500; }
+  .flow-pair .exchange > span span { padding:2px 0; }
+  .flow-pair .exchange > span span + span { border-top:1px solid color-mix(in srgb,var(--accent) 28%,var(--panel)); }
+  @media screen and (max-width:970px) {
+    .flow-pair .stream strong { font-size:13px; padding:5px; }
+    .home .request-details details { padding:16px 18px; }
+    .home .flow-pair { gap:12px; }
+    .home .flow-pair > div { padding:12px; }
+  }
+  @media screen and (max-width:805px) {
+    .home .flow-pair { grid-template-columns:1fr; }
+    .home .flow-result { flex-direction:column; gap:10px; align-items:flex-start; }
+  }
+  @media screen and (max-width:460px) {
+    .home .request-details details { padding:14px 12px; }
+    .home .flow-pair > div { gap:6px; padding:10px; }
+    .flow-pair .exchange strong { font-size:13px; padding:5px 6px; }
+    .flow-pair .exchange > span { font-size:12px; }
+    .flow-pair .stream { gap:2px; }
+    .flow-pair .stream strong { padding:3px 0; font-size:clamp(11px,3.5vw,13px); background:none; border:none; }
+  }
+  .home figcaption { border-left:0; color:var(--muted); max-width:none; padding:14px 30px; border-top:1px solid var(--line); font-size:15px; }
+  .decisions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6%; }
+  .decisions > div { position:relative; gap:7px; }
+  .decisions .decision-status { display:flex; gap:7px; align-items:center; color:var(--px); font-size:13px; font-weight:600; }
+  .decisions > div + div .decision-status { color:var(--gw); }
+  .decisions .decision-status::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .decisions > div + div .decision-status::before { background:none; border:1.5px solid currentColor; }
+  .page.home .decisions h2 { font-size:24px; }
+  .decisions a::after { content:' ↗'; color:var(--muted); font-size:.8em; font-weight:400; }
+  .decisions a::before { content:''; position:absolute; inset:0; }
+  .decisions p:last-child { color:var(--muted); line-height:1.55; text-wrap:pretty; }
+  .home .resources { border-top:1px solid var(--line); padding-top:18px; position:relative; }
+  .home .resources > p { position:absolute; right:0; top:18px; }
+  .home .resources summary { cursor:pointer; width:fit-content; font-size:15px; color:var(--muted); font-weight:600; }
+  .home .resources summary:hover { color:var(--fg); }
+  .home .directory { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; margin-top:24px; }
+  .home .directory ul { list-style:none; padding:10px 0; font-size:15px; gap:6px; }
+  .page.home .directory a { color:var(--gw); }
+  @media screen {
+    .comparison:has(.trace-controls) [data-focus] { cursor:pointer; }
+    .comparison [data-focus]:hover:not(:has([data-focus]:hover)) > text { text-decoration:underline; }
+    .comparison [data-topic=routing] [data-focus=routing] > text,
+    .comparison [data-topic=policy] [data-focus=policy] > text { font-weight:700; text-decoration:underline; }
+    .comparison [data-topic=picker] [data-focus=picker] rect,
+    .comparison [data-topic=worker] [data-focus=worker] rect { fill:var(--fg); }
+    .comparison [data-topic=picker] [data-focus=picker] text,
+    .comparison [data-topic=worker] [data-focus=worker] text { fill:var(--panel); }
+    .comparison [data-topic=picker] .lookup,.comparison [data-topic=worker] .response { stroke-width:3; }
+    .comparison [data-topic=picker] :is(.request,.response),.comparison [data-topic=worker] :is(.lookup,.request) { opacity:.3; }
+  }
+  @media screen and (max-width:850px) {
+    .home .comparison figure .scroll { margin-inline:auto; width:100%; max-width:445px; }
+    .home .comparison figure .scroll svg:first-child { display:none; }
+    .home .comparison figure .scroll svg + svg { display:block; }
+    .home .trace-controls { padding:10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .home .trace-controls button:last-child { grid-column:1/-1; margin:0; }
+    .home .comparison .trace-controls button { padding:7px 2px; font-size:13px; }
+    .home .comparison .prose,.home figcaption { padding-inline:18px; }
+    .home .comparison .prose { padding-top:16px; }
+    .home .comparison .prose a { font-size:14px; }
+    .page.home .comparison h2 { font-size:18px; }
+    .home .directory { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .page.home { gap:26px; }
+  }
+  @media (max-width:480px) {
+    .home .directory { grid-template-columns:1fr; gap:12px; }
+  }
+  @media (max-width:660px) {
+    .decisions { grid-template-columns:1fr; gap:24px; }
+    .home .resources { display:flex; flex-direction:column-reverse; gap:18px; }
+    .home .resources > p { position:static; }
+  }
+  @media print {
+    .site-bar,.onpage,.jumpbox,.progress,.code-tools { display:none !important; }
+    .page .scroll svg { min-width:0; }
+    .page .tbl table { min-width:0; }
+    .page .scroll,.decisions > div { break-inside:avoid; }
+  }
+</style>
+<style id="diagram-styles">
+/* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+  /* Flow diagram labels and connectors. */
+  .d-title { fill: var(--fg); }
+  .d-tile-b.now { stroke: var(--gw); stroke-width: 1.6; }
+  .d-head.now { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: var(--gw); }
+  .d-ico.now { color: var(--gw); }
+  .d-grp.now { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-pill.now { stroke: var(--gw); }
+  .d-edge.now, .d-rail.now { stroke: var(--gw); stroke-width: 2; }
+  .d-tile-b.next { stroke: var(--px); stroke-width: 1.6; }
+  .d-head.next { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: var(--px); }
+  .d-ico.next { color: var(--px); }
+  .d-grp.next { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-pill.next { stroke: var(--px); }
+  .d-edge.next, .d-rail.next { stroke: var(--px); stroke-width: 2; }
+  .d-tile-b.w1 { stroke: var(--ks); stroke-width: 1.6; }
+  .d-head.w1 { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: var(--ks); }
+  .d-ico.w1 { color: var(--ks); }
+  .d-grp.w1 { fill: color-mix(in srgb, var(--ks) 8%, var(--canvas)); stroke: var(--ks); }
+  .d-pill.w1 { stroke: var(--ks); }
+  .d-edge.w1, .d-rail.w1 { stroke: var(--ks); stroke-width: 2; }
+  .d-tile-b.w2 { stroke: var(--maas); stroke-width: 1.6; }
+  .d-head.w2 { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: var(--maas); }
+  .d-ico.w2 { color: var(--maas); }
+  .d-grp.w2 { fill: color-mix(in srgb, var(--maas) 8%, var(--canvas)); stroke: var(--maas); }
+  .d-pill.w2 { stroke: var(--maas); }
+  .d-edge.w2, .d-rail.w2 { stroke: var(--maas); stroke-width: 2; }
+  .d-tile-b.w3 { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.w3 { fill: color-mix(in srgb, var(--agc) 13%, var(--panel)); }
+  .d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: var(--agc); }
+  .d-ico.w3 { color: var(--agc); }
+  .d-grp.w3 { fill: color-mix(in srgb, var(--agc) 8%, var(--canvas)); stroke: var(--agc); }
+  .d-pill.w3 { stroke: var(--agc); }
+  .d-edge.w3, .d-rail.w3 { stroke: var(--agc); stroke-width: 2; }
+  .d-tile-b.w4 { stroke: var(--gc); stroke-width: 1.6; }
+  .d-head.w4 { fill: color-mix(in srgb, var(--gc) 15%, var(--panel)); }
+  .d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: var(--gc); }
+  .d-ico.w4 { color: var(--gc); }
+  .d-grp.w4 { fill: color-mix(in srgb, var(--gc) 8%, var(--canvas)); stroke: var(--gc); }
+  .d-pill.w4 { stroke: var(--gc); }
+  .d-edge.w4, .d-rail.w4 { stroke: var(--gc); stroke-width: 2; }
+
+  .d-track { fill:var(--line); }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar .groups { font-size: 14px; }
+  .site-bar .groups a { font-weight: 600; }
+  .site-bar .controls { order: 1; }
+  .site-bar .group { order: 2; flex: 0 0 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 480px) {
+    .site-bar .groups { justify-content:space-between; width:100%; font-size:clamp(12px,3.4vw,14px); gap:4px 6px; }
+    .site-bar .controls { justify-content:space-between; gap:6px; width:100%; }
+    .site-bar .switch span { padding:5px clamp(5px,1.7vw,9px); }
+    .site-bar .switch { font-size:12px; }
+    .md-view .md-source { padding:12px; }
+  }
+  @media (max-width: 350px) {
+    .site-bar { padding-inline:max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+    .site-bar .groups { column-gap:4px; letter-spacing:-.01em; }
+    .site-bar .group { font-size:12px; column-gap:12px; }
+  }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-images { display:flex; gap:6px; font-size:14px; align-items:center; cursor:pointer; }
+  .md-images input { accent-color:var(--gw); }
+  .md-figure, .md-view:has(.md-images input:not(:checked)) .md-embed { display:none; }
+  .md-view:has(.md-images input:checked) .md-ref { display:none; }
+  .md-view:has(.md-images input:checked) .md-figure { display:block; overflow-x:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; }
+  .md-figure img { display:block; width:100%; min-width:820px; }
+  .md-tools { display: flex; flex-wrap:wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy, .md-embed { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover, .md-embed:hover { background: var(--code-bg); }
+  .md-copy:focus-visible, .md-embed:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav class="groups" aria-label="Sections">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Integration</a>
+    <a href="migration-adr.html">Migration</a>
+    <a href="context.html">Analysis</a>
+    <a href="acceptance.html" aria-current="true">Testing</a>
+  </nav>
+  <nav class="group" aria-label="Testing">
+    <a href="acceptance.html">Acceptance tests</a>
+    <a href="cutover.html" aria-current="page">Spike results</a>
+    <a href="testing.html">Coverage audit</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose"><div class="eyebrow">Migration spike  /  kind</div><h1>Stream completion during migration</h1></header>
+<div class="prose"><p class="lede">A longer Envoy drain let 95-second streams finish during a route change. The direct token counter still disappeared while requests were active.</p></div>
+<div class="answers">
+<div><span class="q">Route deletion · 45 s drain</span><span class="a">0 of 4 finished</span><p>Both models lost streams after HTTP 200.</p></div>
+<div><span class="q">Route deletion · 120 s drain</span><span class="a">4 of 4 finished</span><p>Every stream delivered usage, <code>[DONE]</code> and a complete HTTP response.</p></div>
+<div><span class="q">Rollback · both settings</span><span class="a">New quota window</span><p>The direct counter restarted before the previous hour expired.</p></div>
+</div>
+<section>
+<div class="prose"><h2>Longer drain on one listener</h2><p>One Gateway served the same hostname and HTTPS port on two Envoys. Each had two streams open, one for <code>llama</code> and one for <code>orca</code>. Removing the direct <code>llama</code> route sent new calls to the Praxis catch-all. <code>orca</code> stayed direct.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Change</th><th>Active llama path</th><th>45 s drain</th><th>120 s drain</th></tr></thead>
+<tbody>
+<tr><td>No change</td><td>Direct</td><td>4 of 4</td><td>Not run</td></tr>
+<tr><td>Remove the direct route</td><td>Direct</td><td><strong>0 of 4</strong></td><td><strong>4 of 4</strong></td></tr>
+<tr><td>Restore the direct route</td><td>Praxis</td><td><strong>0 of 4</strong></td><td><strong>4 of 4</strong></td></tr>
+<tr><td>Retire the route after a separate switch</td><td>Praxis</td><td>Not run at 95 s</td><td><strong>4 of 4</strong></td></tr>
+</tbody></table></div>
+<div class="prose"><p>Each removal or restoration changed the shared Kuadrant rule set. Both Envoys drained one filter chain. With a 45-second drain, each stream stopped after the first event. With 120 seconds, every stream finished on its original path. All 40 short calls sampled around each change finished.</p></div>
+<div class="prose"><p class="warning"><strong>Accounting needs a separate solution.</strong> The direct <code>llama</code> counter disappeared before usage arrived. On rollback its window restarted. At 120 seconds the balance read 880 before deletion and after rollback, yet the expiry moved forward.</p></div>
+<div class="prose"><p><strong>Separate short-stream failure.</strong> Before retirement, a one-second Praxis response delivered usage and ended cleanly without <code>[DONE]</code>. All 48 repeats included it. The cause remains open.</p></div>
+<div class="prose"><p>Upstream Istio 1.32.1 on kind ran shipped AGC filters, stock Kuadrant, standalone Praxis and the PPE token quota plugin. The test used HTTP/1.1, synthetic workers and separate route limits. It excluded shared subscriptions and Gateway authorization. <a href="migration.html#listener-drain-decision">Choose a supported drain</a> from the enforced request lifetime. The 120-second setting was experimental.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Single listener fallback</h2><p>In the earlier 65-second test at the default 45-second drain, the direct routes matched the exact chat path and model header. The Praxis route matched <code>PathPrefix /</code>. A separate, more specific POST match let the operator switch traffic before retiring the direct route.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Action</th><th>New llama calls</th><th>Active streams finished</th><th>Direct llama counter</th></tr></thead>
+<tbody>
+<tr><td>Leave both direct routes in place</td><td>Direct</td><td>4 of 4</td><td>Charged 12 tokens</td></tr>
+<tr><td>Switch by deleting the direct route</td><td>Praxis</td><td><strong>0 of 4</strong></td><td>Disappeared</td></tr>
+<tr><td>Switch by adding a more specific POST match for llama</td><td>Praxis</td><td><strong>4 of 4</strong></td><td>Charged 12 tokens</td></tr>
+<tr><td>Retire the direct route with llama already on Praxis</td><td>Praxis</td><td><strong>0 of 4</strong></td><td>Disappeared</td></tr>
+</tbody></table></div>
+<div class="prose"><p><strong>Switching first.</strong> The POST match kept the listener intact, but Kuadrant still matched the path and model. Two six-token Praxis calls reduced the direct balance from 988 to 976. The longer-drain run reproduced this debit. Retiring the old route then changed the listener.</p></div>
+<div class="prose"><p><strong>Optional rollback.</strong> Withdrawing the POST match preserved all four streams. Recreating a deleted route interrupted all four at the 45-second drain.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Policy selection on one listener</h2>
+<p>Envoy can forward a request to Praxis while Kuadrant still selects the model route’s policy. For equal paths, <a href="https://github.com/Kuadrant/kuadrant-operator/blob/v1.6.2/internal/gatewayapi/types.go#L80-L92">Kuadrant sorts matches without a method first</a>. The <a href="https://github.com/Kuadrant/wasm-shim/blob/v0.14.2/src/kuadrant/pipeline/factory.rs#L175-L200">Wasm filter</a> uses the first matching entry.</p>
+<p>A unit simulation of Kuadrant 1.4.7, 1.5.3, 1.6.2 and main at <code>c75bce89</code> produced the same selections. It exercised match ordering only.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Request and routes</th><th>Selected policy source</th></tr></thead>
+<tbody>
+<tr><td><code>POST /v1/chat/completions</code> with the model route and an equal-path POST match</td><td>Model route</td></tr>
+<tr><td>Same request after model route removal, with or without the temporary match</td><td>Forwarding route</td></tr>
+<tr><td><code>POST /v1/embeddings</code> with an exact forwarding match and only a model header rule</td><td>Forwarding route even before removal</td></tr>
+</tbody></table></div>
+<div class="prose"><p>Without a route limit, inference could inherit the <a href="https://github.com/opendatahub-io/models-as-a-service/blob/7e975c22e95dfe11f00ab29a9b99191b02adc97b/deployment/base/maas-controller/policies/gateway-default-deny.yaml#L41-L51">MaaS zero-token default</a>. HTTP 429 is a prediction. The simulation did not run policy inheritance or Limitador. The two-listener experiment scoped that default to <code>serve</code>. Verify the <a href="acceptance.html#single-listener-rehearsal">single listener</a> after removal.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Kuadrant on the direct listener only</h2><p><strong>A local operator change preserved four active Praxis streams.</strong> Both runs used the same routes and policies. The model and API routes, Gateway authorization and default deny targeted <code>serve</code>. The sole route on <code>trial</code> forwarded to Praxis.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Operator</th><th>Kuadrant rules on serve</th><th>Kuadrant rules on trial</th><th>Streams completed</th></tr></thead>
+<tbody>
+<tr><td>Stock · no change</td><td>7</td><td>7</td><td>4 of 4</td></tr>
+<tr><td>Stock · remove model route</td><td>7 to 6</td><td>7 to 6</td><td><strong>0 of 4</strong></td></tr>
+<tr><td>Experimental · no change</td><td>7</td><td>None</td><td>4 of 4</td></tr>
+<tr><td>Experimental · remove model route</td><td>7 to 6</td><td>None</td><td><strong>4 of 4</strong></td></tr>
+</tbody></table></div>
+<div class="prose"><p>The stock operator loaded the same rules on both ports despite <code>sectionName</code>. Each Envoy drained two filter chains. All four streams broke after 46.8 seconds.</p></div>
+<div class="prose"><p>The experimental build installed Wasm only on the direct port. Each Envoy drained one filter chain. The <code>trial</code> configuration stayed unchanged. All four streams finished at 65 seconds. Deleting the API route and then both policies preserved another four streams per step.</p></div>
+<div class="prose"><h3>What remained on the Praxis listener?</h3><p>AGC inserts its preprocessor and postprocessor around Kuadrant. Both disappeared from <code>trial</code> with Wasm. The static picker filter remained, but only the direct model route enabled it. Praxis called the picker itself.</p></div>
+<div class="prose"><p>Direct anonymous inference returned HTTP 401 on both replicas in both runs. The matched comparison kept the direct port condition. Without that condition, all four streams finished in a repeat with the patch.</p></div>
+<div class="prose"><p>A separate test used only the direct model token limit. Two requests on each path charged 12 tokens to the direct counter, then zero through Praxis, then 12 on return. This test omitted MaaS authorization and shared subscription balances.</p></div>
+<div class="prose"><h3>Which versions share the behavior?</h3><p>Kuadrant 1.5.0 through 1.5.5 and 1.6.0 through 1.6.1 share the same Wasm filter builder. Versions 1.5.5 and 1.6.1 both rendered a Gateway match without a port restriction. The live traffic comparison used upstream main and a local patch on Istio 1.32.1.</p></div>
+<div class="prose"><p class="warning"><strong>Prepare before cutover.</strong> Installing the patch changed the Praxis listener itself. The test used distinct ports on one hostname. The prototype falls back to shared configuration when policies apply on both ports. Verify the loaded filters before admitting traffic.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Retirement with the MaaS API</h2><p>In a separate run with stock Kuadrant, the authorization and default deny policies targeted the entire Gateway. The edge sent all traffic to <code>trial</code>. Praxis forwarded API requests to <code>maas-api</code> over TLS. The direct listener <code>serve</code> retained one model route and the six MaaS API rules.</p></div>
+<div class="prose"><p>Each step started four new 65-second inference streams through Praxis. Cleanup was cumulative. The Gateway authorization and default deny policies stayed in place through both route deletions.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Change on the direct path</th><th>Kuadrant rules per listener</th><th>Streams completed</th><th>Response duration</th></tr></thead>
+<tbody>
+<tr><td>Keep both routes</td><td>8</td><td><strong>4 of 4</strong></td><td>65.01 to 65.05 s</td></tr>
+<tr><td>Remove the model route, keep the API</td><td>7</td><td><strong>0 of 4</strong></td><td>46.98 to 46.99 s</td></tr>
+<tr><td>Remove the API route</td><td>1</td><td><strong>0 of 4</strong></td><td>46.85 s</td></tr>
+<tr><td>Remove both Gateway policies</td><td>Filter removed</td><td><strong>0 of 4</strong></td><td>46.63 to 46.64 s</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>Why keeping the API did not help</h3><p>Each route deletion changed the Kuadrant rules on both listeners. Both Envoy replicas updated in place and drained the old filter chains. The Praxis forwarding route stayed unchanged. No pods restarted.</p></div>
+<div class="prose"><p>Clients received HTTP 200 and one event, then lost the stream before usage and <code>[DONE]</code>. Timing matched the 45-second drain. Fresh inference and API health probes succeeded in every step. The test did not measure continuous availability.</p></div>
+<div class="prose"><p>The API route and direct policies applied only to <code>serve</code>. This test used the MaaS API, shipped AGC filters, Istio 1.32.1 and a synthetic model. It excluded MaaS and KServe reconciliation.</p></div>
+<div class="prose"><p class="warning"><strong>API access still needs verification.</strong> The test Praxis configuration lacked MaaS authorization. Anonymous <code>GET /v1/models</code> returned an empty list with HTTP 200 through Praxis and HTTP 401 on the direct path. Verify <a href="flows.html#maas-api-requests">equivalent access rules</a> before promotion.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Controller rehearsal</h2><p>Ready replicas disagreed on whether to allow the same request. The Proxy reported <code>Ready=True</code> and the Policy reported <code>Programmed=True</code>, but two replicas allowed requests that two others denied.</p></div>
+<div class="prose"><p>Two streams started on <code>serve</code> before cutover and two on <code>trial</code> after cutover. All four survived rollback. Each finished on its original path with usage, <code>[DONE]</code> and a complete HTTP response.</p></div>
+<div class="prose"><h3>Policy changes during scale-up</h3><p>After the controller published a deny rule for <code>llama</code>, direct probes to both existing Praxis replicas still reached the worker for at least 103 seconds. A separate scale-up repeated the policy change with two existing replicas and added two more.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Ready replicas</th><th>Original pair</th><th>New pair</th></tr></thead>
+<tbody>
+<tr><td>2 · before the change</td><td>Both allowed</td><td>Absent</td></tr>
+<tr><td>4 · deny rule published</td><td>Both allowed</td><td>Both denied with HTTP 403</td></tr>
+<tr><td>2 · allow restored and Pods replaced</td><td>Removed from service</td><td>Both replacements allowed</td></tr>
+</tbody></table></div>
+<div class="prose"><p>Only the Policy revision changed. The replicas disagreed in both probe rounds. Check <a href="api.html#where-the-revisions-come-from">what each replica loaded</a> before admitting traffic. The test did not isolate file propagation from runtime reload.</p></div>
+<div class="prose"><h3>Scope of the evidence</h3><p>The spike exercised the Praxis Gateway Controller and shipped AGC filters with two Envoy replicas per Gateway, Istio 1.32.1, an llm-d picker and synthetic workers. It did not cover MaaS or KServe reconciliation. The <a href="api.html#scoped-policy">optional policy’s service selection</a> was a prototype.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Policy isolation on two listeners</h2><p>Each stage sent one JSON and one streaming request for <code>llama</code>. Together they used 12 tokens. The table shows the tokens charged to the direct Limitador counter. The expected value during the Praxis stage was zero.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Kuadrant policy target</th><th>Direct</th><th>Praxis</th><th>After rollback</th></tr></thead>
+<tbody>
+<tr><td>Direct HTTPRoute</td><td>12</td><td>12</td><td>12</td></tr>
+<tr><td>Gateway listener <code>serve</code></td><td>12</td><td>12</td><td>12</td></tr>
+<tr><td>Same listener with a destination port condition</td><td>12</td><td>0</td><td>12</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The stock operator scoped the policy attachment to <code>serve</code>, but generated request predicates still matched Praxis traffic. The port condition used the port from <code>serve</code>. Listeners sharing a port need another way to distinguish requests.</p></div>
+<div class="prose"><h3>What needs verification</h3><p><strong>Only the direct debit was measured.</strong> The test excluded shared subscription balances. Check denials, usage and <a href="migration.html#token-limits-during-a-tenant-switch">remaining allowance</a> on the target installation.</p></div>
+<div class="prose"><h3>Per-service routing experiment</h3><p>A separate edge classifier moved <code>llama</code> while keeping <code>orca</code> direct despite a conflicting client header. Standalone provider routing remains untested.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Direct streams and filter order</h2><p><strong>Earlier control.</strong> A 12-second direct stream overlapped a 17-second Praxis stream. Both finished through rollback. The direct limit applied only to port 443.</p></div>
+<div class="prose"><p>Without a switch, all eight concurrent direct streams finished in one second each. The limit was 1,000 tokens with no port condition. Four requests omitted the model header and four supplied a conflicting one. The eight requests produced eight picker calls, eight worker calls and 48 tokens in Limitador.</p></div>
+<div class="prose"><h3>What ran on the tenant Gateway?</h3><p>Upstream AI Gateway Controller (AGC) manifests deployed both processors and configured the Gateway. The kind cluster used a locally built manager image with an adjusted pull policy.</p></div>
+<div class="prose"><p>Both listeners on both replicas ran the preprocessor, Kuadrant, postprocessor, picker and router in that order. The direct route enabled the picker. Standalone Praxis called the picker itself.</p></div>
+<div class="prose"><p class="warning"><strong>The original lab omitted AGC’s picker placement.</strong> That setup delivered usage and <code>[DONE]</code> but left HTTP responses open. The timeout did not reproduce with the shipped order.</p></div>
+<div class="prose"><h3>What happens on one listener?</h3><p>In a separate control without AGC, the client sent the model header directly. Istio 1.32.1 had one HTTPS listener, one pool route and one token policy. With the picker before Kuadrant, <strong>3 of 8</strong> responses finished. Moving just the picker immediately before the router gave <strong>8 of 8</strong>. Restoring the original order gave <strong>4 of 8</strong>. Every batch produced eight picker calls, eight worker calls and 48 charged tokens.</p></div>
+
+<div class="prose"><h3>Would upgrading Istio resolve the timeout?</h3><p>All three Istio builds reproduced the timeout without AGC’s picker placement. Each case used the same worker and URL, eight concurrent streams and six tokens per response against a 1,000-token limit. With policy enabled, only the backend changed. A second route retained the pool. Counts reflect complete responses.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Istio / Envoy</th><th>Pool with policy</th><th>Service with policy</th><th>Pool without policy</th></tr></thead>
+<tbody>
+<tr><td>1.30.5 / 1.38.5-dev</td><td><strong>2 of 8</strong></td><td>8 of 8</td><td>8 of 8</td></tr>
+<tr><td>1.31.2 / 1.39.5-dev</td><td><strong>4 of 8</strong></td><td>8 of 8</td><td>8 of 8</td></tr>
+<tr><td>1.32.1 / 1.40.3-dev</td><td><strong>3 of 8</strong></td><td>8 of 8</td><td>8 of 8</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The Kuadrant operator, policy module and picker stayed fixed. Limitador counted 48 tokens per policy-enabled batch. Clients received every event, then waited another ten seconds for HTTP completion.</p></div>
+<div class="prose"><h3>Which filter runs first?</h3><p>The Istio 1.32.1 control varied only picker placement. Each batch ran after listener convergence and included eight requests through the edge and eight directly to the tenant proxies.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Request order</th><th>With port condition</th><th>Without port condition</th></tr></thead>
+<tbody>
+<tr><td>Picker before Kuadrant</td><td>6 of 16</td><td>3 of 16</td></tr>
+<tr><td>Kuadrant before picker</td><td><strong>16 of 16</strong></td><td><strong>16 of 16</strong></td></tr>
+<tr><td>Original order restored</td><td>5 of 16</td><td>7 of 16</td></tr>
+</tbody></table></div>
+<div class="prose"><p>Responses traverse the filters in reverse. With the MaaS order, the picker processes the response before Kuadrant accounts for usage. Every group recorded 16 picker calls, 16 worker calls and 96 charged tokens. The precise cause of the earlier stall remains open.</p></div>
+<div class="prose"><p class="warning"><strong>Preserve picker placement during rollback.</strong> Verify filter order on every replica and check picker calls, charges and full HTTP completion under concurrency.</p></div>
+<div class="prose"><h3>Earlier single-replica test</h3><p>One standalone Praxis process served traffic alongside the shipped AGC filters. The edge used AGC’s preprocessor configuration for per-model selection.</p></div>
+<div class="prose"><p>The picker used plaintext gRPC. <a href="acceptance.html">Migration acceptance tests</a> include subscriptions, authorization, reconciliation, failover and production TLS.</p></div>
+</section>
+<section class="summary-flow">
+<div class="prose"><h2>Does a second listener protect active streams?</h2><p>In three earlier runs, deleting the last direct pool route on <code>serve</code> updated both listeners in place on both Envoys. Both listeners kept a separate <code>/v1/models</code> route to a stand-in. In two runs the Kuadrant limit stayed enforced and the filter names stayed unchanged.</p></div>
+<div class="prose"><p>All 12 active Praxis streams ended before usage and <code>[DONE]</code>, about 47 seconds into a 65-second response. The timing is consistent with the 45-second <a href="https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/listeners/listener_filters#filter-chain-only-update">Envoy drain after a filter chain update</a>. A fresh request succeeded in each run. The probes did not measure continuous availability.</p></div>
+<div class="prose"><h3>Earlier control with a single Praxis process</h3><p>The experiment below compared changing a backend with detaching a route while the policy targeted that route.</p></div>
+<figure>
+<div class="scroll">
+<svg data-figure="stream-completion" viewBox="0 0 1040 240" role="img" aria-label="With the direct route retained all four 65-second Praxis streams finished. Detaching it interrupted all four at 46.6 seconds.">
+  <defs>
+  <marker id="times-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="times-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="times-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="times-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="times-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="times-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="times-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="times-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="times-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="times-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="times-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="times-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="times-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <line class="d-rule" x1="18" y1="43" x2="1022" y2="43"/>
+  <line class="d-rule" x1="18" y1="138" x2="1022" y2="138"/>
+  <polyline class="d-edge warn" points="813.9446153846154,185 813.9446153846154,203"/>
+  <text class="d-title " x="18" y="25">PRAXIS STREAMS ON PORT 9443</text>
+  <text class="d-s" x="1020" y="25" text-anchor="end">Four requests per run   /   65 s target   /   45 s Envoy drain</text>
+  <text class="d-kind" x="18" y="79" text-anchor="start">Replace backend on 443</text>
+  <text class="d-s" x="18" y="97" text-anchor="start">Route retained. Neither listener changed.</text>
+  <text class="d-kind next" x="18" y="117" text-anchor="start">4 of 4 complete</text>
+  <rect class="d-track" x="363" y="98" width="629" height="10" rx="4"/>
+  <rect class="d-ah next" x="363" y="98" width="629.00" height="10" rx="4"/>
+  <text class="d-s" x="363" y="88" text-anchor="start">0 s</text>
+  <text class="d-kind next" x="992.0" y="88" text-anchor="end">65.0 s</text>
+  <text class="d-kind" x="18" y="170" text-anchor="start">Detach route on 443</text>
+  <text class="d-s" x="18" y="188" text-anchor="start">Last policy match lost. Both listeners changed.</text>
+  <text class="d-kind warn" x="18" y="208" text-anchor="start">0 of 4 complete</text>
+  <rect class="d-track" x="363" y="189" width="629" height="10" rx="4"/>
+  <rect class="d-ah warn" x="363" y="189" width="450.94" height="10" rx="4"/>
+  <text class="d-s" x="363" y="179" text-anchor="start">0 s</text>
+  <text class="d-kind warn" x="813.9446153846154" y="179" text-anchor="middle">46.6 s</text>
+  <text class="d-s" x="992" y="179" text-anchor="end">65 s</text>
+  <text class="d-s" x="902.9723076923077" y="218" text-anchor="middle">18.4 s short</text>
+</svg>
+<svg viewBox="0 0 360 350" role="img" aria-label="With the direct route retained all four 65-second Praxis streams finished. Detaching it interrupted all four at 46.6 seconds.">
+  <defs>
+  <marker id="timessmall-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="timessmall-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="timessmall-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="timessmall-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="timessmall-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="timessmall-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="timessmall-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="timessmall-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="timessmall-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="timessmall-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="timessmall-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="timessmall-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="timessmall-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <line class="d-rule" x1="18" y1="60" x2="342" y2="60"/>
+  <line class="d-rule" x1="18" y1="200" x2="342" y2="200"/>
+  <polyline class="d-edge warn" points="243.68,298 243.68,316"/>
+  <text class="d-title " x="18" y="25">PRAXIS STREAMS ON PORT 9443</text>
+  <text class="d-s" x="18" y="47" text-anchor="start">Four requests per run   /   65 s target   /   45 s drain</text>
+  <text class="d-kind" x="18" y="85" text-anchor="start">Replace backend on 443</text>
+  <text class="d-s" x="18" y="103" text-anchor="start">Route retained. Neither listener changed.</text>
+  <text class="d-kind next" x="18" y="123" text-anchor="start">4 of 4 complete</text>
+  <rect class="d-track" x="20" y="160" width="312" height="10" rx="4"/>
+  <rect class="d-ah next" x="20" y="160" width="312.00" height="10" rx="4"/>
+  <text class="d-s" x="20" y="150" text-anchor="start">0 s</text>
+  <text class="d-kind next" x="332.0" y="150" text-anchor="end">65.0 s</text>
+  <text class="d-kind" x="18" y="227" text-anchor="start">Detach route on 443</text>
+  <text class="d-s" x="18" y="245" text-anchor="start">Last policy match lost. Both listeners changed.</text>
+  <text class="d-kind warn" x="18" y="265" text-anchor="start">0 of 4 complete</text>
+  <rect class="d-track" x="20" y="302" width="312" height="10" rx="4"/>
+  <rect class="d-ah warn" x="20" y="302" width="223.68" height="10" rx="4"/>
+  <text class="d-s" x="20" y="292" text-anchor="start">0 s</text>
+  <text class="d-kind warn" x="243.68" y="292" text-anchor="middle">46.6 s</text>
+  <text class="d-s" x="332" y="292" text-anchor="end">65 s</text>
+  <text class="d-s" x="287.84000000000003" y="331" text-anchor="middle">18.4 s short</text>
+</svg>
+</div>
+<figcaption>All eight requests returned HTTP 200. The four interrupted responses ended after 46.6 seconds without usage or the final stream event.</figcaption>
+<div class="who">
+<div><h3>Backend replacement</h3><ul><li>The test Service preserved the route, policy and filters. All four streams finished. Neither listener changed.</li></ul></div>
+<div><h3>Route detachment</h3><ul><li>Each replica updated both listeners. Kuadrant Wasm and both processors disappeared. The picker filter remained.</li></ul></div>
+</div>
+</figure>
+
+<div class="prose"><h3>Would a placeholder route help?</h3><p>The earlier backend swap kept the same model route and policy. Leaving it reachable could bypass the picker. A replacement that rejects every request remains untested. Removing it later could still update both listeners.</p></div>
+<div class="prose"><h3>Earlier transport controls without AGC</h3><p>The following tests used a stand-in for Praxis. Without AGC’s picker placement, detaching the last pool route removed the picker filter from both ports. These controls compare proxy placement and drain times. The filter change differs from the AGC run above.</p></div>
+<div class="prose"><p>The candidate confirmed all request IDs before pool detachment. Its forwarding route stayed in place. Half the 95-second responses streamed immediately. Half delayed the first byte. Tenant drain changed from 45 to 120 seconds across runs. Edge drain stayed at 45 seconds.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Path during retirement</th><th>Long calls completed</th><th>Short calls completed</th><th>What the client saw</th></tr></thead>
+<tbody>
+<tr><td>Tenant Gateway, second HTTPS listener on 9443</td><td><strong>0 of 16</strong></td><td>12,044 of 12,044</td><td>Eight truncated streams with HTTP 200 and eight unexpected ends of connection. All 15 persistent clients reconnected.</td></tr>
+<tr><td>Edge forwarding to 9443, tenant drain 45 seconds</td><td><strong>0 of 16</strong></td><td>11,938 of 11,938</td><td>Eight truncated streams with HTTP 200 and eight HTTP 503s. All 15 client sockets stayed open.</td></tr>
+<tr><td>Edge forwarding directly to the candidate Service, bypassing the old pods</td><td><strong>16 of 16</strong></td><td>12,070 of 12,070</td><td>Every response finished. The old Gateway still updated both listeners. The candidate traffic bypassed those pods.</td></tr>
+<tr><td>Edge forwarding to 9443, tenant drain 120 seconds</td><td><strong>16 of 16</strong></td><td>11,935 of 11,935</td><td>Both tenant listeners still changed. Every 95-second call finished and all 15 client sockets stayed open.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The edge ran on separate Envoy pods. Forwarding to 9443 still took responses through the draining tenant proxies. Routing directly to the candidate Service bypassed them. The longer drain covered this 95-second workload only.</p></div>
+<div class="prose"><h3>Switch and rollback with the pool still attached</h3><p>The edge switched 443 to 9443 and back. All 16 long requests finished on the original backend. All 12,260 short requests succeeded. Fresh and reused HTTP/1.1 and HTTP/2 connections followed both switches. All 15 persistent sockets stayed open. Three management probes retained their backend.</p></div>
+<div class="prose"><h3>Weighted routing experiment</h3><p>The edge split requests across two ports of one Service. All 12,221 short calls and 16 long calls finished. All 15 persistent clients kept their sockets. Long calls started before the first weight change. The <a href="migration.html">MaaS migration design</a> keeps shared allowances together.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Requested Praxis share</th><th>Observed after both edge replicas converged</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td>10%</td><td>146 of 1,259 · 11.6%</td><td>23 of 24 model request loops reached both paths.</td></tr>
+<tr><td>50%</td><td>622 of 1,262 · 49.3%</td><td>Every model request loop reached both paths.</td></tr>
+<tr><td>100%</td><td>1,267 of 1,267</td><td>All sampled inference requests used the candidate.</td></tr>
+<tr><td>Rollback · 0%</td><td>0 of 1,266</td><td>All sampled inference requests returned to direct routing.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>These samples exclude the first second of each observation window and management probes. Both edge replicas reported the requested weights. The three management loops stayed on the portal. A client could reach both backends during the split. This test included neither policy engine and measured no token usage.</p></div>
+<div class="prose"><h3>Independent check of retirement</h3><p>An independent test used 8443 for the candidate on a fresh cluster. All eight 96-second streams completed without a change. All eight stopped about 45 seconds after detachment, missing the final event. Four active control streams on the original listener stopped too.</p></div>
+<div class="prose"><p class="warning"><strong>Keep the retirement check separate.</strong> Use a second listener for test traffic only if access is restricted to test clients. If the platform cannot keep the new path clear of the affected proxies, retain the protected direct routes until a safe window. Check management traffic and other tenants on those pods too.</p></div>
+<div class="prose"><h3>What the comparison covers</h3><p>Upstream Istio 1.30.5 on kind, verified client TLS, HTTP/1.1 and HTTP/2, two simulated models, a real llm-d picker and synthetic responses. The edge used a BackendTLSPolicy for the tenant Gateway and HTTP for the test Service. Every test checked full response bodies. The short totals include baseline probes from the timed client and management controls. This comparison starts with a working edge. Moving an existing public address to that edge, managed OpenShift behavior, real Praxis and policy enforcement remain untested.</p></div>
+</section>
+<section>
+<div class="prose"><h2>One model at a time</h2><p>The edge switched <code>llama</code> to a test responder and back while <code>orca</code> stayed direct. Alternating model IDs over four persistent HTTP/1.1 and HTTP/2 connections routed all 160 calls correctly. The <a href="#policy-isolation-on-two-listeners">later AGC test</a> used standalone Praxis.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Short calls by publication</th><th>Before cutover</th><th>After moving llama</th><th>After rollback</th></tr></thead>
+<tbody>
+<tr><td>llama</td><td>831 direct</td><td><strong>1,938 candidate</strong></td><td>2,373 direct</td></tr>
+<tr><td>orca</td><td>833 direct</td><td><strong>2,012 direct</strong></td><td>2,456 direct</td></tr>
+<tr><td>Management control</td><td>227 portal</td><td>548 portal</td><td>666 portal</td></tr>
+</tbody></table></div>
+<div class="prose"><p>These are the primary client’s stable windows. They exclude startup probes, 218 calls during route changes, long responses and a second client started after the switch. The windows differ in length. Use these counts to check routing. They cannot establish a throughput difference. Each of the 12 primary llama loops moved once and returned once. All 12 orca loops stayed direct.</p></div>
+<div class="prose"><p><strong>All 17,396 timed calls completed.</strong> At rollback, 16 direct requests and eight candidate requests were active. All 24 finished on their original paths after 95 seconds. Half streamed and half delayed the first byte. All 21 persistent connections stayed open.</p></div>
+<div class="prose"><h3>Where the model decision happened</h3><p>An HTTPRoute cannot match a JSON field. In this lab, a separate Envoy in front of each edge replica called a local Praxis ExtProc build. It removed the caller’s routing header and derived a new one from the body. On both replicas and at all three stages, requests with a conflicting header followed the body. Unknown and missing models returned 404 even with a valid model header.</p></div>
+<div class="prose"><p>These example rules replace the inference rule on <code>HTTPRoute/public</code>. Both edge replicas sent llama to <code>trial</code> and orca to <code>serve</code>. Rollback restored port 443 on the first rule. The portal stayed in place.</p></div>
+<div class="prose"><pre><code class="language-yaml">rules:
+  - matches:
+    - path: {type: Exact, value: /v1/chat/completions}
+      headers: [{name: X-Gateway-Model-Name, type: Exact, value: llama}]
+    backendRefs: [{name: acme-gw-istio, port: 9443}]
+  - matches:
+    - path: {type: Exact, value: /v1/chat/completions}
+      headers: [{name: X-Gateway-Model-Name, type: Exact, value: orca}]
+    backendRefs: [{name: acme-gw-istio, port: 443}]
+  - matches: [{path: {type: Exact, value: /v1/models}}]
+    backendRefs: [{name: portal, port: 8000}]</code></pre></div>
+<div class="prose"><p class="warning"><strong>Trust only a protected classifier.</strong> Callers can spoof the header if they reach these rules directly. This test covered two IDs and one endpoint with a real picker for llama. It excluded MaaS policy, accounting, route retirement and managed OpenShift.</p></div>
+</section>
+<section>
+<div class="prose"><h2>One Gateway, one listener</h2><p>In an earlier test with a synthetic candidate, two Envoy replicas terminated TLS on the tenant Gateway’s <code>serve</code> listener, port 443. Changing one field on <code>HTTPRoute/forward</code> preserved the hostname, certificate, path and model ID.</p></div>
+<figure>
+<div class="scroll">
+<svg data-figure="same-listener" viewBox="0 0 1040 404" role="img" aria-label="Both requests use the same URL on acme-gw, port 443. Before promotion the model header selects the local pool or provider. After promotion the exact POST rule wins for both. Removing the method restores the original order for these two models.">
+  <defs>
+  <marker id="one-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="one-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="one-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="one-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="one-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="one-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="one-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="one-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="one-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="one-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="one-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="one-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="one-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <rect class="d-grp next" x="548" y="126" width="476" height="154" rx="12"/>
+  <rect class="d-grp now" x="16" y="126" width="476" height="154" rx="12"/>
+  <polyline class="d-edge " points="254.0,72 254.0,126" marker-end="url(#one-ah)"/>
+  <polyline class="d-edge " points="254.0,280 254.0,334" marker-end="url(#one-ah)"/>
+  <polyline class="d-edge " points="786.0,72 786.0,126" marker-end="url(#one-ah)"/>
+  <polyline class="d-edge " points="786.0,280 786.0,334" marker-end="url(#one-ah)"/>
+  <text class="d-title now" x="16" y="20">DIRECT    /    BEFORE AND AFTER ROLLBACK</text>
+  <rect class="d-tile" x="102.0" y="36" width="304" height="36" rx="8" filter="url(#one-sh)"/>
+  <rect class="d-tile-b" x="102.0" y="36" width="304" height="36" rx="8"/>
+  <text class="d-t" x="254.0" y="58.5" text-anchor="middle">POST   /v1/chat/completions</text>
+  <rect class="d-pill " x="194.5" y="90.0" width="119" height="18" rx="9"/>
+  <text class="d-pillt " x="254.0" y="102.6" text-anchor="middle">same host and port</text>
+  <rect class="d-tile" x="28" y="150" width="452" height="54" rx="8" filter="url(#one-sh)"/>
+  <path class="d-head now" d="M28.6 174V158Q28.6 150.6 36 150.6H472Q479.4 150.6 479.4 158V174Z"/>
+  <rect class="d-tile-b now" x="28" y="150" width="452" height="54" rx="8"/>
+  <use class="d-ico now" href="#one-i-route" x="36" y="153" width="18" height="18"/>
+  <text class="d-kind now" x="60" y="166.5">1   Model routes</text>
+  <text class="d-own" x="470" y="166" text-anchor="end">wins</text>
+  <text class="d-s" x="40" y="192">Exact path and model header</text>
+  <rect class="d-tile" x="28" y="212" width="452" height="54" rx="8" filter="url(#one-sh)"/>
+  <path class="d-head " d="M28.6 236V220Q28.6 212.6 36 212.6H472Q479.4 212.6 479.4 220V236Z"/>
+  <rect class="d-tile-b " x="28" y="212" width="452" height="54" rx="8"/>
+  <use class="d-ico " href="#one-i-route" x="36" y="215" width="18" height="18"/>
+  <text class="d-kind " x="60" y="228.5">2   Forwarding route</text>
+  <text class="d-own" x="470" y="228" text-anchor="end">available</text>
+  <text class="d-s" x="40" y="254">Exact path only</text>
+  <rect class="d-tab now" x="30" y="116" width="242" height="20" rx="5"/>
+  <text class="d-tabt" x="151.0" y="130" text-anchor="middle">acme-gw   /   serve   /   HTTPS 443</text>
+  <rect class="d-pill " x="214.0" y="298.0" width="80" height="18" rx="9"/>
+  <text class="d-pillt " x="254.0" y="310.6" text-anchor="middle">first match</text>
+  <rect class="d-tile" x="28" y="334" width="452" height="54" rx="8" filter="url(#one-sh)"/>
+  <path class="d-head now" d="M28.6 358V342Q28.6 334.6 36 334.6H472Q479.4 334.6 479.4 342V358Z"/>
+  <rect class="d-tile-b now" x="28" y="334" width="452" height="54" rx="8"/>
+  <text class="d-kind now" x="40" y="350.5">Two direct backends</text>
+  <text class="d-s" x="40" y="376">llama uses the picker, orca uses a Service</text>
+  <text class="d-title next" x="548" y="20">FORWARDED    /    AFTER PROMOTION</text>
+  <rect class="d-tile" x="634.0" y="36" width="304" height="36" rx="8" filter="url(#one-sh)"/>
+  <rect class="d-tile-b" x="634.0" y="36" width="304" height="36" rx="8"/>
+  <text class="d-t" x="786.0" y="58.5" text-anchor="middle">POST   /v1/chat/completions</text>
+  <rect class="d-pill " x="726.5" y="90.0" width="119" height="18" rx="9"/>
+  <text class="d-pillt " x="786.0" y="102.6" text-anchor="middle">same host and port</text>
+  <rect class="d-tile" x="560" y="150" width="452" height="54" rx="8" filter="url(#one-sh)"/>
+  <path class="d-head next" d="M560.6 174V158Q560.6 150.6 568 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
+  <rect class="d-tile-b next" x="560" y="150" width="452" height="54" rx="8"/>
+  <use class="d-ico next" href="#one-i-route" x="568" y="153" width="18" height="18"/>
+  <text class="d-kind next" x="592" y="166.5">1   Forwarding route</text>
+  <text class="d-own" x="1002" y="166" text-anchor="end">wins</text>
+  <text class="d-s" x="572" y="192">Exact path and POST method</text>
+  <rect class="d-tile" x="560" y="212" width="452" height="54" rx="8" filter="url(#one-sh)"/>
+  <path class="d-head " d="M560.6 236V220Q560.6 212.6 568 212.6H1004Q1011.4 212.6 1011.4 220V236Z"/>
+  <rect class="d-tile-b " x="560" y="212" width="452" height="54" rx="8"/>
+  <use class="d-ico " href="#one-i-route" x="568" y="215" width="18" height="18"/>
+  <text class="d-kind " x="592" y="228.5">2   Model routes</text>
+  <text class="d-own" x="1002" y="228" text-anchor="end">available</text>
+  <text class="d-s" x="572" y="254">Exact path and model header</text>
+  <rect class="d-tab next" x="562" y="116" width="242" height="20" rx="5"/>
+  <text class="d-tabt" x="683.0" y="130" text-anchor="middle">acme-gw   /   serve   /   HTTPS 443</text>
+  <rect class="d-pill " x="746.0" y="298.0" width="80" height="18" rx="9"/>
+  <text class="d-pillt " x="786.0" y="310.6" text-anchor="middle">first match</text>
+  <rect class="d-tile" x="560" y="334" width="452" height="54" rx="8" filter="url(#one-sh)"/>
+  <path class="d-head next" d="M560.6 358V342Q560.6 334.6 568 334.6H1004Q1011.4 334.6 1011.4 342V358Z"/>
+  <rect class="d-tile-b next" x="560" y="334" width="452" height="54" rx="8"/>
+  <text class="d-kind next" x="572" y="350.5">One proxy Service</text>
+  <text class="d-s" x="572" y="376">Both models reach the candidate</text>
+</svg>
+</div>
+<figcaption>A request for <code>llama</code> started a stream on the direct backend at 0.008 s. A new request issued at 2.807 s on the same HTTP/2 socket reached the candidate. The first response completed after 95.019 s with every event and its terminator. Times are relative to probe startup.</figcaption>
+<div class="who">
+<div><h3>What the operator changes</h3><ul><li>Under the proposal, AGC would activate the forwarding match on the same listener once cutover checks pass. Istiod changes the order of routes. Each replica applies its own update.</li></ul></div>
+<div><h3>What stays available</h3><ul><li>KServe keeps its direct route and picker. AGC keeps its direct provider route. Removing the method restored direct traffic for both models in the test.</li></ul></div>
+</div>
+</figure>
+<div class="prose"><h3>Why one field worked</h3><p>For the same hostname and exact path, the <a href="https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/#gateway.networking.k8s.io/v1.HTTPRouteRule">Gateway API match rules</a> rank a method match ahead of the number of matching headers. Method matching is an extended feature. Check support and the actual route order in the deployed implementation.</p></div>
+<div class="intent-pair">
+<div class="intent"><div class="prose"><h3>Direct match · unchanged</h3></div>
+<div class="prose"><pre><code class="language-yaml">matches:
+  - path:
+      type: Exact
+      value: /v1/chat/completions
+    headers:
+      - type: Exact
+        name: x-gateway-model-name
+        value: llama
+backendRefs:
+  - group: inference.networking.k8s.io
+    kind: InferencePool
+    name: llama</code></pre></div>
+<div class="prose"><p>The second model used the same match shape with header value <code>orca</code> and a Service backend.</p></div></div>
+<div class="intent"><div class="prose"><h3>Forwarding match · promoted</h3></div>
+<div class="prose"><pre><code class="language-yaml">matches:
+  - path:
+      type: Exact
+      value: /v1/chat/completions
+    method: POST
+backendRefs:
+  - name: trial
+    port: 8000</code></pre></div>
+<div class="prose"><p>All three routes use <code>sectionName: serve</code>. Promotion added <code>method: POST</code>. Rollback removed it. The listener and Service ports stayed fixed.</p></div></div>
+</div>
+<div class="prose"><p class="warning"><strong>Test Praxis before attaching the forwarding HTTPRoute to the production listener.</strong> An unmatched control model reached the candidate before promotion. A path-only fallback can outrank existing prefix routes. Activate only approved hosts, paths and methods. Deny unknown models.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Which changes kept the pool accepted?</h2><p>Direct llama used an InferencePool and the llm-d picker. An ordinary Service represented orca. The candidate and management endpoints were synthetic. Checks covered acceptance, listener configuration and route order on both replicas.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Change on the same listener</th><th>HTTP results</th><th>What the platform could observe</th></tr></thead>
+<tbody>
+<tr><td>Add the POST method, then remove it</td><td>13,329 calls during promotion and 13,979 during rollback. All passed, including 16 long responses in each direction.</td><td>Both direct routes and the pool stayed accepted. Both replicas retained the picker configuration and the listener. Fresh and reused connections switched.</td></tr>
+<tr><td>Attach the prepared POST route, then withdraw it</td><td>All 12,475 calls passed. Sixteen 95-second direct responses spanned both changes. All 15 persistent clients kept their sockets.</td><td>The forwarding route was absent from both proxies before activation and after rollback. The direct routes stayed in place.</td></tr>
+<tr><td>Add POST to the provider rule as well</td><td>All 857 calls returned 200. All 340 local calls reached the candidate. All 338 provider calls stayed direct. The rest were controls.</td><td>Every route reported acceptance. The provider match won on header count. Block promotion if another route can win for any published model.</td></tr>
+<tr><td>Restrict <code>allowedRoutes</code> to the platform namespace, then restore it</td><td>All 27,317 calls passed with prefix matches, including 32 long responses.</td><td>Both model routes reported <code>NotAllowedByListeners</code>. The pool reported <code>Accepted=False</code> with <code>HTTPRouteNotAccepted</code>. The restriction also applies to other routes in excluded namespaces.</td></tr>
+<tr><td>Detach direct parents individually</td><td>3,101 calls passed. The models used different paths between edits. All 18 persistent clients reconnected twice.</td><td>A deliberate pause between writes exposed the interval when both policies could apply to different models.</td></tr>
+</tbody></table></div>
+<div class="prose"><p><strong>Route acceptance cannot identify the active path.</strong> Istio reported route and pool status. The effect of rejected parents on KServe readiness needs an integrated test.</p></div>
+</section>
+<section>
+<div class="prose"><h2>When retirement breaks active requests</h2><p><strong>Single listener transport control on kind.</strong> All 16 long requests reached a synthetic candidate before removal. Detaching the provider route left the listener unchanged. Detaching the last pool route changed the listener on both Envoy replicas. This experiment excluded AGC, Kuadrant, Praxis and PPE.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Envoy drain time</th><th>95-second calls on the candidate</th><th>Other observations</th></tr></thead>
+<tbody>
+<tr><td>45 seconds</td><td><strong>0 of 16 complete.</strong> Eight streams returned HTTP 200 but lost the end of the body. Eight delayed responses ended with EOF.</td><td>All 13,288 short calls passed. Every persistent client reconnected, including the management controls.</td></tr>
+<tr><td>120 seconds</td><td><strong>16 of 16 complete.</strong> Both protocols finished the original stream or delayed response.</td><td>All 13,289 short calls passed. All 18 persistent clients still reconnected. The same listener update occurred.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The last probe started at 4.197 s. Eight streams broke between 49.386 and 49.390 s, consistent with the 45-second <a href="https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/operations/draining">Envoy drain</a>. Both replacement proxies confirmed the 120-second setting before the repeat. This was a test value for a bounded workload.</p></div>
+<div class="prose"><p class="warning"><strong>Draining the old backend alone is insufficient.</strong> A listener update can interrupt traffic using the new backend. Check the impact of the exact cleanup, including filter and policy removal. If the affected connections cannot drain safely, retain the protected direct attachments. Waiting another minute before removal still allows a fresh stream to start on the shared listener.</p></div>
+</section>
+<section>
+<div class="prose"><h2>What to validate before cutover</h2><p>Rehearse the <a href="#single-listener-fallback">single listener fallback</a> on the target platform using its <a href="migration.html#listener-drain-decision">supported drain bound</a>. Include delayed first bytes, HTTP/2 streams on reused connections and the longest permitted requests. Test removal and rollback with real subscription balances.</p></div>
+<div class="prose"><ul>
+<li><strong>Route ownership.</strong> KServe emits separate exact paths with and without the trailing slash. AGC also matches trusted provider headers after translation. Inventory aliases, rewrites, publisher paths, methods and domains. Reject conflicting writes before activation and throughout the rollback window.</li>
+<li><strong>Policy.</strong> Prove that the real request processor selects the intended route after rewriting. Check Kuadrant and Praxis authorization, rate limits and accounting on each path. Avoid a second picker call, duplicate charges and bypasses. Verify the management API, unrelated tenants and revoked models.</li>
+<li><strong>Observation.</strong> Treat a single route edit as a change applied independently by each replica. Check every replica, including new ones. Report a split until all agree. Keep both paths protected until the <a href="migration.html">retirement checks</a> pass.</li>
+</ul></div>
+<div class="prose"><h3>Scope of the single-listener test</h3><p>One kind node ran Kubernetes 1.36.1, Istio 1.30.5, Gateway API 1.5.1, Inference Extension 1.5.0 and llm-d picker 1.1.0. Verified TLS probes through the Service and directly to both replicas checked identity, protocol, first byte, content and socket reuse. Short calls include controls.</p></div>
+<div class="prose"><p>A synthetic model header selected test responders. The picker used plaintext gRPC. This run excluded product controllers, model extraction, provider translation, Kuadrant, billing and standalone Praxis.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Two listeners and a stable URL</h2><p>Both switches preserved long responses. Only the HTTP-aware switch moved new requests on reused connections. Early retirement after a port switch returned 404s on those connections.</p></div>
+</section>
+<div class="answers">
+<div><span class="q">Preparation and both directions</span><span class="a">24 of 24 complete</span><p>Every 95-second response finished on its original backend, including streams.</p></div>
+<div><span class="q">Before early retirement</span><span class="a">9,149 short probes</span><p>Every probe passed the protocol, status, backend and full-body checks.</p></div>
+<div><span class="q">Early retirement</span><span class="a">17 HTTP 404s</span><p>All occurred on reused connections through the port switch.</p></div>
+</div>
+<section>
+<div class="prose"><h2>What changed at the edge</h2><p>Both clients posted to <code>https://tenant.test/v1/chat/completions</code> with model ID <code>canary</code>. Two entry points shared the tenant Gateway, certificate and synthetic backends.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Selector</th><th>Change</th><th>Fresh connections</th><th>New work on existing connections</th></tr></thead>
+<tbody>
+<tr><td>Port switch · L4</td><td>One <a href="https://kubernetes.io/docs/concepts/services-networking/service/">Service</a> on 443 moved its <code>targetPort</code> between HTTPS listeners 8443 and 9443.</td><td>Reached the new target.</td><td>Stayed on the old listener for the entire 99-second observation in both directions.</td></tr>
+<tr><td>HTTP switch · L7</td><td>A second Istio Gateway terminated TLS. Its <code>HTTPRoute</code> switched backend port between HTTP listeners 8080 and 8090 on the tenant Gateway.</td><td>Reached the new target.</td><td>Both protocols moved to the new backend on the original client sockets. An HTTP/2 stream already in progress finished on the original backend.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The two variants use different TLS termination points. The extra edge Gateway is a test implementation of the selector. An existing HTTP-aware load balancer could fill that role after the same checks. Confirm upstream TLS, client identity propagation and path preservation on the deployed ingress.</p></div>
+</section>
+<section>
+<div class="prose"><h2>What survived the switch</h2><p>Each row covers eight requests active on the original backend before the switch. Each entry point carried one streaming and one delayed response over both HTTP/1.1 and HTTP/2.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Exercise</th><th>Long responses</th><th>Port switch · short</th><th>HTTP switch · short</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Add the candidate listeners under load</td><td>8 / 8</td><td>1,521 / 1,521</td><td>1,523 / 1,523</td><td>The candidate returned its own identity while direct requests continued. Pod identities and restart counts stayed unchanged.</td></tr>
+<tr><td>Promote to trial</td><td>8 / 8</td><td>1,534 / 1,534</td><td>1,494 / 1,494</td><td>New HTTP requests on reused edge connections reached trial. Port-switch keep-alives continued to reach serve.</td></tr>
+<tr><td>Roll back to serve</td><td>8 / 8</td><td>1,547 / 1,547</td><td>1,530 / 1,530</td><td>The reverse switch showed the same difference. Keep the outgoing path protected in both directions.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>Short calls count complete responses with a known backend. Both backends were valid during convergence. Switch verification tracked each protocol and connection strategy independently.</p></div>
+</section>
+<section>
+<div class="prose"><h2>What failed on early retirement</h2><p>In a separate short-request run, fresh connections and the HTTP selector had reached <code>trial</code>. The test detached and restored the direct parents while existing connections stayed open.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Connection</th><th>Port switch</th><th>HTTP switch</th></tr></thead>
+<tbody>
+<tr><td>Fresh · both protocols</td><td>0 errors in 227 requests</td><td>0 errors in 225 requests</td></tr>
+<tr><td>Reused · HTTP/1.1</td><td>1 error in 116 requests. The client reconnected to trial after the 404.</td><td>0 errors in 114 requests. Same socket throughout.</td></tr>
+<tr><td>Reused · HTTP/2</td><td>16 errors in 119 requests. The original socket returned to serve when the route was restored.</td><td>0 errors in 114 requests. Same socket throughout.</td></tr>
+</tbody></table></div>
+<div class="prose"><p class="warning">The test deliberately restored the parent after observing failures. These counts demonstrate the failure mode. They cannot predict an outage rate. An earlier run stopped at an assertion that expected repeated HTTP/1.1 failures. Tracking socket identity exposed the reconnect, which the completed run confirmed.</p></div>
+</section>
+<section>
+<div class="prose"><h2>What to require in production</h2><p>The <a href="migration.html">drain walkthrough</a> follows a single HTTP/2 connection through the switch. Before retiring the old path, prove it can receive no new work on either protocol. Then wait for outstanding calls and usage accounting to finish. A quiet moment, a changed Service and a fresh-connection probe can all coexist with a reusable old connection.</p></div>
+<div class="prose"><ul>
+<li>With an HTTP-aware selector, repeat the test across every serving replica, including parallel streams on the same connection. Verify error rates, latency, enforcement and billing against the tenant baseline.</li>
+<li>With a transport-level selector, require verified graceful connection retirement that preserves long requests and prevents new work on old connections. Keep both paths protected while that is uncertain. A time limit alone cannot prove drain.</li>
+<li>Repeat with production filter changes, real Praxis, EPP selection, external provider TLS, token accounting, scale-up and rollback. Test access withdrawal while both paths are live.</li>
+</ul></div>
+<div class="prose"><h3>Scope of the earlier port switch test</h3><p>One kind node on Kubernetes 1.36.1, Istio 1.30.5, Gateway API 1.5.1 and one Envoy pod per Gateway. The client verified TLS and protocol, response identity, the entire expected byte sequence, stream terminator and first-byte timing. It recorded the socket on each request. Synthetic backends identify the path. There was no production load balancer, OpenShift router, policy engine, picker or real model.</p></div>
+<div class="prose"><p>The spike demonstrates a viable listener transition under these conditions. It cannot establish zero downtime for an integrated rollout. See the <a href="migration.html">operator guide</a> for the promotion and rollback checks.</p></div>
+</section>
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><button type="button" class="md-embed">Copy with images</button><label class="md-images"><input type="checkbox" checked>Show figures</label><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Stream completion during migration
+
+Migration spike / kind.
+
+A longer Envoy drain let 95-second streams finish during a route change. The direct token counter still disappeared while requests were active.
+
+| Topic | Summary | Detail |
+|---|---|---|
+| Route deletion · 45 s drain | 0 of 4 finished | Both models lost streams after HTTP 200. |
+| Route deletion · 120 s drain | 4 of 4 finished | Every stream delivered usage, `[DONE]` and a complete HTTP response. |
+| Rollback · both settings | New quota window | The direct counter restarted before the previous hour expired. |
+
+## Longer drain on one listener
+
+One Gateway served the same hostname and HTTPS port on two Envoys. Each had two streams open, one for `llama` and one for `orca`. Removing the direct `llama` route sent new calls to the Praxis catch-all. `orca` stayed direct.
+
+| Change | Active llama path | 45 s drain | 120 s drain |
+|---|---|---|---|
+| No change | Direct | 4 of 4 | Not run |
+| Remove the direct route | Direct | **0 of 4** | **4 of 4** |
+| Restore the direct route | Praxis | **0 of 4** | **4 of 4** |
+| Retire the route after a separate switch | Praxis | Not run at 95 s | **4 of 4** |
+
+Each removal or restoration changed the shared Kuadrant rule set. Both Envoys drained one filter chain. With a 45-second drain, each stream stopped after the first event. With 120 seconds, every stream finished on its original path. All 40 short calls sampled around each change finished.
+
+&gt; [!WARNING]
+&gt; **Accounting needs a separate solution.** The direct `llama` counter disappeared before usage arrived. On rollback its window restarted. At 120 seconds the balance read 880 before deletion and after rollback, yet the expiry moved forward.
+
+**Separate short-stream failure.** Before retirement, a one-second Praxis response delivered usage and ended cleanly without `[DONE]`. All 48 repeats included it. The cause remains open.
+
+Upstream Istio 1.32.1 on kind ran shipped AGC filters, stock Kuadrant, standalone Praxis and the PPE token quota plugin. The test used HTTP/1.1, synthetic workers and separate route limits. It excluded shared subscriptions and Gateway authorization. [Choose a supported drain](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#listener-drain-decision) from the enforced request lifetime. The 120-second setting was experimental.
+
+## Single listener fallback
+
+In the earlier 65-second test at the default 45-second drain, the direct routes matched the exact chat path and model header. The Praxis route matched `PathPrefix /`. A separate, more specific POST match let the operator switch traffic before retiring the direct route.
+
+| Action | New llama calls | Active streams finished | Direct llama counter |
+|---|---|---|---|
+| Leave both direct routes in place | Direct | 4 of 4 | Charged 12 tokens |
+| Switch by deleting the direct route | Praxis | **0 of 4** | Disappeared |
+| Switch by adding a more specific POST match for llama | Praxis | **4 of 4** | Charged 12 tokens |
+| Retire the direct route with llama already on Praxis | Praxis | **0 of 4** | Disappeared |
+
+**Switching first.** The POST match kept the listener intact, but Kuadrant still matched the path and model. Two six-token Praxis calls reduced the direct balance from 988 to 976. The longer-drain run reproduced this debit. Retiring the old route then changed the listener.
+
+**Optional rollback.** Withdrawing the POST match preserved all four streams. Recreating a deleted route interrupted all four at the 45-second drain.
+
+## Policy selection on one listener
+
+Envoy can forward a request to Praxis while Kuadrant still selects the model route’s policy. For equal paths, [Kuadrant sorts matches without a method first](https://github.com/Kuadrant/kuadrant-operator/blob/v1.6.2/internal/gatewayapi/types.go#L80-L92). The [Wasm filter](https://github.com/Kuadrant/wasm-shim/blob/v0.14.2/src/kuadrant/pipeline/factory.rs#L175-L200) uses the first matching entry.
+
+A unit simulation of Kuadrant 1.4.7, 1.5.3, 1.6.2 and main at `c75bce89` produced the same selections. It exercised match ordering only.
+
+| Request and routes | Selected policy source |
+|---|---|
+| `POST /v1/chat/completions` with the model route and an equal-path POST match | Model route |
+| Same request after model route removal, with or without the temporary match | Forwarding route |
+| `POST /v1/embeddings` with an exact forwarding match and only a model header rule | Forwarding route even before removal |
+
+Without a route limit, inference could inherit the [MaaS zero-token default](https://github.com/opendatahub-io/models-as-a-service/blob/7e975c22e95dfe11f00ab29a9b99191b02adc97b/deployment/base/maas-controller/policies/gateway-default-deny.yaml#L41-L51). HTTP 429 is a prediction. The simulation did not run policy inheritance or Limitador. The two-listener experiment scoped that default to `serve`. Verify the [single listener](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html#single-listener-rehearsal) after removal.
+
+## Kuadrant on the direct listener only
+
+**A local operator change preserved four active Praxis streams.** Both runs used the same routes and policies. The model and API routes, Gateway authorization and default deny targeted `serve`. The sole route on `trial` forwarded to Praxis.
+
+| Operator | Kuadrant rules on serve | Kuadrant rules on trial | Streams completed |
+|---|---|---|---|
+| Stock · no change | 7 | 7 | 4 of 4 |
+| Stock · remove model route | 7 to 6 | 7 to 6 | **0 of 4** |
+| Experimental · no change | 7 | None | 4 of 4 |
+| Experimental · remove model route | 7 to 6 | None | **4 of 4** |
+
+The stock operator loaded the same rules on both ports despite `sectionName`. Each Envoy drained two filter chains. All four streams broke after 46.8 seconds.
+
+The experimental build installed Wasm only on the direct port. Each Envoy drained one filter chain. The `trial` configuration stayed unchanged. All four streams finished at 65 seconds. Deleting the API route and then both policies preserved another four streams per step.
+
+### What remained on the Praxis listener?
+
+AGC inserts its preprocessor and postprocessor around Kuadrant. Both disappeared from `trial` with Wasm. The static picker filter remained, but only the direct model route enabled it. Praxis called the picker itself.
+
+Direct anonymous inference returned HTTP 401 on both replicas in both runs. The matched comparison kept the direct port condition. Without that condition, all four streams finished in a repeat with the patch.
+
+A separate test used only the direct model token limit. Two requests on each path charged 12 tokens to the direct counter, then zero through Praxis, then 12 on return. This test omitted MaaS authorization and shared subscription balances.
+
+### Which versions share the behavior?
+
+Kuadrant 1.5.0 through 1.5.5 and 1.6.0 through 1.6.1 share the same Wasm filter builder. Versions 1.5.5 and 1.6.1 both rendered a Gateway match without a port restriction. The live traffic comparison used upstream main and a local patch on Istio 1.32.1.
+
+&gt; [!WARNING]
+&gt; **Prepare before cutover.** Installing the patch changed the Praxis listener itself. The test used distinct ports on one hostname. The prototype falls back to shared configuration when policies apply on both ports. Verify the loaded filters before admitting traffic.
+
+## Retirement with the MaaS API
+
+In a separate run with stock Kuadrant, the authorization and default deny policies targeted the entire Gateway. The edge sent all traffic to `trial`. Praxis forwarded API requests to `maas-api` over TLS. The direct listener `serve` retained one model route and the six MaaS API rules.
+
+Each step started four new 65-second inference streams through Praxis. Cleanup was cumulative. The Gateway authorization and default deny policies stayed in place through both route deletions.
+
+| Change on the direct path | Kuadrant rules per listener | Streams completed | Response duration |
+|---|---|---|---|
+| Keep both routes | 8 | **4 of 4** | 65.01 to 65.05 s |
+| Remove the model route, keep the API | 7 | **0 of 4** | 46.98 to 46.99 s |
+| Remove the API route | 1 | **0 of 4** | 46.85 s |
+| Remove both Gateway policies | Filter removed | **0 of 4** | 46.63 to 46.64 s |
+
+### Why keeping the API did not help
+
+Each route deletion changed the Kuadrant rules on both listeners. Both Envoy replicas updated in place and drained the old filter chains. The Praxis forwarding route stayed unchanged. No pods restarted.
+
+Clients received HTTP 200 and one event, then lost the stream before usage and `[DONE]`. Timing matched the 45-second drain. Fresh inference and API health probes succeeded in every step. The test did not measure continuous availability.
+
+The API route and direct policies applied only to `serve`. This test used the MaaS API, shipped AGC filters, Istio 1.32.1 and a synthetic model. It excluded MaaS and KServe reconciliation.
+
+&gt; [!WARNING]
+&gt; **API access still needs verification.** The test Praxis configuration lacked MaaS authorization. Anonymous `GET /v1/models` returned an empty list with HTTP 200 through Praxis and HTTP 401 on the direct path. Verify [equivalent access rules](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#maas-api-requests) before promotion.
+
+## Controller rehearsal
+
+Ready replicas disagreed on whether to allow the same request. The Proxy reported `Ready=True` and the Policy reported `Programmed=True`, but two replicas allowed requests that two others denied.
+
+Two streams started on `serve` before cutover and two on `trial` after cutover. All four survived rollback. Each finished on its original path with usage, `[DONE]` and a complete HTTP response.
+
+### Policy changes during scale-up
+
+After the controller published a deny rule for `llama`, direct probes to both existing Praxis replicas still reached the worker for at least 103 seconds. A separate scale-up repeated the policy change with two existing replicas and added two more.
+
+| Ready replicas | Original pair | New pair |
+|---|---|---|
+| 2 · before the change | Both allowed | Absent |
+| 4 · deny rule published | Both allowed | Both denied with HTTP 403 |
+| 2 · allow restored and Pods replaced | Removed from service | Both replacements allowed |
+
+Only the Policy revision changed. The replicas disagreed in both probe rounds. Check [what each replica loaded](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) before admitting traffic. The test did not isolate file propagation from runtime reload.
+
+### Scope of the evidence
+
+The spike exercised the Praxis Gateway Controller and shipped AGC filters with two Envoy replicas per Gateway, Istio 1.32.1, an llm-d picker and synthetic workers. It did not cover MaaS or KServe reconciliation. The [optional policy’s service selection](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#optional-routing-policy) was a prototype.
+
+## Policy isolation on two listeners
+
+Each stage sent one JSON and one streaming request for `llama`. Together they used 12 tokens. The table shows the tokens charged to the direct Limitador counter. The expected value during the Praxis stage was zero.
+
+| Kuadrant policy target | Direct | Praxis | After rollback |
+|---|---|---|---|
+| Direct HTTPRoute | 12 | 12 | 12 |
+| Gateway listener `serve` | 12 | 12 | 12 |
+| Same listener with a destination port condition | 12 | 0 | 12 |
+
+The stock operator scoped the policy attachment to `serve`, but generated request predicates still matched Praxis traffic. The port condition used the port from `serve`. Listeners sharing a port need another way to distinguish requests.
+
+### What needs verification
+
+**Only the direct debit was measured.** The test excluded shared subscription balances. Check denials, usage and [remaining allowance](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) on the target installation.
+
+### Per-service routing experiment
+
+A separate edge classifier moved `llama` while keeping `orca` direct despite a conflicting client header. Standalone provider routing remains untested.
+
+## Direct streams and filter order
+
+**Earlier control.** A 12-second direct stream overlapped a 17-second Praxis stream. Both finished through rollback. The direct limit applied only to port 443.
+
+Without a switch, all eight concurrent direct streams finished in one second each. The limit was 1,000 tokens with no port condition. Four requests omitted the model header and four supplied a conflicting one. The eight requests produced eight picker calls, eight worker calls and 48 tokens in Limitador.
+
+### What ran on the tenant Gateway?
+
+Upstream AI Gateway Controller (AGC) manifests deployed both processors and configured the Gateway. The kind cluster used a locally built manager image with an adjusted pull policy.
+
+Both listeners on both replicas ran the preprocessor, Kuadrant, postprocessor, picker and router in that order. The direct route enabled the picker. Standalone Praxis called the picker itself.
+
+&gt; [!WARNING]
+&gt; **The original lab omitted AGC’s picker placement.** That setup delivered usage and `[DONE]` but left HTTP responses open. The timeout did not reproduce with the shipped order.
+
+### What happens on one listener?
+
+In a separate control without AGC, the client sent the model header directly. Istio 1.32.1 had one HTTPS listener, one pool route and one token policy. With the picker before Kuadrant, **3 of 8** responses finished. Moving just the picker immediately before the router gave **8 of 8**. Restoring the original order gave **4 of 8**. Every batch produced eight picker calls, eight worker calls and 48 charged tokens.
+
+### Would upgrading Istio resolve the timeout?
+
+All three Istio builds reproduced the timeout without AGC’s picker placement. Each case used the same worker and URL, eight concurrent streams and six tokens per response against a 1,000-token limit. With policy enabled, only the backend changed. A second route retained the pool. Counts reflect complete responses.
+
+| Istio / Envoy | Pool with policy | Service with policy | Pool without policy |
+|---|---|---|---|
+| 1.30.5 / 1.38.5-dev | **2 of 8** | 8 of 8 | 8 of 8 |
+| 1.31.2 / 1.39.5-dev | **4 of 8** | 8 of 8 | 8 of 8 |
+| 1.32.1 / 1.40.3-dev | **3 of 8** | 8 of 8 | 8 of 8 |
+
+The Kuadrant operator, policy module and picker stayed fixed. Limitador counted 48 tokens per policy-enabled batch. Clients received every event, then waited another ten seconds for HTTP completion.
+
+### Which filter runs first?
+
+The Istio 1.32.1 control varied only picker placement. Each batch ran after listener convergence and included eight requests through the edge and eight directly to the tenant proxies.
+
+| Request order | With port condition | Without port condition |
+|---|---|---|
+| Picker before Kuadrant | 6 of 16 | 3 of 16 |
+| Kuadrant before picker | **16 of 16** | **16 of 16** |
+| Original order restored | 5 of 16 | 7 of 16 |
+
+Responses traverse the filters in reverse. With the MaaS order, the picker processes the response before Kuadrant accounts for usage. Every group recorded 16 picker calls, 16 worker calls and 96 charged tokens. The precise cause of the earlier stall remains open.
+
+&gt; [!WARNING]
+&gt; **Preserve picker placement during rollback.** Verify filter order on every replica and check picker calls, charges and full HTTP completion under concurrency.
+
+### Earlier single-replica test
+
+One standalone Praxis process served traffic alongside the shipped AGC filters. The edge used AGC’s preprocessor configuration for per-model selection.
+
+The picker used plaintext gRPC. [Migration acceptance tests](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html) include subscriptions, authorization, reconciliation, failover and production TLS.
+
+## Does a second listener protect active streams?
+
+In three earlier runs, deleting the last direct pool route on `serve` updated both listeners in place on both Envoys. Both listeners kept a separate `/v1/models` route to a stand-in. In two runs the Kuadrant limit stayed enforced and the filter names stayed unchanged.
+
+All 12 active Praxis streams ended before usage and `[DONE]`, about 47 seconds into a 65-second response. The timing is consistent with the 45-second [Envoy drain after a filter chain update](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/listeners/listener_filters#filter-chain-only-update). A fresh request succeeded in each run. The probes did not measure continuous availability.
+
+### Earlier control with a single Praxis process
+
+The experiment below compared changing a backend with detaching a route while the policy targeted that route.
+
+<span class="md-ref" data-image="stream-completion">![With the direct route retained all four 65-second Praxis streams finished. Detaching it interrupted all four at 46.6 seconds.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/stream-completion.png)</span>
+
+All eight requests returned HTTP 200. The four interrupted responses ended after 46.6 seconds without usage or the final stream event.
+
+### Backend replacement
+
+- The test Service preserved the route, policy and filters. All four streams finished. Neither listener changed.
+
+### Route detachment
+
+- Each replica updated both listeners. Kuadrant Wasm and both processors disappeared. The picker filter remained.
+
+### Would a placeholder route help?
+
+The earlier backend swap kept the same model route and policy. Leaving it reachable could bypass the picker. A replacement that rejects every request remains untested. Removing it later could still update both listeners.
+
+### Earlier transport controls without AGC
+
+The following tests used a stand-in for Praxis. Without AGC’s picker placement, detaching the last pool route removed the picker filter from both ports. These controls compare proxy placement and drain times. The filter change differs from the AGC run above.
+
+The candidate confirmed all request IDs before pool detachment. Its forwarding route stayed in place. Half the 95-second responses streamed immediately. Half delayed the first byte. Tenant drain changed from 45 to 120 seconds across runs. Edge drain stayed at 45 seconds.
+
+| Path during retirement | Long calls completed | Short calls completed | What the client saw |
+|---|---|---|---|
+| Tenant Gateway, second HTTPS listener on 9443 | **0 of 16** | 12,044 of 12,044 | Eight truncated streams with HTTP 200 and eight unexpected ends of connection. All 15 persistent clients reconnected. |
+| Edge forwarding to 9443, tenant drain 45 seconds | **0 of 16** | 11,938 of 11,938 | Eight truncated streams with HTTP 200 and eight HTTP 503s. All 15 client sockets stayed open. |
+| Edge forwarding directly to the candidate Service, bypassing the old pods | **16 of 16** | 12,070 of 12,070 | Every response finished. The old Gateway still updated both listeners. The candidate traffic bypassed those pods. |
+| Edge forwarding to 9443, tenant drain 120 seconds | **16 of 16** | 11,935 of 11,935 | Both tenant listeners still changed. Every 95-second call finished and all 15 client sockets stayed open. |
+
+The edge ran on separate Envoy pods. Forwarding to 9443 still took responses through the draining tenant proxies. Routing directly to the candidate Service bypassed them. The longer drain covered this 95-second workload only.
+
+### Switch and rollback with the pool still attached
+
+The edge switched 443 to 9443 and back. All 16 long requests finished on the original backend. All 12,260 short requests succeeded. Fresh and reused HTTP/1.1 and HTTP/2 connections followed both switches. All 15 persistent sockets stayed open. Three management probes retained their backend.
+
+### Weighted routing experiment
+
+The edge split requests across two ports of one Service. All 12,221 short calls and 16 long calls finished. All 15 persistent clients kept their sockets. Long calls started before the first weight change. The [MaaS migration design](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) keeps shared allowances together.
+
+| Requested Praxis share | Observed after both edge replicas converged | What changed |
+|---|---|---|
+| 10% | 146 of 1,259 · 11.6% | 23 of 24 model request loops reached both paths. |
+| 50% | 622 of 1,262 · 49.3% | Every model request loop reached both paths. |
+| 100% | 1,267 of 1,267 | All sampled inference requests used the candidate. |
+| Rollback · 0% | 0 of 1,266 | All sampled inference requests returned to direct routing. |
+
+These samples exclude the first second of each observation window and management probes. Both edge replicas reported the requested weights. The three management loops stayed on the portal. A client could reach both backends during the split. This test included neither policy engine and measured no token usage.
+
+### Independent check of retirement
+
+An independent test used 8443 for the candidate on a fresh cluster. All eight 96-second streams completed without a change. All eight stopped about 45 seconds after detachment, missing the final event. Four active control streams on the original listener stopped too.
+
+&gt; [!WARNING]
+&gt; **Keep the retirement check separate.** Use a second listener for test traffic only if access is restricted to test clients. If the platform cannot keep the new path clear of the affected proxies, retain the protected direct routes until a safe window. Check management traffic and other tenants on those pods too.
+
+### What the comparison covers
+
+Upstream Istio 1.30.5 on kind, verified client TLS, HTTP/1.1 and HTTP/2, two simulated models, a real llm-d picker and synthetic responses. The edge used a BackendTLSPolicy for the tenant Gateway and HTTP for the test Service. Every test checked full response bodies. The short totals include baseline probes from the timed client and management controls. This comparison starts with a working edge. Moving an existing public address to that edge, managed OpenShift behavior, real Praxis and policy enforcement remain untested.
+
+## One model at a time
+
+The edge switched `llama` to a test responder and back while `orca` stayed direct. Alternating model IDs over four persistent HTTP/1.1 and HTTP/2 connections routed all 160 calls correctly. The [later AGC test](#policy-isolation-on-two-listeners) used standalone Praxis.
+
+| Short calls by publication | Before cutover | After moving llama | After rollback |
+|---|---|---|---|
+| llama | 831 direct | **1,938 candidate** | 2,373 direct |
+| orca | 833 direct | **2,012 direct** | 2,456 direct |
+| Management control | 227 portal | 548 portal | 666 portal |
+
+These are the primary client’s stable windows. They exclude startup probes, 218 calls during route changes, long responses and a second client started after the switch. The windows differ in length. Use these counts to check routing. They cannot establish a throughput difference. Each of the 12 primary llama loops moved once and returned once. All 12 orca loops stayed direct.
+
+**All 17,396 timed calls completed.** At rollback, 16 direct requests and eight candidate requests were active. All 24 finished on their original paths after 95 seconds. Half streamed and half delayed the first byte. All 21 persistent connections stayed open.
+
+### Where the model decision happened
+
+An HTTPRoute cannot match a JSON field. In this lab, a separate Envoy in front of each edge replica called a local Praxis ExtProc build. It removed the caller’s routing header and derived a new one from the body. On both replicas and at all three stages, requests with a conflicting header followed the body. Unknown and missing models returned 404 even with a valid model header.
+
+These example rules replace the inference rule on `HTTPRoute/public`. Both edge replicas sent llama to `trial` and orca to `serve`. Rollback restored port 443 on the first rule. The portal stayed in place.
+
+```yaml
+rules:
+  - matches:
+    - path: {type: Exact, value: /v1/chat/completions}
+      headers: [{name: X-Gateway-Model-Name, type: Exact, value: llama}]
+    backendRefs: [{name: acme-gw-istio, port: 9443}]
+  - matches:
+    - path: {type: Exact, value: /v1/chat/completions}
+      headers: [{name: X-Gateway-Model-Name, type: Exact, value: orca}]
+    backendRefs: [{name: acme-gw-istio, port: 443}]
+  - matches: [{path: {type: Exact, value: /v1/models}}]
+    backendRefs: [{name: portal, port: 8000}]
+```
+
+&gt; [!WARNING]
+&gt; **Trust only a protected classifier.** Callers can spoof the header if they reach these rules directly. This test covered two IDs and one endpoint with a real picker for llama. It excluded MaaS policy, accounting, route retirement and managed OpenShift.
+
+## One Gateway, one listener
+
+In an earlier test with a synthetic candidate, two Envoy replicas terminated TLS on the tenant Gateway’s `serve` listener, port 443. Changing one field on `HTTPRoute/forward` preserved the hostname, certificate, path and model ID.
+
+<span class="md-ref" data-image="same-listener">![An exact POST match changes the winning route for both models on one HTTPS listener.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/same-listener.png)</span>
+
+A request for `llama` started a stream on the direct backend at 0.008 s. A new request issued at 2.807 s on the same HTTP/2 socket reached the candidate. The first response completed after 95.019 s with every event and its terminator. Times are relative to probe startup.
+
+### What the operator changes
+
+- Under the proposal, AGC would activate the forwarding match on the same listener once cutover checks pass. Istiod changes the order of routes. Each replica applies its own update.
+
+### What stays available
+
+- KServe keeps its direct route and picker. AGC keeps its direct provider route. Removing the method restored direct traffic for both models in the test.
+
+### Why one field worked
+
+For the same hostname and exact path, the [Gateway API match rules](https://gateway-api.sigs.k8s.io/reference/api-spec/main/spec/#gateway.networking.k8s.io/v1.HTTPRouteRule) rank a method match ahead of the number of matching headers. Method matching is an extended feature. Check support and the actual route order in the deployed implementation.
+
+### Direct match · unchanged
+
+```yaml
+matches:
+  - path:
+      type: Exact
+      value: /v1/chat/completions
+    headers:
+      - type: Exact
+        name: x-gateway-model-name
+        value: llama
+backendRefs:
+  - group: inference.networking.k8s.io
+    kind: InferencePool
+    name: llama
+```
+
+The second model used the same match shape with header value `orca` and a Service backend.
+
+### Forwarding match · promoted
+
+```yaml
+matches:
+  - path:
+      type: Exact
+      value: /v1/chat/completions
+    method: POST
+backendRefs:
+  - name: trial
+    port: 8000
+```
+
+All three routes use `sectionName: serve`. Promotion added `method: POST`. Rollback removed it. The listener and Service ports stayed fixed.
+
+&gt; [!WARNING]
+&gt; **Test Praxis before attaching the forwarding HTTPRoute to the production listener.** An unmatched control model reached the candidate before promotion. A path-only fallback can outrank existing prefix routes. Activate only approved hosts, paths and methods. Deny unknown models.
+
+## Which changes kept the pool accepted?
+
+Direct llama used an InferencePool and the llm-d picker. An ordinary Service represented orca. The candidate and management endpoints were synthetic. Checks covered acceptance, listener configuration and route order on both replicas.
+
+| Change on the same listener | HTTP results | What the platform could observe |
+|---|---|---|
+| Add the POST method, then remove it | 13,329 calls during promotion and 13,979 during rollback. All passed, including 16 long responses in each direction. | Both direct routes and the pool stayed accepted. Both replicas retained the picker configuration and the listener. Fresh and reused connections switched. |
+| Attach the prepared POST route, then withdraw it | All 12,475 calls passed. Sixteen 95-second direct responses spanned both changes. All 15 persistent clients kept their sockets. | The forwarding route was absent from both proxies before activation and after rollback. The direct routes stayed in place. |
+| Add POST to the provider rule as well | All 857 calls returned 200. All 340 local calls reached the candidate. All 338 provider calls stayed direct. The rest were controls. | Every route reported acceptance. The provider match won on header count. Block promotion if another route can win for any published model. |
+| Restrict `allowedRoutes` to the platform namespace, then restore it | All 27,317 calls passed with prefix matches, including 32 long responses. | Both model routes reported `NotAllowedByListeners`. The pool reported `Accepted=False` with `HTTPRouteNotAccepted`. The restriction also applies to other routes in excluded namespaces. |
+| Detach direct parents individually | 3,101 calls passed. The models used different paths between edits. All 18 persistent clients reconnected twice. | A deliberate pause between writes exposed the interval when both policies could apply to different models. |
+
+**Route acceptance cannot identify the active path.** Istio reported route and pool status. The effect of rejected parents on KServe readiness needs an integrated test.
+
+## When retirement breaks active requests
+
+**Single listener transport control on kind.** All 16 long requests reached a synthetic candidate before removal. Detaching the provider route left the listener unchanged. Detaching the last pool route changed the listener on both Envoy replicas. This experiment excluded AGC, Kuadrant, Praxis and PPE.
+
+| Envoy drain time | 95-second calls on the candidate | Other observations |
+|---|---|---|
+| 45 seconds | **0 of 16 complete.** Eight streams returned HTTP 200 but lost the end of the body. Eight delayed responses ended with EOF. | All 13,288 short calls passed. Every persistent client reconnected, including the management controls. |
+| 120 seconds | **16 of 16 complete.** Both protocols finished the original stream or delayed response. | All 13,289 short calls passed. All 18 persistent clients still reconnected. The same listener update occurred. |
+
+The last probe started at 4.197 s. Eight streams broke between 49.386 and 49.390 s, consistent with the 45-second [Envoy drain](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/operations/draining). Both replacement proxies confirmed the 120-second setting before the repeat. This was a test value for a bounded workload.
+
+&gt; [!WARNING]
+&gt; **Draining the old backend alone is insufficient.** A listener update can interrupt traffic using the new backend. Check the impact of the exact cleanup, including filter and policy removal. If the affected connections cannot drain safely, retain the protected direct attachments. Waiting another minute before removal still allows a fresh stream to start on the shared listener.
+
+## What to validate before cutover
+
+Rehearse the [single listener fallback](#single-listener-fallback) on the target platform using its [supported drain bound](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#listener-drain-decision). Include delayed first bytes, HTTP/2 streams on reused connections and the longest permitted requests. Test removal and rollback with real subscription balances.
+
+- **Route ownership.** KServe emits separate exact paths with and without the trailing slash. AGC also matches trusted provider headers after translation. Inventory aliases, rewrites, publisher paths, methods and domains. Reject conflicting writes before activation and throughout the rollback window.
+- **Policy.** Prove that the real request processor selects the intended route after rewriting. Check Kuadrant and Praxis authorization, rate limits and accounting on each path. Avoid a second picker call, duplicate charges and bypasses. Verify the management API, unrelated tenants and revoked models.
+- **Observation.** Treat a single route edit as a change applied independently by each replica. Check every replica, including new ones. Report a split until all agree. Keep both paths protected until the [retirement checks](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) pass.
+
+### Scope of the single-listener test
+
+One kind node ran Kubernetes 1.36.1, Istio 1.30.5, Gateway API 1.5.1, Inference Extension 1.5.0 and llm-d picker 1.1.0. Verified TLS probes through the Service and directly to both replicas checked identity, protocol, first byte, content and socket reuse. Short calls include controls.
+
+A synthetic model header selected test responders. The picker used plaintext gRPC. This run excluded product controllers, model extraction, provider translation, Kuadrant, billing and standalone Praxis.
+
+## Two listeners and a stable URL
+
+Both switches preserved long responses. Only the HTTP-aware switch moved new requests on reused connections. Early retirement after a port switch returned 404s on those connections.
+
+| Topic | Summary | Detail |
+|---|---|---|
+| Preparation and both directions | 24 of 24 complete | Every 95-second response finished on its original backend, including streams. |
+| Before early retirement | 9,149 short probes | Every probe passed the protocol, status, backend and full-body checks. |
+| Early retirement | 17 HTTP 404s | All occurred on reused connections through the port switch. |
+
+## What changed at the edge
+
+Both clients posted to `https://tenant.test/v1/chat/completions` with model ID `canary`. Two entry points shared the tenant Gateway, certificate and synthetic backends.
+
+| Selector | Change | Fresh connections | New work on existing connections |
+|---|---|---|---|
+| Port switch · L4 | One [Service](https://kubernetes.io/docs/concepts/services-networking/service/) on 443 moved its `targetPort` between HTTPS listeners 8443 and 9443. | Reached the new target. | Stayed on the old listener for the entire 99-second observation in both directions. |
+| HTTP switch · L7 | A second Istio Gateway terminated TLS. Its `HTTPRoute` switched backend port between HTTP listeners 8080 and 8090 on the tenant Gateway. | Reached the new target. | Both protocols moved to the new backend on the original client sockets. An HTTP/2 stream already in progress finished on the original backend. |
+
+The two variants use different TLS termination points. The extra edge Gateway is a test implementation of the selector. An existing HTTP-aware load balancer could fill that role after the same checks. Confirm upstream TLS, client identity propagation and path preservation on the deployed ingress.
+
+## What survived the switch
+
+Each row covers eight requests active on the original backend before the switch. Each entry point carried one streaming and one delayed response over both HTTP/1.1 and HTTP/2.
+
+| Exercise | Long responses | Port switch · short | HTTP switch · short | Evidence |
+|---|---|---|---|---|
+| Add the candidate listeners under load | 8 / 8 | 1,521 / 1,521 | 1,523 / 1,523 | The candidate returned its own identity while direct requests continued. Pod identities and restart counts stayed unchanged. |
+| Promote to trial | 8 / 8 | 1,534 / 1,534 | 1,494 / 1,494 | New HTTP requests on reused edge connections reached trial. Port-switch keep-alives continued to reach serve. |
+| Roll back to serve | 8 / 8 | 1,547 / 1,547 | 1,530 / 1,530 | The reverse switch showed the same difference. Keep the outgoing path protected in both directions. |
+
+Short calls count complete responses with a known backend. Both backends were valid during convergence. Switch verification tracked each protocol and connection strategy independently.
+
+## What failed on early retirement
+
+In a separate short-request run, fresh connections and the HTTP selector had reached `trial`. The test detached and restored the direct parents while existing connections stayed open.
+
+| Connection | Port switch | HTTP switch |
+|---|---|---|
+| Fresh · both protocols | 0 errors in 227 requests | 0 errors in 225 requests |
+| Reused · HTTP/1.1 | 1 error in 116 requests. The client reconnected to trial after the 404. | 0 errors in 114 requests. Same socket throughout. |
+| Reused · HTTP/2 | 16 errors in 119 requests. The original socket returned to serve when the route was restored. | 0 errors in 114 requests. Same socket throughout. |
+
+&gt; [!WARNING]
+&gt; The test deliberately restored the parent after observing failures. These counts demonstrate the failure mode. They cannot predict an outage rate. An earlier run stopped at an assertion that expected repeated HTTP/1.1 failures. Tracking socket identity exposed the reconnect, which the completed run confirmed.
+
+## What to require in production
+
+The [drain walkthrough](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) follows a single HTTP/2 connection through the switch. Before retiring the old path, prove it can receive no new work on either protocol. Then wait for outstanding calls and usage accounting to finish. A quiet moment, a changed Service and a fresh-connection probe can all coexist with a reusable old connection.
+
+- With an HTTP-aware selector, repeat the test across every serving replica, including parallel streams on the same connection. Verify error rates, latency, enforcement and billing against the tenant baseline.
+- With a transport-level selector, require verified graceful connection retirement that preserves long requests and prevents new work on old connections. Keep both paths protected while that is uncertain. A time limit alone cannot prove drain.
+- Repeat with production filter changes, real Praxis, EPP selection, external provider TLS, token accounting, scale-up and rollback. Test access withdrawal while both paths are live.
+
+### Scope of the earlier port switch test
+
+One kind node on Kubernetes 1.36.1, Istio 1.30.5, Gateway API 1.5.1 and one Envoy pod per Gateway. The client verified TLS and protocol, response identity, the entire expected byte sequence, stream terminator and first-byte timing. It recorded the socket on each request. Synthetic backends identify the path. There was no production load balancer, OpenShift router, policy engine, picker or real model.
+
+The spike demonstrates a viable listener transition under these conditions. It cannot establish zero downtime for an integrated rollout. See the [operator guide](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) for the promotion and rollback checks.
+</pre>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+
+// Take a static snapshot before the page scripts change the SVG viewBox or
+// highlight a selection. Each image has its own SVG IDs and uses the page theme.
+function markdownFigures(page, view) {
+  const links = [...view.querySelectorAll('.md-ref')];
+  if (!links.length) return;
+  const source = document.getElementById('diagram-styles').textContent;
+  const images = links.map(link => {
+    const svg = page.querySelector('svg[data-figure="' + link.dataset.image + '"]').cloneNode(true);
+    const img = document.createElement('img');
+    img.alt = svg.getAttribute('aria-label');
+    const style = document.createElementNS(svg.namespaceURI, 'style');
+    svg.prepend(style);
+    const frame = document.createElement('span');
+    frame.className = 'md-figure';
+    frame.tabIndex = 0;
+    frame.append(img);
+    link.after(frame);
+    return {svg, style, img};
+  });
+  const toggle = view.querySelector('.md-images input');
+  function draw() {
+    if (view.hidden || !toggle.checked) return;
+    const tokens = getComputedStyle(document.documentElement);
+    const rules = source.replace(/var\((--[\w-]+)\)/g, (_, key) => tokens.getPropertyValue(key));
+    for (const {svg, style, img} of images) {
+      if (style.textContent === rules) continue;
+      style.textContent = rules;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    }
+  }
+  toggle.addEventListener('change', draw);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, {attributeFilter: ['data-theme']});
+  return draw;
+}
+
+// PNG data URLs let reviewers paste the Markdown before the figures are published.
+function withEmbeddedFigures(source) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  return Array.from(source.childNodes, node => {
+    if (!node.classList?.contains('md-ref')) return node.textContent;
+    const img = node.nextElementSibling.querySelector('img');
+    if (!img.naturalWidth) throw new Error('Figure has not finished loading');
+    canvas.width = 1560;
+    canvas.height = Math.round(canvas.width * img.naturalHeight / img.naturalWidth);
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel');
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return node.textContent.replace(/https:.*\.png/, canvas.toDataURL('image/png'));
+  }).join('');
+}
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    var draw = markdownFigures(page, view);
+    function show(name, updateUrl = true) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      if (markdown && draw) draw();
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      if (!updateUrl) return;
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    async function copy(embedded) {
+      try {
+        const value = embedded ? withEmbeddedFigures(source) : source.textContent;
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const text = document.createElement("textarea");
+          text.value = value;
+          document.body.append(text);
+          text.select();
+          try {
+            if (!document.execCommand("copy")) throw new Error();
+          } finally {
+            text.remove();
+          }
+        }
+        status.textContent = embedded ? "Copied with embedded PNGs" : "Copied";
+      } catch {
+        status.textContent = "Could not copy. Try again or select the source text.";
+      }
+    }
+    view.querySelector(".md-copy").addEventListener("click", () => copy(false));
+    view.querySelector(".md-embed")?.addEventListener("click", () => copy(true));
+    control.hidden = false;
+    function fromHash() {
+      show(location.hash === "#markdown" ? "markdown" : "page", false);
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+  })();
+
+(function () {
+    const page = document.querySelector(".page");
+    const sections = [...page.querySelectorAll('section:not(.pages)')].filter(el=>el.querySelector('h2'));
+    if (!sections.length) return;
+    const meta=page.querySelector('.meta');
+    if (meta) {
+      const box=document.createElement('details');
+      box.className='meta-detail';
+      box.innerHTML='<summary>Decision details and related material</summary>';
+      meta.replaceWith(box);
+      box.append(meta);
+    }
+    const nav=document.createElement('nav');
+    nav.className='onpage';
+    nav.setAttribute('aria-label','On this page');
+    nav.innerHTML='<strong>Contents</strong>';
+    const jump=document.createElement('label');
+    jump.className='jumpbox';
+    jump.innerHTML='<span>Jump to</span><select></select>';
+    const select=jump.querySelector('select');
+    const all=[page.querySelector('header'),...sections];
+    const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'');
+    const links=all.map((s,i)=>{
+      const text=i?s.querySelector('h2').textContent:'Summary';
+      s.id=slug(text);
+      const a=document.createElement('a');
+      a.href='#'+s.id; a.textContent=text;
+      select.add(new Option(text,s.id));
+      nav.appendChild(a);
+      return a;
+    });
+    for (const h of page.querySelectorAll('h3')) {
+      const id=slug(h.textContent);
+      if (!h.id && !document.getElementById(id)) h.id=id;
+    }
+    page.before(nav);
+    (page.querySelector('.answers') || page.querySelector('header')).after(jump);
+    select.onchange=()=>{location.hash=select.value;};
+    const progress=document.createElement('div');
+    progress.className='progress';
+    document.body.append(progress);
+    function update(){
+      const maxScroll=document.documentElement.scrollHeight-innerHeight;
+      const atEnd=maxScroll>0 && scrollY>=maxScroll-1;
+      const index=atEnd ? all.length-1 : Math.max(0,all.findLastIndex(x=>x.getBoundingClientRect().top<=80));
+      links.forEach((a,j)=>{ if(index===j) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current'); });
+      select.value=all[index].id;
+      progress.style.transform='scaleX('+scrollY/Math.max(1,maxScroll)+')';
+    }
+    addEventListener('scroll',update,{passive:true});
+    addEventListener('resize',update);
+    function addCopy(pre, label='YAML'){
+      const bar=document.createElement('div');
+      bar.className='code-tools';
+      bar.innerHTML='<span>YAML</span><button type="button" class="code-copy">Copy YAML</button>';
+      bar.firstElementChild.textContent=label;
+      pre.before(bar);
+      const button=bar.querySelector('button');
+      button.onclick=async()=>{
+        try { await navigator.clipboard.writeText(pre.textContent); button.textContent='Copied'; }
+        catch { const range=document.createRange();range.selectNodeContents(pre);getSelection().removeAllRanges();getSelection().addRange(range);button.textContent='Selected for copying'; }
+        setTimeout(()=>button.textContent='Copy YAML',2000);
+      };
+    }
+    page.querySelectorAll('pre').forEach(pre=>addCopy(pre));
+    page.querySelectorAll('.scroll,.tbl').forEach(box=>{box.tabIndex=0;});
+    const traffic=page.querySelector('.traffic-example');
+    if (traffic) {
+      const editor=traffic.querySelector('.edge-yaml');
+      const code=editor.querySelector('pre code');
+      const yaml=code.textContent;
+      const stages=Array.from(traffic.querySelectorAll('.tenant-stages tbody tr'));
+      const buttons=document.createElement('div');
+      buttons.className='binding-controls';
+      buttons.setAttribute('role','group');
+      buttons.setAttribute('aria-label','Preview the tenant HTTPRoute by stage');
+      const status=document.createElement('div');
+      status.className='tenant-target';
+      status.setAttribute('role','status');
+      editor.before(buttons,status);
+      function selectStage(index) {
+        const stage=stages[index];
+        const target=stage.cells[1].textContent;
+        const port=target.split(' · ')[1];
+        code.textContent=yaml.replace('acme-gw-istio, port: 9443','acme-gw-istio, port: '+port);
+        status.textContent=target+' · '+stage.cells[2].textContent;
+        Array.from(buttons.children).forEach((button,i)=>{
+          button.setAttribute('aria-pressed',String(i===index));
+          stages[i].classList.toggle('selected-gate',i===index);
+        });
+      }
+      stages.forEach((row,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=row.cells[0].textContent;
+        button.onclick=()=>selectStage(i);
+        buttons.appendChild(button);
+      });
+      selectStage(1);
+    }
+    const drain = page.querySelector('.drain-states');
+    if (drain) {
+      const rows=[...drain.querySelectorAll('tbody tr')];
+      const controls=document.createElement('div');
+      controls.className='binding-controls';
+      controls.setAttribute('role','group');
+      controls.setAttribute('aria-label','Choose an observation during the switch');
+      const result=document.createElement('div');
+      result.className='drain-result';
+      result.setAttribute('role','status');
+      drain.before(controls,result);
+      drain.classList.add('drain-print');
+      function showDrain(i) {
+        const row=rows[i];
+        const fields=[1,2].map(j=>[drain.querySelectorAll('th')[j].textContent,row.cells[j].textContent]);
+        result.replaceChildren();
+        const label=document.createElement('strong');
+        label.textContent=row.cells[3].textContent;
+        result.append(label);
+        const list=document.createElement('div');
+        result.append(list);
+        fields.forEach(([k,v])=>{
+          const item=document.createElement('div');
+          const name=document.createElement('code');
+          name.textContent=k;
+          const value=document.createElement('b');
+          value.className='value-'+v;
+          value.textContent=v;
+          item.append(name,value);
+          list.append(item);
+        });
+        [...controls.children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+      }
+      rows.forEach((row,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=row.cells[0].textContent;
+        button.addEventListener('click',()=>showDrain(i));
+        controls.append(button);
+      });
+      showDrain(0);
+    }
+    /* YAML connections */
+    const overview = page.querySelector('.handoff figure');
+    if (overview) {
+      const cases = Array.from(page.querySelectorAll('.gates tbody tr'));
+      const controls = document.createElement('div');
+      controls.className='stage-controls';
+      controls.setAttribute('role','group');
+      controls.setAttribute('aria-label','Highlight the public request path by stage');
+      const output = document.createElement('div');
+      output.className='stage-output';
+      output.setAttribute('role','status');
+      const states = [
+        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
+        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
+        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+      ];
+      function report(stage){
+        output.classList.toggle('stage-readout', stage>=0);
+        output.replaceChildren();
+        if (stage<0) {
+          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          return;
+        }
+        const state=states[stage];
+        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+          const field=document.createElement('span');
+          field.textContent=label;
+          const value=document.createElement(i===3?'a':'strong');
+          if (i===3) value.href='#'+state[4];
+          value.textContent=state[i];
+          field.append(value);
+          output.append(field);
+        });
+      }
+      const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
+      function selectStage(choice) {
+        const stage = choice-1;
+        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
+        overview.querySelectorAll('[data-step]').forEach(box=>{
+          box.classList.toggle('focused-step',+box.dataset.step===stage);
+          box.classList.toggle('other-step',stage>=0 && +box.dataset.step!==stage);
+        });
+        overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
+          const current = Number(box.dataset.branch ?? box.dataset.path);
+          box.classList.toggle('offline-path',route>=0 && current!==route);
+          box.classList.toggle('public-path',route>=0 && current===route);
+        });
+        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
+          path.style.visibility=stage===2?'hidden':'';
+        });
+        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
+          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
+          const removed=['Retired','','Routes removed','Isolate to restore'];
+          labels.forEach((label,i)=>{
+            if(!label.dataset.original) label.dataset.original=label.textContent;
+            label.textContent=stage===2?removed[i]:label.dataset.original;
+          });
+        });
+        cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
+        report(stage);
+      }
+      options.forEach((title,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=title;
+        button.addEventListener('click',()=>selectStage(i));
+        controls.appendChild(button);
+      });
+      overview.querySelectorAll('[data-step]').forEach(tile=>{
+        tile.setAttribute('role','button');
+        tile.setAttribute('tabindex','0');
+        const i=Number(tile.dataset.step)+1;
+        tile.setAttribute('aria-label','Inspect '+options[i]+' routing');
+        function inspect(){
+          selectStage(i);
+          controls.children[i].focus({preventScroll:true});
+          controls.scrollIntoView({block:'start'});
+        }
+        tile.addEventListener('click',inspect);
+        tile.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){ e.preventDefault(); inspect(); }});
+      });
+      overview.prepend(controls,output);
+      selectStage(0);
+    }
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && target.closest('.page')) target.scrollIntoView();
+    update();
+  })();
+</script>
+</body>
+</html>

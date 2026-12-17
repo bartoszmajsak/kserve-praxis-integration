@@ -1,0 +1,184 @@
+<svg viewBox="0 0 1040 442" role="img" aria-label="The original stream stays on serve from 0.018 to 95.033 seconds. On the same HTTP/2 connection a request at 2.040 seconds reaches serve and another at 2.292 reaches trial. A changed port alone left reused connections sending new work to serve." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="drain-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="drain-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="drain-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="drain-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="drain-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="drain-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="drain-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="drain-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="drain-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="drain-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+<symbol id="drain-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+<symbol id="drain-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+<symbol id="drain-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+</defs>
+<style>
+.d-tile { fill: #ffffff; }
+.d-tile-b { fill: none; stroke: #8492a2; stroke-width: 1.2; }
+.d-tile-b.gw { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.px { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.warn { stroke: #c0352b; stroke-width: 1.6; }
+.d-head { fill: #eaeef3; }
+.d-head.gw { fill: #e3e9f3; }
+.d-head.px { fill: #dfeeea; }
+.d-head.warn { fill: #f7e5e3; }
+.d-kind { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12.5px; font-weight: 600; }
+.d-kind.gw { fill: #2459a6; } .d-kind.px { fill: #0b7d60; } .d-kind.warn { fill: #c0352b; }
+.d-own { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; }
+.d-ico { color: #586574; }
+.d-ico.gw { color: #2459a6; } .d-ico.px { color: #0b7d60; } .d-ico.warn { color: #c0352b; }
+.d-grp { fill: #e3e8ed; stroke: #8492a2; stroke-width: 1.2; stroke-dasharray: 7 4; }
+.d-grp.gw { fill: #dee5ef; stroke: #2459a6; }
+.d-grp.px { fill: #dce8e9; stroke: #0b7d60; }
+.d-tab { fill: #8492a2; } .d-tab.gw { fill: #2459a6; } .d-tab.px { fill: #0b7d60; }
+.d-tabt { fill: #ffffff; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight: 600; }
+.d-pill { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-pill.warn { stroke: #c0352b; } .d-pill.px { stroke: #0b7d60; }
+.d-pillt { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; font-weight: 500; }
+.d-pillt.warn { fill: #c0352b; } .d-pillt.px { fill: #0b7d60; }
+.d-t { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 13px; font-weight: 600; }
+.d-s { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; }
+.d-moved { fill: #c0352b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; font-weight: 600; }
+.d-title { font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+.d-title.gw { fill: #2459a6; } .d-title.px { fill: #0b7d60; } .d-title.warn { fill: #c0352b; }
+.d-edge { stroke: #16202b; stroke-width: 1.3; fill: none; }
+.d-edge.warn { stroke: #c0352b; stroke-width: 2; }
+.d-edge.px { stroke: #0b7d60; stroke-width: 2; }
+.d-edge.dash { stroke-dasharray: 5 4; }
+.d-ah { fill: #16202b; } .d-ah.warn { fill: #c0352b; } .d-ah.px { fill: #0b7d60; }
+.d-rule { stroke: #d6dce4; stroke-width: 1; }
+.d-legend { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-lg { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; }
+.d-tile-b.ks { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.maas { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.gc { stroke: #6b46c1; stroke-width: 1.6; }
+.d-tile-b.agc { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.ks { fill: #e3e9f3; }
+.d-head.maas { fill: #dfeeea; }
+.d-head.gc { fill: #ece7f7; }
+.d-head.agc { fill: #ede7d9; }
+.d-kind.ks { fill: #2459a6; } .d-kind.maas { fill: #0b7d60; }
+.d-kind.gc { fill: #6b46c1; } .d-kind.agc { fill: #8a6100; }
+.d-pill.maas { stroke: #0b7d60; }
+.d-pillt.maas { fill: #0b7d60; }
+.d-edge.maas { stroke: #0b7d60; stroke-width: 2; }
+.d-ah.maas { fill: #0b7d60; }
+.d-rail { stroke: #8492a2; stroke-width: 1.5; fill: none; }
+.d-rail.warn { stroke: #c0352b; stroke-width: 2; }
+.d-title { fill: #16202b; }
+.d-tile-b.now { stroke: #2459a6; stroke-width: 1.6; }
+.d-head.now { fill: #e3e9f3; }
+.d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: #2459a6; }
+.d-ico.now { color: #2459a6; }
+.d-grp.now { fill: #dee5ef; stroke: #2459a6; }
+.d-pill.now { stroke: #2459a6; }
+.d-edge.now, .d-rail.now { stroke: #2459a6; stroke-width: 2; }
+.d-tile-b.next { stroke: #0b7d60; stroke-width: 1.6; }
+.d-head.next { fill: #dfeeea; }
+.d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: #0b7d60; }
+.d-ico.next { color: #0b7d60; }
+.d-grp.next { fill: #dce8e9; stroke: #0b7d60; }
+.d-pill.next { stroke: #0b7d60; }
+.d-edge.next, .d-rail.next { stroke: #0b7d60; stroke-width: 2; }
+.d-tile-b.w1 { stroke: #2459a6; stroke-width: 1.6; }
+.d-head.w1 { fill: #e3e9f3; }
+.d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: #2459a6; }
+.d-ico.w1 { color: #2459a6; }
+.d-grp.w1 { fill: #dee5ef; stroke: #2459a6; }
+.d-pill.w1 { stroke: #2459a6; }
+.d-edge.w1, .d-rail.w1 { stroke: #2459a6; stroke-width: 2; }
+.d-tile-b.w2 { stroke: #0b7d60; stroke-width: 1.6; }
+.d-head.w2 { fill: #dfeeea; }
+.d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: #0b7d60; }
+.d-ico.w2 { color: #0b7d60; }
+.d-grp.w2 { fill: #dce8e9; stroke: #0b7d60; }
+.d-pill.w2 { stroke: #0b7d60; }
+.d-edge.w2, .d-rail.w2 { stroke: #0b7d60; stroke-width: 2; }
+.d-tile-b.w3 { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.w3 { fill: #f0eade; }
+.d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: #8a6100; }
+.d-ico.w3 { color: #8a6100; }
+.d-grp.w3 { fill: #e6e5e1; stroke: #8a6100; }
+.d-pill.w3 { stroke: #8a6100; }
+.d-edge.w3, .d-rail.w3 { stroke: #8a6100; stroke-width: 2; }
+.d-tile-b.w4 { stroke: #6b46c1; stroke-width: 1.6; }
+.d-head.w4 { fill: #e9e3f6; }
+.d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: #6b46c1; }
+.d-ico.w4 { color: #6b46c1; }
+.d-grp.w4 { fill: #e4e3f1; stroke: #6b46c1; }
+.d-pill.w4 { stroke: #6b46c1; }
+.d-edge.w4, .d-rail.w4 { stroke: #6b46c1; stroke-width: 2; }
+.d-track { fill:#d6dce4; }
+</style>
+<rect width="1040" height="442" fill="#ffffff"/>
+<polyline class="d-edge " points="236,83.0 304,83.0" marker-end="url(#drain-ah)"/>
+<polyline class="d-edge now" points="548,68 742,68.0" marker-end="url(#drain-ah-now)"/>
+<polyline class="d-edge next" points="548,102 645.0,102 645.0,159.0 742,159.0" marker-end="url(#drain-ah-next)"/>
+<line class="d-rule" x1="18" y1="207" x2="1022" y2="207"/>
+<line class="d-rule" x1="238" y1="278" x2="238" y2="398"/>
+<line class="d-rule" x1="406" y1="278" x2="406" y2="398"/>
+<line class="d-rule" x1="609" y1="278" x2="609" y2="398"/>
+<line class="d-rule" x1="906" y1="278" x2="906" y2="398"/>
+<polyline class="d-edge now" points="238,305 906,305" marker-end="url(#drain-ah-now)"/>
+<polyline class="d-edge next" points="651,359 1007,359" marker-end="url(#drain-ah-next)"/>
+<text class="d-title " x="18" y="25">ONE CLIENT CONNECTION    /    HTTP/2</text>
+<text class="d-s" x="1020" y="25" text-anchor="end">Measured request times from the start of the probe, in seconds</text>
+<rect class="d-tile" x="18" y="48" width="218" height="70" rx="8" filter="url(#drain-sh)"/>
+<path class="d-head " d="M18.6 72V56Q18.6 48.6 26 48.6H228Q235.4 48.6 235.4 56V72Z"/>
+<rect class="d-tile-b " x="18" y="48" width="218" height="70" rx="8"/>
+<use class="d-ico " href="#drain-i-user" x="26" y="51" width="18" height="18"/>
+<text class="d-kind " x="50" y="64.5">Client</text>
+<text class="d-own" x="226" y="64" text-anchor="end">TLS</text>
+<text class="d-s" x="30" y="90">tenant.test on port 443</text>
+<text class="d-s" x="30" y="106">Same URL and socket</text>
+<rect class="d-tile" x="304" y="48" width="244" height="70" rx="8" filter="url(#drain-sh)"/>
+<path class="d-head " d="M304.6 72V56Q304.6 48.6 312 48.6H540Q547.4 48.6 547.4 56V72Z"/>
+<rect class="d-tile-b " x="304" y="48" width="244" height="70" rx="8"/>
+<use class="d-ico " href="#drain-i-route" x="312" y="51" width="18" height="18"/>
+<text class="d-kind " x="336" y="64.5">HTTP selector</text>
+<text class="d-own" x="538" y="64" text-anchor="end">Operator</text>
+<text class="d-s" x="316" y="90">Chooses a backend for each</text>
+<text class="d-s" x="316" y="106">new inference request</text>
+<rect class="d-tile" x="742" y="41" width="280" height="54" rx="8" filter="url(#drain-sh)"/>
+<path class="d-head now" d="M742.6 65V49Q742.6 41.6 750 41.6H1014Q1021.4 41.6 1021.4 49V65Z"/>
+<rect class="d-tile-b now" x="742" y="41" width="280" height="54" rx="8"/>
+<text class="d-kind now" x="754" y="57.5">Direct listener</text>
+<text class="d-own" x="1012" y="57" text-anchor="end">serve</text>
+<text class="d-s" x="754" y="83">Existing response continues here</text>
+<rect class="d-tile" x="742" y="132" width="280" height="54" rx="8" filter="url(#drain-sh)"/>
+<path class="d-head next" d="M742.6 156V140Q742.6 132.6 750 132.6H1014Q1021.4 132.6 1021.4 140V156Z"/>
+<rect class="d-tile-b next" x="742" y="132" width="280" height="54" rx="8"/>
+<text class="d-kind next" x="754" y="148.5">Forwarding listener</text>
+<text class="d-own" x="1012" y="148" text-anchor="end">trial</text>
+<text class="d-s" x="754" y="174">New requests arrive here</text>
+<rect class="d-pill now" x="594.0" y="59" width="102" height="18" rx="9"/>
+<text class="d-pillt now" x="645.0" y="71.6" text-anchor="middle">Original stream</text>
+<rect class="d-pill next" x="605.0" y="121.5" width="80" height="18" rx="9"/>
+<text class="d-pillt next" x="645.0" y="134.1" text-anchor="middle">New request</text>
+<text class="d-title " x="18" y="233">REQUESTS ON THAT SOCKET</text>
+<text class="d-s" x="1020" y="233" text-anchor="end">Event order, with the switch expanded for clarity</text>
+<text class="d-kind" x="238" y="266" text-anchor="middle">0.018 s</text>
+<text class="d-kind" x="406" y="266" text-anchor="middle">2.040 s</text>
+<text class="d-kind" x="609" y="266" text-anchor="middle">2.292 s</text>
+<text class="d-kind" x="906" y="266" text-anchor="middle">95.033 s</text>
+<text class="d-kind now" x="18" y="309" text-anchor="start">Original stream</text>
+<rect class="d-pill now" x="493.0" y="296" width="136" height="18" rx="9"/>
+<text class="d-pillt now" x="561" y="308.6" text-anchor="middle">serve keeps streaming</text>
+<text class="d-kind now" x="916" y="309" text-anchor="start">Done</text>
+<text class="d-kind" x="18" y="363" text-anchor="start">New requests</text>
+<rect class="d-pill now" x="383.0" y="350" width="46" height="18" rx="9"/>
+<text class="d-pillt now" x="406" y="362.6" text-anchor="middle">serve</text>
+<rect class="d-pill next" x="586.0" y="350" width="46" height="18" rx="9"/>
+<text class="d-pillt next" x="609" y="362.6" text-anchor="middle">trial</text>
+<rect class="d-pill next" x="748.0" y="350" width="136" height="18" rx="9"/>
+<text class="d-pillt next" x="816" y="362.6" text-anchor="middle">trial serves new work</text>
+<text class="d-s" x="18" y="422" text-anchor="start">Keep both paths protected until the outgoing path receives no new work, calls finish and usage settles.</text>
+</svg>

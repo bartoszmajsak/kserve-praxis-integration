@@ -1,0 +1,2011 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flows - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="Model and API requests, controller reconciliation, watches and recovery.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .cases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cases details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+  .cases summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 28px; align-items: baseline; cursor: pointer; padding: 10px 14px; font-size: 14.5px; list-style: none; font-variant-numeric: tabular-nums; }
+  .cases summary::-webkit-details-marker { display: none; }
+  .cases summary:focus-visible { outline: 2px solid var(--gw); outline-offset: 2px; border-radius: 8px; }
+  .cases summary .area { grid-row: span 2; font-weight: 600; padding-left: 16px; position: relative; }
+  .cases summary .area::before { content: ""; position: absolute; left: 0; top: 7px; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .cases details[open] > summary .area::before { transform: rotate(90deg); }
+  .cases summary .total { display: block; color: var(--muted); font-weight: 400; }
+  .cases .suite { display: grid; grid-template-columns: 140px 96px 160px 84px; align-items: baseline; }
+  .cases .suite .k { color: var(--muted); }
+  @media (max-width: 760px) {
+    .cases summary { grid-template-columns: minmax(0, 1fr); }
+    .cases summary .area { grid-row: auto; }
+    .cases .suite { grid-template-columns: 1fr; }
+  }
+  .cases details[open] > summary { border-bottom: 1px solid var(--line); }
+  .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
+  .cases table { table-layout: fixed; min-width: 900px; }
+  .cases th:nth-child(1) { width: 36%; }
+  .cases td strong, .cases td .step { display: block; }
+  .cases td .step { margin-top: 4px; }
+  .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
+  .cases td a { display: block; width: fit-content; max-width: 100%; }
+  .cases td a + a { margin-top: 3px; }
+  /* A coverage label with a mark in front: filled, half filled or empty. */
+  .cov { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .cov::before { content: ""; flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+  .cov.yes { color: var(--px); } .cov.yes::before { background: currentColor; }
+  .cov.part { color: var(--agc); } .cov.part::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .cov.no { color: var(--warn); }
+  .cov.zero { opacity: 0.45; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+    .page { gap: 29px; }
+  .page .prose { max-width: 780px; }
+  .page header.prose { max-width: 1000px; gap: 15px; }
+  header.prose + .prose { margin-top: -9px; }
+  .page .eyebrow { color: var(--gw); font:600 12px/1.6 var(--mono); }
+  .page h1 { font-size: clamp(32px, 4vw, 50px); line-height: 1.08; letter-spacing: -.036em; }
+  .lede { line-height: 1.5; font-size: clamp(17px,1.5vw,20px); color: var(--fg); }
+  section:not(.pages) { padding-top: 25px; border-top: 1px solid var(--line); gap: 18px; scroll-margin-top:14px; }
+  .page h2 { font-size: 26px; letter-spacing: -.025em; }
+  .page h3 { font-size: 17px; letter-spacing: -.01em; }
+  .page .prose:not(:first-child) h3 { margin-top: 6px; }
+  .page .answers > div:first-child, .answers > div { border-top: 3px solid var(--gw); }
+  .answers > div:nth-child(2) { border-top-color: var(--agc); }
+  .answers > div:nth-child(3) { border-top-color: var(--px); }
+  .answers .q { color: var(--gw); }
+  .answers > div:nth-child(2) .q { color: var(--agc); }
+  .answers > div:nth-child(3) .q { color: var(--px); }
+  .answers .a { font-size: 18px; }
+  .page .answers p { color: var(--fg); }
+  .page .prose a:not(:has(code)), .page td a { color: var(--gw); }
+  .page .tbl th { background: var(--code-bg); color: var(--fg); }
+  .page .tbl tbody td:first-child { font-weight: 600; width: 24%; }
+  .page .tbl td { padding: 13px 16px; overflow-wrap: anywhere; }
+  .page .tbl td code { font-size: .89em; }
+  .page .tbl tbody tr:hover { background: color-mix(in srgb,var(--gw) 4%,var(--panel)); }
+  .page .tbl.paths td:first-child { color: var(--gw); }
+  .page .tbl.paths tr:last-child td:first-child { color: var(--px); }
+  .page .tbl.paths tr:last-child { background: color-mix(in srgb,var(--px) 5%,var(--panel)); }
+  .page .tbl.meta td { padding: 7px 12px; }
+  .page .tbl.meta thead, .page .tbl.meta tr:has(td:nth-child(2):empty) { display:none; }
+  .page .tbl.meta tr:first-child td { border-top:0; }
+  .page figure { padding-top: 3px; gap: 14px; }
+  .page figcaption { border-left: 3px solid var(--px); padding: 1px 13px; color: var(--fg); max-width: 850px; }
+  .page .who { margin: 0; padding: 10px 0; }
+  .page .who h3 { font-size: 16px; }
+  .page .who li::marker { color: var(--px); }
+  .page .warning { border-color:var(--line); border-left: 3px solid var(--gc); background: color-mix(in srgb,var(--gc) 7%,var(--panel)); padding: 15px 18px; }
+  .page pre { border-left: 4px solid var(--agc); }
+  .meta-detail { margin-bottom: -6px; }
+  .meta-detail > summary { color: var(--muted); cursor:pointer; font-size:14px; font-weight:600; padding-bottom:8px; }
+  .onpage { display:none; }
+  .jumpbox { font-family: var(--sans); display:flex; align-items: center; gap: 10px; margin-top: -6px; }
+  .jumpbox select, .code-copy { font: inherit; font-size: 13px; padding: 7px 11px; border:1px solid var(--line); color:var(--fg); background:var(--panel); border-radius:6px; cursor:pointer; max-width:75%; }
+  .jumpbox span { font-size:13px; color:var(--muted); }
+  .code-copy { padding: 5px 10px; color: var(--agc); font-weight:600; }
+  .code-copy:hover { border-color: var(--agc); }
+  .code-tools { display:flex; gap:8px; align-items:center; justify-content:space-between; font:600 12px var(--mono); color:var(--muted); }
+  .page .code-tools + pre { margin-top:-8px; }
+  .progress { height: 3px; position: fixed; z-index: 3; inset:0 auto auto 0; width: 100%; transform-origin:left; background: var(--px); }
+  @media(min-width:1280px) {
+    body:has(.onpage) .site-bar,body:has(.onpage) .page { margin-left:max(234px, calc((100vw - 1350px)/2 + 248px)); margin-right:28px; }
+    .onpage { position:fixed; top:98px; left:max(18px,calc((100vw - 1350px)/2 + 18px)); width:202px; max-height:calc(100vh - 125px); display:flex; flex-direction:column; gap:2px; overflow-y:auto; font:500 13px/1.4 var(--sans); }
+    .onpage a { padding: 7px 11px; color:var(--muted); border-left:2px solid var(--line); text-decoration:none; }
+    .onpage a:hover { color: var(--fg); }
+    .onpage a[aria-current] { color:var(--gw); border-color:var(--gw); background:color-mix(in srgb,var(--gw) 7%,transparent); }
+    .onpage strong { font:600 11px var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.1em; padding: 8px 12px 13px; }
+    .jumpbox { display:none; }
+  }
+  body:has(.page[hidden]) .onpage,body:has(.page[hidden]) .progress { display:none; }
+  @media(max-width:840px) {
+    .page .answers,.page .who { grid-template-columns: 1fr; }
+    .page .prose,.page .tbl,.page .scroll { max-width: 100%; }
+    .page .answers > div { padding: 12px 15px; }
+    .page { gap: 21px; padding-top: 26px; }
+  }
+  @media print {
+    .site-bar,.onpage,.code-tools,.jumpbox,.progress { display:none !important; }
+    .page .scroll svg,.page table { min-width:0; }
+    .page,.page .prose,.page figure,.page section:not(.pages) { display:block; }
+    .page section, .page p, .page .tbl, .page figure, .page h2, .page h3 { margin-block: 12px; }
+    .page .scroll,.page tr,.page pre,.page .answers { break-inside:avoid; }
+    .page h2,.page h3 { break-after:avoid; }
+    .page .tbl,.page .scroll,.page pre { overflow:visible; }
+    .page pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .page .tbl td { padding:8px; }
+  }
+
+  /* The API pair also reads in order when stacked. */
+  .page .intent-pair, .page .reading-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+  .intent { display:flex; flex-direction:column; gap:14px; padding:20px; border:1px solid var(--line); border-radius:10px; background:var(--panel); min-width:0; }
+  .intent .prose { gap:9px; }
+  .intent .prose:last-child { flex:1; }
+  .intent .prose:last-child pre { flex:1; background:var(--bg); }
+  .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
+  .intent .prose:first-child { min-height:116px; }
+  .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
+  .page .reading-grid .prose h3 { margin:0; }
+  .reading-grid a::after { content:""; position:absolute; inset:0; }
+  .page .reading-grid .prose:hover { border-color:var(--gw); }
+  .reading-grid p { color:var(--muted); font-size:15px; }
+  .page .summary-flow .scroll svg { min-width:765px; }
+  .page .summary-flow .scroll svg + svg { display:none; }
+  @media (max-width:800px) {
+    .page .summary-flow .scroll svg:first-child { display:none; }
+    .page .summary-flow .scroll svg + svg { display:block; min-width:0; max-width:410px; margin:auto; }
+  }
+  .page .summary-flow .who { gap:8px 28px; padding:1px 0; }
+  .page .summary-flow .who ul { padding:0; list-style:none; }
+  .page .summary-flow .who h3 { font-size:15px; }
+  .page .summary-flow .who div { gap:4px; }
+  @media(max-width:900px) {
+    .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
+    .intent .prose:first-child { min-height:0; }
+    .intent { padding:14px; }
+  }
+
+  .drain-example { display:grid; min-width:0; gap:15px; }
+  .drain-example .prose { max-width:100%; }
+  .drain-example pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .drain details summary { color:var(--gw); font-weight:600; cursor:pointer; }
+  .drain details[open] summary { margin-bottom:14px; }
+  .drain-result { padding:18px 22px; display:grid; gap:14px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+  .drain-result > strong { font-size:16px; font-weight:600; max-width:800px; }
+  .drain-result > div > div { display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:10px; align-items:center; border-top:1px solid var(--line); padding:9px 0; }
+  .drain-result code { background:none; padding:0; }
+  .drain-result b { justify-self:start; padding:2px 10px; color:var(--muted); border-radius:6px; font:600 14px var(--mono); background:color-mix(in srgb,currentColor 10%,transparent); }
+  .drain-result .value-True { color:var(--px); }
+  .drain-result .value-False { color:var(--gc); }
+  .drain-result span { color:var(--muted); font-size:14px; }
+  @media(max-width:760px) {
+    .drain-result { padding:14px; }
+    .drain-result > div > div { grid-template-columns:minmax(0,1fr) auto; gap:3px; }
+    .drain-result code { font-size:12px; }
+    .drain-result b { font-size:12px; padding:2px 4px; }
+    .drain-result span { grid-column:1/-1; font-size:13px; }
+    .drain .binding-controls button { padding:6px 10px; font-size:13px; }
+  }
+  @media screen { .page .drain-print { display:none; } }
+  @media print { .drain-result,.drain details { display:none; } }
+  .binding .binding-controls,.drain .binding-controls,.traffic-example .binding-controls { display:flex; flex-wrap:wrap; gap:6px; scroll-margin-top:20px; }
+  .traffic-example .tenant-target { font-size:15px; line-height:1.5; max-width:80ch; }
+  .traffic-example .selected-gate { background:color-mix(in srgb,var(--px) 8%,transparent); }
+  .traffic-example pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding-controls button { cursor:pointer; font:600 14px var(--sans); color:var(--fg); background:var(--panel); border:1px solid var(--line-strong); border-radius:6px; padding:8px 14px; }
+  .binding-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .binding [data-ref][role] { cursor:pointer; }
+  .binding [data-ref].chosen .d-tile-b, .binding [data-ref][role]:hover .d-tile-b, .binding [data-ref][role]:focus-visible .d-tile-b { stroke-width:3; stroke:var(--agc); }
+  .binding pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding .intent .prose:first-child { min-height:0; }
+  .binding .intent .prose:last-child p { font-size:15px; }
+  .binding { container-type:inline-size; }
+  .binding .binding-controls { display:grid; grid-template-columns:repeat(4,max-content); gap:14px 20px; justify-content:space-between; }
+  .binding .binding-group { display:grid; grid-template-columns:repeat(var(--controls,1),max-content); gap:5px; }
+  .binding-group:nth-child(2),.binding-group:nth-child(3) { --controls:2; }
+  .binding-group > span { grid-row:1; grid-column:1/-1; width:100%; color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; }
+  .binding-group button { grid-row:2; white-space:nowrap; }
+  .scope-effect { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .scope-caption { display:flex; gap:6px 12px; align-items:baseline; justify-content:space-between; flex-wrap:wrap; font-size:14px; padding:9px 14px; }
+  .scope-caption button { font:600 13px var(--sans); color:var(--gw); background:none; border:0; cursor:pointer; padding:2px 0; }
+  .policy-steps:not([hidden]) { display:flex; flex-wrap:wrap; gap:3px; }
+  .policy-steps button { color:var(--fg); border-radius:5px; border:1px solid var(--line); padding:5px 10px; }
+  .policy-steps button[aria-pressed=true] { color:var(--panel); background:var(--fg); }
+  .scope-caption button:hover { text-decoration:underline; }
+  .scope-list { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); }
+  .parent-outcome { display:grid; grid-template-columns:1fr auto; padding:10px 14px; align-items:center; column-gap:8px; font-size:14px; }
+  .parent-outcome + .parent-outcome { border-left:1px solid var(--line); }
+  .parent-outcome span { color:var(--muted); grid-area:2 / 1; font:12px/1.6 var(--mono); }
+  .parent-outcome strong { grid-area:1 / 2 / 3; font-size:13px; color:var(--gw); background:color-mix(in srgb,currentColor 9%,transparent); padding:3px 9px; border-radius:5px; }
+  .parent-outcome strong::before { content:"✓ "; }
+  .parent-outcome[data-outcome=Remove] strong { color:var(--warn); }
+  .parent-outcome[data-outcome=Remove] strong::before { content:"− "; }
+  @container (max-width:960px){
+    .binding .binding-controls { display:grid; grid-template-columns:1fr 1fr; }
+    .binding .binding-group { display:flex; flex-wrap:wrap; align-content:start; }
+  }
+  @container (max-width:720px){
+    .scope-list { grid-template-columns:1fr; }
+    .parent-outcome { padding:7px 12px; grid-template-columns:1fr 2fr auto; gap:4px; }
+    .parent-outcome + .parent-outcome { border-left:none; border-top:1px solid var(--line); }
+    .parent-outcome span,.parent-outcome strong { grid-area:auto; }
+    .parent-outcome span { font-size:11px; }
+    .parent-outcome strong { padding:2px 6px; font-size:12px; }
+  }
+  @container (max-width:600px){
+    .binding .binding-controls { gap:10px; }
+    .binding .binding-group { display:flex; flex-direction:column; }
+    .binding .binding-group button { text-align:left; white-space:normal; }
+  }
+  @container (max-width:340px) {
+    .parent-outcome { grid-template-columns:1fr auto; }
+    .parent-outcome span { grid-area:2 / 1; }
+    .parent-outcome strong { grid-area:1 / 2 / 3; }
+  }
+  .binding .binding-controls button { border:1px solid var(--line); padding:8px 11px; }
+  .binding .binding-controls button:hover { border-color:var(--line-strong); }
+  .field-map { display:grid; gap:16px; min-width:0; }
+  .policy-preview { position:relative; scroll-margin-top:18px; }
+  .policy-preview .selection-anchor { position:absolute; top:0; left:0; width:1px; height:1px; scroll-margin-top:18px; }
+  .page .field-question { font-size:19px; letter-spacing:-.015em; }
+  .field-board { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(115px,17%,185px); min-width:0; }
+  .field-column { align-self:center; min-width:0; display:grid; gap:14px; }
+  .field-card { border:1px solid var(--line); border-radius:9px; background:var(--panel); min-width:0; }
+  .field-card .code-tools { padding:9px 15px; background:var(--canvas); border-radius:9px 9px 0 0; border-bottom:1px solid var(--line); font:600 14px var(--sans); color:var(--fg); }
+  .field-card .code-copy { font-size:12px; padding:4px 8px; color:var(--muted); }
+  .field-card .code-copy:hover { color:var(--fg); border-color:var(--line-strong); }
+  .page .field-card pre { margin:0; padding:13px 0; background:transparent; border:0; white-space:normal; line-height:1.65; font-size:clamp(12px,1.33cqw,14px); }
+  .field-row { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding-inline:16px; }
+  .field-key,.field-comment { color:var(--muted); }
+  .field-comment { font-style:italic; }
+  .field-value { color:var(--fg); }
+  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
+  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
+  .field-row:first-child .field-value { font-weight:600; }
+  .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
+  .field-board .ref-model { color:var(--gc); }
+  .field-board .ref-serve,.field-board .ref-port { color:var(--gw); }
+  .field-board .ref-trial { color:var(--px); }
+  .field-board .linked { background:color-mix(in srgb,currentColor 10%,transparent); }
+  .field-board .linked .field-key { color:var(--fg); }
+  .field-board .linked .field-value { font-weight:700; color:inherit; }
+  .field-lines { pointer-events:none; position:absolute; inset:0; overflow:visible; }
+  .field-label { position:absolute; transform:translate(-50%,-50%); padding:2px 10px; font:600 12px/1.25 var(--sans); background:var(--bg); border-radius:14px; border:1px solid color-mix(in srgb,currentColor 60%,var(--bg)); pointer-events:none; }
+  .field-board:is([data-topic=policy],[data-topic=external],[data-topic=handoff]) .field-label { padding-block:1px; line-height:1.1; }
+  .field-notes { font-size:15px; max-width:88ch; border-left:3px solid var(--agc); padding-left:14px; }
+  .field-hint { font-size:13px; color:var(--muted); margin-top:-6px; }
+  .field-all { border-block:1px solid var(--line); padding-block:12px; }
+  .field-all summary { font-size:15px; color:var(--gw); cursor:pointer; font-weight:600; }
+  .field-all[open] summary { margin-bottom:12px; }
+  @container (max-width:815px) {
+    .field-board { --stacked:1; grid-template-columns:minmax(0,1fr); gap:14px; padding-right:40px; }
+    .field-board[data-topic=forward] { padding-right:48px; }
+    .field-label { display:none; }
+    .field-card .code-tools { padding:6px 10px; font-size:13px; }
+    .page .field-card pre { padding:9px 0; font-size:clamp(11px,3.45cqw,13px); line-height:1.55; }
+    .field-row { padding-inline:10px; }
+    .binding .binding-controls button { font-size:13px; padding:6px 10px; }
+    .page .field-question { font-size:17px; }
+    .field-map { gap:12px; }
+  }
+  @media screen { .page .binding .print-source { display:none; } }
+  @media print { .binding-controls,.field-map,.field-hint { display:none !important; } .field-all:not([open]) { display:none; } }
+  .page .stage-controls { display:flex; gap:5px; flex-wrap:wrap; }
+  .page .stage-controls button { padding:7px 15px; font:600 14px var(--sans); background:var(--panel); border:1px solid var(--line); color:var(--fg); border-radius:6px; cursor:pointer; }
+  .page .stage-controls button:hover { border-color:var(--line-strong); }
+  .page .stage-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .page .stage-controls button:nth-child(2)[aria-pressed=true] { background:var(--gw); border-color:var(--gw); }
+  .page .stage-controls button:nth-child(n+3)[aria-pressed=true] { background:var(--px); border-color:var(--px); }
+  .page .stage-output { color:var(--muted); font-size:14px; margin-top:-4px; }
+  .page .stage-readout { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:12px 15px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .stage-readout span { display:grid; gap:2px; font-size:12px; }
+  .stage-readout strong { color:var(--fg); font-size:14px; }
+  .page .stage-readout a { color:var(--gw); font-size:14px; font-weight:600; }
+  .stage-controls { scroll-margin-top:20px; }
+  .page .handoff [data-step][role] { cursor:pointer; }
+  .page .handoff [data-step][role]:hover .d-tile-b { stroke-width:3; }
+  @media print { .page .stage-controls,.page .stage-output { display:none; } }
+  @media screen {
+    .page .handoff .focused-step .d-tile-b,.page .handoff .public-path .d-tile-b { stroke-width:3; }
+    .page .handoff .public-path .d-edge { stroke-width:3; }
+    .page .handoff .other-step .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .other-step .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-edge { opacity:.18; }
+    .page .handoff .offline-path .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .offline-path .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-kind { fill:var(--muted); }
+    .page .gates tr.selected-gate { background:color-mix(in srgb,var(--gw) 7%,var(--panel)); }
+    .page .gates tr.selected-gate td:first-child { box-shadow:inset 4px 0 var(--gw); }
+  }
+  .page .tbl.gates tbody td:first-child { width:13%; }
+  @media(max-width:800px){
+    .page .stage-controls { display:grid; grid-template-columns:repeat(2,1fr); }
+    .page .stage-readout { grid-template-columns:1fr 1fr; }
+    .page :is(.gates,.criteria,.paths-comparison) { border:none; background:transparent; }
+    .page :is(.gates,.criteria,.paths-comparison) table,.page :is(.gates,.criteria,.paths-comparison) tbody { display:block; min-width:0; }
+    .page :is(.gates,.criteria,.paths-comparison) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .page :is(.gates,.criteria,.paths-comparison) tr { display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:12px; overflow:hidden; }
+    .page :is(.gates,.criteria,.paths-comparison) tr td { display:block; }
+    .page .tbl:is(.gates,.criteria,.paths-comparison) tbody td:first-child { width:auto; background:var(--actor); border-top:none; font-size:16px; }
+    .page .gates td:nth-child(2)::before { content:"Tenant admin"; }
+    .page .gates td:nth-child(3)::before { content:"Network operator"; }
+    .page .gates td:nth-child(4)::before { content:"What to verify"; }
+    .page .paths-comparison td:nth-child(2)::before { content:"RHOAI 3.6 · Envoy + ExtProc"; }
+    .page .paths-comparison td:nth-child(3)::before { content:"Proposed · Praxis behind Envoy"; }
+    .page :is(.gates,.paths-comparison) td::before { display:block; font-size:13px; font-weight:600; color:var(--muted); }
+  }
+  @media print { .stage-controls,.stage-output { display:none !important; } }
+
+  .page.home { gap:36px; padding-top:clamp(32px,5vw,64px); padding-bottom:40px; }
+  .page.home header.prose { gap:14px; }
+  .page.home h1 { font-size:clamp(35px,4.5vw,58px); letter-spacing:-.047em; }
+  .home .lede { max-width:765px; color:var(--muted); line-height:1.48; text-wrap:pretty; }
+  .page.home a { color:var(--fg); text-decoration:none; text-underline-offset:4px; }
+  .page.home a:hover { color:var(--gw); text-decoration:underline; }
+  .page.home a:focus-visible,.home summary:focus-visible { outline:2px solid var(--gw); outline-offset:4px; border-radius:3px; }
+  .home .comparison { padding:0; border:1px solid var(--line); border-radius:16px; gap:3px; background:var(--panel); box-shadow:0 4px 16px #121f3407; }
+  .home .comparison .prose { max-width:none; flex-direction:row; justify-content:space-between; align-items:center; padding:21px 30px 0; gap:10px; flex-wrap:wrap; }
+  .page.home .comparison h2 { font-weight:600; font-size:21px; }
+  .home .comparison .prose p { display:flex; flex-wrap:wrap; gap:6px 20px; }
+  .home .comparison .prose a,.home .resources p a { font-weight:600; font-size:15px; color:var(--gw); }
+  .home .comparison .prose a::after,.home .resources p a::after { content:' →'; }
+  .home .comparison figure { gap:0; }
+  .home .comparison .scroll { background:none; border:0; }
+  .home .comparison figure .scroll svg { min-width:0; }
+  .home .comparison .scroll svg + svg { display:none; }
+  .home .comparison figcaption { text-wrap:pretty; padding-top:0; border-top:0; padding-bottom:12px; }
+  .home .trace-controls { border-top:1px solid var(--line); padding:11px 20px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .home .comparison .trace-controls button { border-radius:6px; padding:6px 10px; }
+  .home .trace-controls button:last-child { margin-left:auto; }
+  .home .trace-controls button:last-child::after { content:' ＋'; }
+  .home .trace-controls button:last-child[aria-expanded=true]::after { content:' −'; }
+  .home .comparison .trace-controls button[aria-expanded=true] { color:var(--panel); background:var(--fg); }
+  .home .trace-controls button:hover:not([aria-expanded=true]) { background:var(--code-bg); text-decoration:none; }
+  .home .comparison button { font:600 14px/1.5 var(--sans); color:var(--gw); background:transparent; border:0; padding:2px 0; cursor:pointer; }
+  .home .comparison button:hover { text-decoration:underline; text-underline-offset:3px; }
+  .home .comparison button:focus-visible { outline:2px solid var(--gw); outline-offset:3px; border-radius:3px; }
+  .home .request-details details { border-top:1px solid var(--line); padding:18px 30px; scroll-margin-block:12px; }
+  .home .request-details details[open] summary { margin-bottom:15px; }
+  .home .request-details summary { font-size:18px; font-weight:600; cursor:pointer; }
+  .home .request-details { min-width:0; }
+  .home .request-details details[open] summary { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .home .request-details details[open] summary::after { content:'×'; color:var(--muted); font:400 24px/1 var(--sans); }
+  .home .request-details details[open] summary:hover::after { color:var(--fg); }
+  .home .request-details .scroll { background:var(--canvas); border:1px solid var(--line); min-width:0; }
+  .home .request-details details > p,.home .flow-result { font-size:15px; margin-top:16px; }
+  .home .flow-result { display:flex; align-items:center; gap:16px; justify-content:space-between; }
+  .home .flow-result button { flex:none; }
+  .home .request-details a { color:var(--gw); text-decoration:underline; }
+  .home .flow-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+  .home .flow-pair > div { --accent:var(--gw); display:grid; gap:12px; grid-template-rows:auto auto 1fr; padding:14px 18px; background:color-mix(in srgb,var(--accent) 5%,var(--panel)); border-radius:10px; }
+  .home .flow-pair > div + div { --accent:var(--px); }
+  .home .flow-pair h3 { color:var(--accent); font:600 12px/1.4 var(--mono); text-transform:uppercase; letter-spacing:.06em; }
+  .home .flow-pair p { font-size:15px; }
+  .flow-pair .exchange,.flow-pair .stream { color:var(--accent); display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:5px; }
+  .flow-pair .exchange strong,.flow-pair .stream strong { border:1px solid color-mix(in srgb,var(--accent) 32%,var(--panel)); color:var(--fg); font-size:14px; background:var(--panel); padding:6px 10px; border-radius:6px; text-align:center; font-weight:600; }
+  .flow-pair .exchange > span { flex:1; display:grid; text-align:center; font-size:13px; font-weight:500; }
+  .flow-pair .exchange > span span { padding:2px 0; }
+  .flow-pair .exchange > span span + span { border-top:1px solid color-mix(in srgb,var(--accent) 28%,var(--panel)); }
+  @media screen and (max-width:970px) {
+    .flow-pair .stream strong { font-size:13px; padding:5px; }
+    .home .request-details details { padding:16px 18px; }
+    .home .flow-pair { gap:12px; }
+    .home .flow-pair > div { padding:12px; }
+  }
+  @media screen and (max-width:805px) {
+    .home .flow-pair { grid-template-columns:1fr; }
+    .home .flow-result { flex-direction:column; gap:10px; align-items:flex-start; }
+  }
+  @media screen and (max-width:460px) {
+    .home .request-details details { padding:14px 12px; }
+    .home .flow-pair > div { gap:6px; padding:10px; }
+    .flow-pair .exchange strong { font-size:13px; padding:5px 6px; }
+    .flow-pair .exchange > span { font-size:12px; }
+    .flow-pair .stream { gap:2px; }
+    .flow-pair .stream strong { padding:3px 0; font-size:clamp(11px,3.5vw,13px); background:none; border:none; }
+  }
+  .home figcaption { border-left:0; color:var(--muted); max-width:none; padding:14px 30px; border-top:1px solid var(--line); font-size:15px; }
+  .decisions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6%; }
+  .decisions > div { position:relative; gap:7px; }
+  .decisions .decision-status { display:flex; gap:7px; align-items:center; color:var(--px); font-size:13px; font-weight:600; }
+  .decisions > div + div .decision-status { color:var(--gw); }
+  .decisions .decision-status::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .decisions > div + div .decision-status::before { background:none; border:1.5px solid currentColor; }
+  .page.home .decisions h2 { font-size:24px; }
+  .decisions a::after { content:' ↗'; color:var(--muted); font-size:.8em; font-weight:400; }
+  .decisions a::before { content:''; position:absolute; inset:0; }
+  .decisions p:last-child { color:var(--muted); line-height:1.55; text-wrap:pretty; }
+  .home .resources { border-top:1px solid var(--line); padding-top:18px; position:relative; }
+  .home .resources > p { position:absolute; right:0; top:18px; }
+  .home .resources summary { cursor:pointer; width:fit-content; font-size:15px; color:var(--muted); font-weight:600; }
+  .home .resources summary:hover { color:var(--fg); }
+  .home .directory { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; margin-top:24px; }
+  .home .directory ul { list-style:none; padding:10px 0; font-size:15px; gap:6px; }
+  .page.home .directory a { color:var(--gw); }
+  @media screen {
+    .comparison:has(.trace-controls) [data-focus] { cursor:pointer; }
+    .comparison [data-focus]:hover:not(:has([data-focus]:hover)) > text { text-decoration:underline; }
+    .comparison [data-topic=routing] [data-focus=routing] > text,
+    .comparison [data-topic=policy] [data-focus=policy] > text { font-weight:700; text-decoration:underline; }
+    .comparison [data-topic=picker] [data-focus=picker] rect,
+    .comparison [data-topic=worker] [data-focus=worker] rect { fill:var(--fg); }
+    .comparison [data-topic=picker] [data-focus=picker] text,
+    .comparison [data-topic=worker] [data-focus=worker] text { fill:var(--panel); }
+    .comparison [data-topic=picker] .lookup,.comparison [data-topic=worker] .response { stroke-width:3; }
+    .comparison [data-topic=picker] :is(.request,.response),.comparison [data-topic=worker] :is(.lookup,.request) { opacity:.3; }
+  }
+  @media screen and (max-width:850px) {
+    .home .comparison figure .scroll { margin-inline:auto; width:100%; max-width:445px; }
+    .home .comparison figure .scroll svg:first-child { display:none; }
+    .home .comparison figure .scroll svg + svg { display:block; }
+    .home .trace-controls { padding:10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .home .trace-controls button:last-child { grid-column:1/-1; margin:0; }
+    .home .comparison .trace-controls button { padding:7px 2px; font-size:13px; }
+    .home .comparison .prose,.home figcaption { padding-inline:18px; }
+    .home .comparison .prose { padding-top:16px; }
+    .home .comparison .prose a { font-size:14px; }
+    .page.home .comparison h2 { font-size:18px; }
+    .home .directory { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .page.home { gap:26px; }
+  }
+  @media (max-width:480px) {
+    .home .directory { grid-template-columns:1fr; gap:12px; }
+  }
+  @media (max-width:660px) {
+    .decisions { grid-template-columns:1fr; gap:24px; }
+    .home .resources { display:flex; flex-direction:column-reverse; gap:18px; }
+    .home .resources > p { position:static; }
+  }
+  @media print {
+    .site-bar,.onpage,.jumpbox,.progress,.code-tools { display:none !important; }
+    .page .scroll svg { min-width:0; }
+    .page .tbl table { min-width:0; }
+    .page .scroll,.decisions > div { break-inside:avoid; }
+  }
+</style>
+<style id="diagram-styles">
+/* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+  /* Flow diagram labels and connectors. */
+  .d-title { fill: var(--fg); }
+  .d-tile-b.now { stroke: var(--gw); stroke-width: 1.6; }
+  .d-head.now { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: var(--gw); }
+  .d-ico.now { color: var(--gw); }
+  .d-grp.now { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-pill.now { stroke: var(--gw); }
+  .d-edge.now, .d-rail.now { stroke: var(--gw); stroke-width: 2; }
+  .d-tile-b.next { stroke: var(--px); stroke-width: 1.6; }
+  .d-head.next { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: var(--px); }
+  .d-ico.next { color: var(--px); }
+  .d-grp.next { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-pill.next { stroke: var(--px); }
+  .d-edge.next, .d-rail.next { stroke: var(--px); stroke-width: 2; }
+  .d-tile-b.w1 { stroke: var(--ks); stroke-width: 1.6; }
+  .d-head.w1 { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: var(--ks); }
+  .d-ico.w1 { color: var(--ks); }
+  .d-grp.w1 { fill: color-mix(in srgb, var(--ks) 8%, var(--canvas)); stroke: var(--ks); }
+  .d-pill.w1 { stroke: var(--ks); }
+  .d-edge.w1, .d-rail.w1 { stroke: var(--ks); stroke-width: 2; }
+  .d-tile-b.w2 { stroke: var(--maas); stroke-width: 1.6; }
+  .d-head.w2 { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: var(--maas); }
+  .d-ico.w2 { color: var(--maas); }
+  .d-grp.w2 { fill: color-mix(in srgb, var(--maas) 8%, var(--canvas)); stroke: var(--maas); }
+  .d-pill.w2 { stroke: var(--maas); }
+  .d-edge.w2, .d-rail.w2 { stroke: var(--maas); stroke-width: 2; }
+  .d-tile-b.w3 { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.w3 { fill: color-mix(in srgb, var(--agc) 13%, var(--panel)); }
+  .d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: var(--agc); }
+  .d-ico.w3 { color: var(--agc); }
+  .d-grp.w3 { fill: color-mix(in srgb, var(--agc) 8%, var(--canvas)); stroke: var(--agc); }
+  .d-pill.w3 { stroke: var(--agc); }
+  .d-edge.w3, .d-rail.w3 { stroke: var(--agc); stroke-width: 2; }
+  .d-tile-b.w4 { stroke: var(--gc); stroke-width: 1.6; }
+  .d-head.w4 { fill: color-mix(in srgb, var(--gc) 15%, var(--panel)); }
+  .d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: var(--gc); }
+  .d-ico.w4 { color: var(--gc); }
+  .d-grp.w4 { fill: color-mix(in srgb, var(--gc) 8%, var(--canvas)); stroke: var(--gc); }
+  .d-pill.w4 { stroke: var(--gc); }
+  .d-edge.w4, .d-rail.w4 { stroke: var(--gc); stroke-width: 2; }
+
+  .d-track { fill:var(--line); }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar .groups { font-size: 14px; }
+  .site-bar .groups a { font-weight: 600; }
+  .site-bar .controls { order: 1; }
+  .site-bar .group { order: 2; flex: 0 0 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 480px) {
+    .site-bar .groups { justify-content:space-between; width:100%; font-size:clamp(12px,3.4vw,14px); gap:4px 6px; }
+    .site-bar .controls { justify-content:space-between; gap:6px; width:100%; }
+    .site-bar .switch span { padding:5px clamp(5px,1.7vw,9px); }
+    .site-bar .switch { font-size:12px; }
+    .md-view .md-source { padding:12px; }
+  }
+  @media (max-width: 350px) {
+    .site-bar { padding-inline:max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+    .site-bar .groups { column-gap:4px; letter-spacing:-.01em; }
+    .site-bar .group { font-size:12px; column-gap:12px; }
+  }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-images { display:flex; gap:6px; font-size:14px; align-items:center; cursor:pointer; }
+  .md-images input { accent-color:var(--gw); }
+  .md-figure, .md-view:has(.md-images input:not(:checked)) .md-embed { display:none; }
+  .md-view:has(.md-images input:checked) .md-ref { display:none; }
+  .md-view:has(.md-images input:checked) .md-figure { display:block; overflow-x:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; }
+  .md-figure img { display:block; width:100%; min-width:820px; }
+  .md-tools { display: flex; flex-wrap:wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy, .md-embed { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover, .md-embed:hover { background: var(--code-bg); }
+  .md-copy:focus-visible, .md-embed:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav class="groups" aria-label="Sections">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Integration</a>
+    <a href="migration-adr.html" aria-current="true">Migration</a>
+    <a href="context.html">Analysis</a>
+    <a href="acceptance.html">Testing</a>
+  </nav>
+  <nav class="group" aria-label="Migration">
+    <a href="migration-adr.html">Migration ADR</a>
+    <a href="walkthrough.html">Walkthrough</a>
+    <a href="api.html">API</a>
+    <a href="flows.html" aria-current="page">Flows</a>
+    <a href="migration.html">Procedure</a>
+    <a href="external-models.html">External models</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose"><div class="eyebrow">Worked example  /  Proposed behavior</div><h1>Request routing and reconciliation</h1></header>
+<div class="prose"><p class="lede">Tenant <code>acme</code> publishes <code>research/llama</code>. The client keeps the same URL and model ID. In this example, <code>llama</code> uses an endpoint picker (EPP).</p></div>
+
+<section class="summary-flow">
+<div class="prose"><h2>One inference request</h2><p>A client sends <code>POST /v1/chat/completions</code> with <code>model: llama</code>. Both paths use the tenant Gateway.</p></div>
+<figure>
+<div class="scroll">
+<svg data-figure="standalone" viewBox="0 0 1040 277" role="img" aria-label="A client asks the tenant Gateway for llama. Envoy forwards the request to Praxis. Praxis authorizes it, asks the KServe endpoint picker for a worker, then sends the request to that worker. The picker never carries the inference stream.">
+  <defs>
+  <marker id="solo-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solo-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="solo-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="solo-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="solo-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="solo-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="solo-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="solo-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="solo-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="solo-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="solo-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="solo-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="solo-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <polyline class="d-edge " points="173,64.0 220,64.0" marker-end="url(#solo-ah)"/>
+  <polyline class="d-edge " points="450,64.0 503,64.0" marker-end="url(#solo-ah)"/>
+  <polyline class="d-edge  dash" points="626.5,100 626.5,157" marker-start="url(#solo-ah)" marker-end="url(#solo-ah)"/>
+  <polyline class="d-edge " points="750,64.0 835,64.0" marker-end="url(#solo-ah)"/>
+  <rect class="d-tile" x="18" y="28" width="155" height="72" rx="8" filter="url(#solo-sh)"/>
+  <path class="d-head " d="M18.6 52V36Q18.6 28.6 26 28.6H165Q172.4 28.6 172.4 36V52Z"/>
+  <rect class="d-tile-b " x="18" y="28" width="155" height="72" rx="8"/>
+  <use class="d-ico " href="#solo-i-user" x="26" y="31" width="18" height="18"/>
+  <text class="d-kind " x="50" y="44.5">Client</text>
+  <text class="d-own" x="163" y="44" text-anchor="end">user</text>
+  <text class="d-s" x="30" y="70">Same public URL</text>
+  <text class="d-s" x="30" y="86">model = llama</text>
+  <rect class="d-tile" x="220" y="28" width="230" height="72" rx="8" filter="url(#solo-sh)"/>
+  <path class="d-head " d="M220.6 52V36Q220.6 28.6 228 28.6H442Q449.4 28.6 449.4 36V52Z"/>
+  <rect class="d-tile-b " x="220" y="28" width="230" height="72" rx="8"/>
+  <use class="d-ico " href="#solo-i-hex" x="228" y="31" width="18" height="18"/>
+  <text class="d-kind " x="252" y="44.5">Tenant Gateway</text>
+  <text class="d-own" x="440" y="44" text-anchor="end">Istiod</text>
+  <text class="d-s" x="232" y="70">Envoy forwards inference</text>
+  <text class="d-s" x="232" y="86">to the proxy Service</text>
+  <rect class="d-tile" x="503" y="28" width="247" height="72" rx="8" filter="url(#solo-sh)"/>
+  <path class="d-head next" d="M503.6 52V36Q503.6 28.6 511 28.6H742Q749.4 28.6 749.4 36V52Z"/>
+  <rect class="d-tile-b next" x="503" y="28" width="247" height="72" rx="8"/>
+  <use class="d-ico next" href="#solo-i-shield" x="511" y="31" width="18" height="18"/>
+  <text class="d-kind next" x="535" y="44.5">Praxis</text>
+  <text class="d-own" x="740" y="44" text-anchor="end">AGC and MaaS</text>
+  <text class="d-s" x="515" y="70">Checks model access and budget</text>
+  <text class="d-s" x="515" y="86">then asks the EPP for a worker</text>
+  <rect class="d-tile" x="835" y="28" width="187" height="72" rx="8" filter="url(#solo-sh)"/>
+  <path class="d-head " d="M835.6 52V36Q835.6 28.6 843 28.6H1014Q1021.4 28.6 1021.4 36V52Z"/>
+  <rect class="d-tile-b " x="835" y="28" width="187" height="72" rx="8"/>
+  <use class="d-ico " href="#solo-i-pool" x="843" y="31" width="18" height="18"/>
+  <text class="d-kind " x="867" y="44.5">Worker</text>
+  <text class="d-own" x="1012" y="44" text-anchor="end">KServe</text>
+  <text class="d-s" x="847" y="70">Serves the request</text>
+  <text class="d-s" x="847" y="86">for llama</text>
+  <rect class="d-tile" x="503" y="157" width="247" height="56" rx="8" filter="url(#solo-sh)"/>
+  <path class="d-head " d="M503.6 181V165Q503.6 157.6 511 157.6H742Q749.4 157.6 749.4 165V181Z"/>
+  <rect class="d-tile-b " x="503" y="157" width="247" height="56" rx="8"/>
+  <use class="d-ico " href="#solo-i-ext" x="511" y="160" width="18" height="18"/>
+  <text class="d-kind " x="535" y="173.5">Endpoint picker</text>
+  <text class="d-own" x="740" y="173" text-anchor="end">KServe</text>
+  <text class="d-s" x="515" y="199">Selects a pod from the pool</text>
+  <rect class="d-pill " x="595.0" y="119.5" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="626.5" y="132.1" text-anchor="middle">1   gRPC</text>
+  <rect class="d-pill " x="761.0" y="55.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="792.5" y="67.6" text-anchor="middle">2   HTTP</text>
+  <rect class="d-legend" x="16" y="233" width="1008" height="32" rx="8"/>
+  <line class="d-edge " x1="32" y1="249.0" x2="62" y2="249.0" marker-end="url(#solo-ah)"/>
+  <text class="d-lg" x="70" y="252.8">inference request</text>
+  <line class="d-edge  dash" x1="196.3" y1="249.0" x2="226.3" y2="249.0" marker-end="url(#solo-ah)"/>
+  <text class="d-lg" x="234.3" y="252.8">picker call and response</text>
+  <rect class="d-tile" x="401.90000000000003" y="243.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b next" x="401.90000000000003" y="243.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="427.90000000000003" y="252.8">standalone proxy</text>
+  <text class="d-lg" x="548.3000000000001" y="252.8">right label names the owner</text>
+</svg>
+<svg viewBox="0 0 360 362" role="img" aria-label="A client asks the tenant Gateway for llama. Envoy forwards the request to Praxis. Praxis authorizes it, asks the KServe endpoint picker for a worker, then sends the request to that worker. The picker never carries the inference stream.">
+  <defs>
+  <marker id="solomobile-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="solomobile-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="solomobile-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="solomobile-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="solomobile-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="solomobile-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="solomobile-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="solomobile-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="solomobile-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="solomobile-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="solomobile-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="solomobile-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="solomobile-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <polyline class="d-edge " points="180.0,50 180.0,82" marker-end="url(#solomobile-ah)"/>
+  <polyline class="d-edge " points="180.0,136 180.0,168" marker-end="url(#solomobile-ah)"/>
+  <polyline class="d-edge  dash" points="91.0,222 91.0,276" marker-start="url(#solomobile-ah)" marker-end="url(#solomobile-ah)"/>
+  <polyline class="d-edge " points="269.0,222 269.0,276" marker-end="url(#solomobile-ah)"/>
+  <rect class="d-tile" x="62.5" y="14" width="235" height="36" rx="8" filter="url(#solomobile-sh)"/>
+  <rect class="d-tile-b" x="62.5" y="14" width="235" height="36" rx="8"/>
+  <text class="d-t" x="180.0" y="36.5" text-anchor="middle">Client   /   model = llama</text>
+  <rect class="d-tile" x="10" y="82" width="340" height="54" rx="8" filter="url(#solomobile-sh)"/>
+  <path class="d-head " d="M10.6 106V90Q10.6 82.6 18 82.6H342Q349.4 82.6 349.4 90V106Z"/>
+  <rect class="d-tile-b " x="10" y="82" width="340" height="54" rx="8"/>
+  <use class="d-ico " href="#solomobile-i-hex" x="18" y="85" width="18" height="18"/>
+  <text class="d-kind " x="42" y="98.5">Tenant Gateway</text>
+  <text class="d-own" x="340" y="98" text-anchor="end">Istiod</text>
+  <text class="d-s" x="22" y="124">Envoy forwards to the proxy Service</text>
+  <rect class="d-tile" x="10" y="168" width="340" height="54" rx="8" filter="url(#solomobile-sh)"/>
+  <path class="d-head next" d="M10.6 192V176Q10.6 168.6 18 168.6H342Q349.4 168.6 349.4 176V192Z"/>
+  <rect class="d-tile-b next" x="10" y="168" width="340" height="54" rx="8"/>
+  <use class="d-ico next" href="#solomobile-i-shield" x="18" y="171" width="18" height="18"/>
+  <text class="d-kind next" x="42" y="184.5">Praxis</text>
+  <text class="d-own" x="340" y="184" text-anchor="end">AGC and MaaS</text>
+  <text class="d-s" x="22" y="210">Checks model access and budget</text>
+  <rect class="d-pill " x="59.5" y="240.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="91.0" y="252.6" text-anchor="middle">1   gRPC</text>
+  <rect class="d-pill " x="237.5" y="240.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="269.0" y="252.6" text-anchor="middle">2   HTTP</text>
+  <rect class="d-tile" x="10" y="276" width="162" height="70" rx="8" filter="url(#solomobile-sh)"/>
+  <path class="d-head " d="M10.6 300V284Q10.6 276.6 18 276.6H164Q171.4 276.6 171.4 284V300Z"/>
+  <rect class="d-tile-b " x="10" y="276" width="162" height="70" rx="8"/>
+  <use class="d-ico " href="#solomobile-i-ext" x="18" y="279" width="18" height="18"/>
+  <text class="d-kind " x="42" y="292.5">EPP</text>
+  <text class="d-own" x="162" y="292" text-anchor="end">KServe</text>
+  <text class="d-s" x="22" y="318">Selects a worker</text>
+  <text class="d-s" x="22" y="334">from the pool</text>
+  <rect class="d-tile" x="188" y="276" width="162" height="70" rx="8" filter="url(#solomobile-sh)"/>
+  <path class="d-head " d="M188.6 300V284Q188.6 276.6 196 276.6H342Q349.4 276.6 349.4 284V300Z"/>
+  <rect class="d-tile-b " x="188" y="276" width="162" height="70" rx="8"/>
+  <use class="d-ico " href="#solomobile-i-pool" x="196" y="279" width="18" height="18"/>
+  <text class="d-kind " x="220" y="292.5">Worker</text>
+  <text class="d-own" x="340" y="292" text-anchor="end">KServe</text>
+  <text class="d-s" x="200" y="318">Serves the request</text>
+  <text class="d-s" x="200" y="334">for llama</text>
+</svg>
+</div>
+<figcaption>The picker returns a worker address. The response streams through Praxis and Envoy.</figcaption>
+<div class="who">
+<div><h3>What moves to Praxis</h3><ul>
+<li>Praxis enforces MaaS policy and calls the picker. The AI Gateway Controller (AGC) configures the proxy and forwarding route.</li>
+</ul></div>
+<div><h3>What stays in KServe</h3><ul>
+<li>KServe manages the workload, <code>InferencePool</code> and EPP.</li>
+</ul></div>
+</div>
+</figure>
+<div class="tbl ">
+<table>
+<thead><tr><th>Step</th><th>RHOAI 3.6 · Envoy + ExtProc</th><th>Proposed · Standalone Praxis</th></tr></thead>
+<tbody>
+<tr><td>1 · Ingress</td><td>Envoy selects a direct model route on <code>serve</code>.</td><td>The fallback on <code>serve</code> forwards inference to Praxis.</td></tr>
+<tr><td>2 · Access</td><td>Kuadrant enforces MaaS authorization and limits.</td><td>The Praxis Policy Engine (PPE) checks model access and the subscription balance.</td></tr>
+<tr><td>3 · Worker selection</td><td>Envoy calls the EPP.</td><td>Praxis authenticates the same EPP and requests a worker.</td></tr>
+<tr><td>4 · Serving</td><td>Envoy connects to the worker.</td><td>Praxis verifies the worker identity and relays the response to Envoy.</td></tr>
+<tr><td>5 · Completion</td><td>The direct counter must survive until final usage arrives. Removing the model route can remove it.</td><td>PPE must settle each admitted request once, even after rollback.</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><p>For services without a picker, the proxy sends requests to the workload Service. An ordinary ODH model uses a separate Gateway. The two publication paths are mutually exclusive.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>MaaS API requests</h2><p>For <code>GET /v1/models</code>, the same tenant API Service returns the catalog on both paths. The routing decision moves to Praxis.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Step</th><th>Direct route</th><th>Praxis fallback</th></tr></thead>
+<tbody>
+<tr><td>Gateway</td><td>Envoy matches the MaaS API <code>HTTPRoute</code>.</td><td>One AGC route forwards both API and inference requests to Praxis.</td></tr>
+<tr><td>API access</td><td>Kuadrant enforces the MaaS API rules.</td><td>Praxis identifies the public API path and enforces its access rules before rewriting the path.</td></tr>
+<tr><td>Destination</td><td>Envoy calls the tenant’s <code>maas-api</code> Service.</td><td>Praxis calls the same Service over verified TLS. API requests skip model selection, the EPP and token accounting.</td></tr>
+</tbody></table></div>
+<div class="prose"><p><strong>MaaS</strong> defines the public paths, rewrites, permissions and Service identity. <strong>AGC</strong> configures these in the tenant proxy. <strong>KServe</strong> has no role in API routing.</p></div>
+<div class="prose"><p>Preserve the public <code>GET /maas-api/health</code> exception and the <code>/maas-api/v1</code> rewrite to <code>/v1</code>. Reject unknown paths and client-supplied identity headers. Send internal validation requests to the <code>maas-api</code> Service without traversing the Gateway.</p></div>
+<div class="prose"><p class="warning"><strong>Check anonymous requests.</strong> In the <a href="cutover.html#retirement-with-the-maas-api">API rehearsal</a>, the direct catalog returned HTTP 401. The test proxy lacked MaaS authorization and returned HTTP 200 with an empty list. Verify permissions on each public path before the switch.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Model publication</h2><p>KServe can report a Gateway while waiting for pool acceptance. Evaluate backend readiness and publication readiness separately.</p></div>
+<div class="prose"><ol>
+<li><strong>KServe</strong> reports the service identity, pool, picker and workload.</li>
+<li><strong>MaaS</strong> validates the Gateway claim and served IDs, then writes access and quota policy.</li>
+<li><strong>AGC</strong> binds the policy to the proxy, configures routing and checks the serving replicas.</li>
+<li><strong>MaaS</strong> verifies the active path and policy before reporting availability.</li>
+</ol></div>
+<div class="prose"><h3>Policy updates</h3><p>A budget change replaces policy digest P with Q. The <a href="api.html">routing digest</a> stays at R.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Observation</th><th>Routing</th><th>Policy</th><th>Controller response</th></tr></thead>
+<tbody>
+<tr><td>Verified baseline</td><td><code>R</code></td><td><code>P</code></td><td>All eligible replicas report both revisions.</td></tr>
+<tr><td>Budget changes</td><td>R</td><td>Q</td><td>Invalidate proof of enforcement for the old budget.</td></tr>
+<tr><td>One replica still serves P</td><td>R</td><td>P and Q</td><td>Hold cutover. For a compatible change, retain the last verified configuration. For restrictions, the platform must <a href="#withdrawal-and-recovery">stop affected traffic independently</a>.</td></tr>
+<tr><td>All replicas agree</td><td>R</td><td>Q</td><td>Praxis confirms the loaded policy. AGC verifies the binding. MaaS confirms the new budget after probes pass.</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><p>The proposed <a href="api.html#where-the-revisions-come-from">Proxy revision</a> covers both routing and policy. A newly started process must confirm that revision before receiving tenant traffic.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Automatic cutover</h2><p><strong>Proposed, blocked on evidence.</strong> The admin requests <code>PraxisStandalone</code> on <code>AITenant</code>. AGC records the <a href="api.html#operation-status">operation and its evidence</a>. Missing inputs stop the first live routing change. Rehearsal can use the candidate Service.</p></div>
+<div class="prose"><h3>Example while AGC waits for Praxis</h3><p>MaaS reports the observed data plane and the first unmet prerequisite on <code>AITenant</code>. The proposed <code>CutoverReady</code> condition refers to the tenant generation. The <a href="api.html#where-the-revisions-come-from">Proxy condition</a> refers to the Proxy generation.</p></div>
+<div class="prose"><pre><code class="language-yaml">kind: AITenant
+metadata:
+  name: acme
+  namespace: ai-tenants
+  generation: 8
+spec:
+  gateway:
+    name: acme-gw
+  dataPlane:
+    mode: PraxisStandalone
+status:
+  dataPlane:
+    activeMode: EnvoyExtProc
+    operation:
+      id: acme-8-01
+      action: Cutover
+      tenantUID: "190f8935-8035-4341-877c-7cde00d08d5d"
+      observedGeneration: 8
+      targetMode: PraxisStandalone
+      gatewayUID: "33bf469a-f527-4b5d-b447-aef961365755"
+      sectionName: serve
+      publicationDigest: "sha256:…"
+      deadline: "2026-12-15T11:00:00Z"
+      conditions:
+        - type: RuntimeConfirmed
+          status: "Unknown"
+          reason: AwaitingRuntimeReports
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-15T10:00:00Z"
+        - type: ListenerSafe
+          status: "Unknown"
+          reason: RequestLifetimeUnverified
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-15T10:00:00Z"
+  conditions:
+    - type: CutoverReady
+      status: "Unknown"
+      reason: AwaitingRuntimeReports
+      observedGeneration: 8
+      lastTransitionTime: "2026-12-15T10:00:00Z"
+      message: "One Praxis replica has not confirmed the current policy."</code></pre></div>
+<div class="prose"><p>AGC computes the digest from publications, served IDs and desired attachments. It watches the Proxy, policies, Gateway and attachments. MaaS reports the first unmet prerequisite. Updating the tenant generation alone does not start a new operation.</p></div>
+<div class="prose"><p>During a partial switch, report <code>DataPlaneReady=Unknown</code> and omit <code>activeMode</code> until the observed routes agree. Reconstruct the effective state after a controller restart. A stale report alone must never trigger rollback.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Tenant reconciliation</h2><p>For a tenant already on <code>EnvoyExtProc</code>, requesting <a href="migration-adr.html#tenant-data-plane-modes"><code>PraxisStandalone</code></a> starts the following reconciliation sequence for a single listener.</p></div>
+<div class="tbl"><table><thead><tr><th>Observed event</th><th>Controller response</th><th>Evidence for the next action</th></tr></thead><tbody>
+<tr><td>Tenant admin requests Praxis</td><td>MaaS reconciles the tenant <code>Policy</code>. AGC reconciles a <code>Proxy</code> that references the policy. The Praxis Gateway Controller reconciles ConfigMaps, a Deployment and a ClusterIP Service.</td><td>KServe and MaaS retain their existing HTTPRoutes. AGC has not created the forwarding HTTPRoute. Verify no other route forwards client traffic to the new Service.</td></tr>
+<tr><td>Deployment completes its rollout</td><td>The Praxis Gateway Controller compares the expected revision with fresh reports from every serving process.</td><td>AGC waits for current <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">runtime confirmation</a>. A platform client checks each Praxis replica with a test subscription.</td></tr>
+<tr><td>Before the first forwarding change</td><td>AGC verifies <a href="migration.html#before-attaching-a-route">effective hostnames, route matches and listener safety</a>. MaaS verifies policy scope, accounting and publication readiness without direct routes.</td><td>Check every affected tenant endpoint, including the API and stopped models. Keep current routes if any prerequisite lacks evidence.</td></tr>
+<tr><td>Cutover checks pass</td><td>AGC applies the temporary forwarding match and retains the original routes. Check all model and API paths on every replica.</td><td>Keep traffic on the previous path if accounting cannot cover both paths during convergence.</td></tr>
+<tr><td>Switch verified</td><td>AGC completes cutover. MaaS reports <code>activeMode: PraxisStandalone</code> and <code>directRoutes: Retained</code>. Resume publication for models supported on both paths.</td><td>Monitor errors, latency and token charges. Keep both paths ready for rollback.</td></tr>
+<tr><td>Retirement requested</td><td>Under <a href="api.html#retirement-authorization">option A</a>, the original edit covers retirement after the rollback period. Under option B, wait for <code>directRoutes: Retired</code>. AGC records a separate operation and revalidates the scope.</td><td>Verify the maintenance window, isolation, settlement and transfer to PPE before delegation.</td></tr>
+<tr><td>Removal checks pass</td><td>AGC marks <code>RoutesReadyForRemoval=True</code> on the <code>Retire</code> operation. MaaS verifies the operation and detaches its API route. It keeps the route detached until verified restoration. KServe receives the Gateway instruction. AGC removes provider routes.</td><td>Verify actual parents, controller acknowledgements and charges on the final catch-all before resuming traffic.</td></tr>
+<tr><td>Admin requests <code>EnvoyExtProc</code></td><td>Before transfer, verify the retained routes and quota before reversing the switch. From the start of transfer, verify isolation and restore routes, limits and balances together.</td><td>Verify enforcement and pool acceptance before resuming traffic. Let in-flight Praxis requests finish and settle.</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>Example before retirement</h3><p>In option A, the tenant spec is unchanged and the rollback window has elapsed. AGC has started a new operation, but the network operator has yet to confirm isolation. The original routes and counters remain in place.</p></div>
+<div class="prose"><pre><code class="language-yaml">status:
+  dataPlane:
+    activeMode: PraxisStandalone
+    directRoutes: Retained
+    rollbackUntil: "2026-12-16T10:00:00Z"
+    operation:
+      id: acme-8-02
+      action: Retire
+      observedGeneration: 8
+      conditions:
+        - type: TrafficIsolated
+          status: "Unknown"
+          reason: AwaitingIsolationReport
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-16T10:15:00Z"
+        - type: RoutesReadyForRemoval
+          status: "False"
+          reason: IsolationUnconfirmed
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-16T10:15:00Z"</code></pre></div>
+<div class="prose"><p>With option B, the <a href="api.html#retirement-authorization">second edit</a> advances the tenant generation. The operation and conditions must reflect that generation. Both options keep the routes until the same checks pass. The timestamps are illustrative.</p></div>
+</section>
+<section>
+<div class="prose"><h2>Watches and fan-out</h2><p>Index effective Gateway references, including unresolved parents and services without status.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Event</th><th>Who reacts</th><th>Bound on work</th></tr></thead>
+<tbody>
+<tr><td>Tenant mode or Gateway claim changes</td><td>MaaS validates the claim. AGC resolves both publication sets and checks readiness.</td><td>Recheck affected Gateways and subscriptions. The requested mode alone cannot establish readiness.</td></tr>
+<tr><td>Enrollment, delegation or service changes</td><td>KServe indexes effective Gateway references and resolves both previous and current attachments.</td><td>Reconcile affected services and shared groups. With the optional selector policy, include label changes even when generation is unchanged.</td></tr>
+<tr><td>Gateway, listener or UID changes</td><td>AGC revalidates the claim, active path and authorized set. KServe indexes effective Gateway references.</td><td>Enqueue publications and services on the old and new attachments. Discard observations tied to the previous UID.</td></tr>
+<tr><td>Ownership metadata changes</td><td>ODH reconciles the Gateway and its affected services.</td><td>Recheck services on both the previous and current Gateway when the authorization owner changes, even if no model changed.</td></tr>
+<tr><td>Preset, default or namespace admission changes</td><td>Recompute the effective parent and the tenant's authority.</td><td>Require admission on the selected listener. Permission on a sibling listener is insufficient.</td></tr>
+<tr><td>Publication revoked, stopped or deleted</td><td>MaaS denies further access. AGC withdraws the entry and confirms the new revision.</td><td>Recompute affected aliases and groups. Block stale access even if cleanup is delayed. A replacement object must qualify again.</td></tr>
+<tr><td>Extension · External provider, grant, credential or trust change</td><td>AGC maps the affected bindings to their Gateway attachments. MaaS refreshes the corresponding publications.</td><td>Follow affected provider and Secret references, tenant claims and grants. Invalidate only affected acknowledgements. KServe receives no event for provider changes.</td></tr>
+<tr><td>Worker endpoint changes</td><td>The EPP updates worker eligibility.</td><td>A worker Pod change alone does not rewrite tenant policy.</td></tr>
+<tr><td>Proxy, Policy or serving process changes</td><td>The Praxis Gateway Controller rechecks loaded revisions and updates <code>ConfigurationApplied</code>. AGC requeues tenants that reference the affected Proxy.</td><td>Recheck eligibility on restart, scaling and report expiry. Keep worker endpoint changes separate from Praxis membership changes.</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><h3>What happens on a fresh publication</h3><p>A pinned UID excludes a replacement service. A live selector can include it immediately. Guard the listener at admission. MaaS must authorize the publication and AGC must verify its configuration before exposure.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Withdrawal and recovery</h2>
+<p>Revocations and tighter limits must take effect on both paths. A replica with an old policy cannot enforce the new rule. The platform needs an independent way to pause affected requests at ingress until every serving replica confirms the update. If the control cannot isolate one model, pause the tenant. No propagation delay is assumed acceptable.</p>
+<p>The enforcement mechanism remains open. A successful rollout or a status condition alone cannot stop traffic to a stale process.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Event</th><th>Required reaction</th><th>Completion signal</th></tr></thead>
+<tbody>
+<tr><td>A publication is withdrawn.</td><td>MaaS denies new access. AGC removes the affected entry, including aliases, and checks replicas. Preserve intentional routing for other group members.</td><td>The serving set confirms removal and a new request cannot reach a worker.</td></tr>
+<tr><td>A model or Gateway is recreated under the old name.</td><td>Reject the stale UID. Resolve ownership and revalidate the publication. Never detach the replacement on the old instruction.</td><td>Current identities and generations match the new observation.</td></tr>
+<tr><td>A controller restarts during cutover.</td><td>Read the actual ingress target, active revisions, route and policy status. Resume the first incomplete action. Hold destructive cleanup on disagreement.</td><td>A repeated reconcile makes no further changes once the intended state is observed.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>See the <a href="api.html">API and status fields</a> for the objects involved and the <a href="migration.html">migration plan</a> for rollback after retirement.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Controller responsibilities</h2></div>
+<figure>
+<div class="scroll">
+<svg data-figure="ownership" viewBox="0 0 1040 440" role="img" aria-label="The model owner publishes a service through a tenant. MaaS reads backend status, validates the tenant and renders authorization. AGC configures the proxy. Only after readiness, accounting and drain checks does it instruct KServe to retire direct routing. ODH leaves tenant inference auth to MaaS.">
+  <defs>
+  <marker id="ow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="ow-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="ow-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="ow-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="ow-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="ow-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="ow-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="ow-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="ow-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="ow-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="ow-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="ow-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="ow-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <rect class="d-grp " x="774" y="26" width="250" height="350" rx="12"/>
+  <rect class="d-grp " x="395" y="26" width="250" height="334" rx="12"/>
+  <rect class="d-grp " x="16" y="26" width="250" height="334" rx="12"/>
+  <polyline class="d-edge " points="407,77.0 254,77.0" marker-end="url(#ow-ah)"/>
+  <polyline class="d-edge " points="633,77.0 709.5,77.0 709.5,85.0 786,85.0" marker-end="url(#ow-ah)"/>
+  <polyline class="d-edge w2 dash" points="407,147.0 254,147.0" marker-end="url(#ow-ah-w2)"/>
+  <polyline class="d-edge w3 dash" points="786,163.0 709.5,163.0 709.5,147.0 633,147.0" marker-end="url(#ow-ah-w3)"/>
+  <polyline class="d-edge w3 dash" points="633,249.0 709.5,249.0 709.5,265.0 786,265.0" marker-end="url(#ow-ah-w3)"/>
+  <polyline class="d-edge w3 dash" points="407,249.0 254,249.0" marker-end="url(#ow-ah-w3)"/>
+  <polyline class="d-edge w3 dash" points="407,319.0 254,319.0" marker-end="url(#ow-ah-w3)"/>
+  <rect class="d-tile" x="28" y="50" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head " d="M28.6 74V58Q28.6 50.6 36 50.6H246Q253.4 50.6 253.4 58V74Z"/>
+  <rect class="d-tile-b " x="28" y="50" width="226" height="54" rx="8"/>
+  <text class="d-kind " x="40" y="66.5">LLMInferenceService</text>
+  <text class="d-own" x="244" y="66" text-anchor="end">owner</text>
+  <text class="d-s" x="40" y="92">Gateway reference, model ID</text>
+  <rect class="d-tile" x="407" y="50" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head " d="M407.6 74V58Q407.6 50.6 415 50.6H625Q632.4 50.6 632.4 58V74Z"/>
+  <rect class="d-tile-b " x="407" y="50" width="226" height="54" rx="8"/>
+  <text class="d-kind " x="419" y="66.5">MaaSModelRef</text>
+  <text class="d-own" x="623" y="66" text-anchor="end">owner</text>
+  <text class="d-s" x="419" y="92">published model, tenant name</text>
+  <rect class="d-tile" x="786" y="50" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head " d="M786.6 74V58Q786.6 50.6 794 50.6H1004Q1011.4 50.6 1011.4 58V74Z"/>
+  <rect class="d-tile-b " x="786" y="50" width="226" height="70" rx="8"/>
+  <text class="d-kind " x="798" y="66.5">AITenant</text>
+  <text class="d-own" x="1002" y="66" text-anchor="end">admin</text>
+  <text class="d-s" x="798" y="92">Gateway claim and proposed</text>
+  <text class="d-s" x="798" y="108">data plane mode</text>
+  <rect class="d-tile" x="28" y="112" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w1" d="M28.6 136V120Q28.6 112.6 36 112.6H246Q253.4 112.6 253.4 120V136Z"/>
+  <rect class="d-tile-b w1" x="28" y="112" width="226" height="70" rx="8"/>
+  <text class="d-kind w1" x="40" y="128.5">Service status</text>
+  <text class="d-own" x="244" y="128" text-anchor="end">KServe</text>
+  <text class="d-s" x="40" y="154">pool, EPP, port and paths</text>
+  <text class="d-s" x="40" y="170">workload readiness</text>
+  <rect class="d-tile" x="407" y="112" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w2" d="M407.6 136V120Q407.6 112.6 415 112.6H625Q632.4 112.6 632.4 120V136Z"/>
+  <rect class="d-tile-b w2" x="407" y="112" width="226" height="70" rx="8"/>
+  <text class="d-kind w2" x="419" y="128.5">Publication status</text>
+  <text class="d-own" x="623" y="128" text-anchor="end">MaaS</text>
+  <text class="d-s" x="419" y="154">verified tenant and backend</text>
+  <text class="d-s" x="419" y="170">desired revision</text>
+  <rect class="d-tile" x="786" y="128" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w3" d="M786.6 152V136Q786.6 128.6 794 128.6H1004Q1011.4 128.6 1011.4 136V152Z"/>
+  <rect class="d-tile-b w3" x="786" y="128" width="226" height="70" rx="8"/>
+  <text class="d-kind w3" x="798" y="144.5">Proxy</text>
+  <text class="d-own" x="1002" y="144" text-anchor="end">AGC</text>
+  <text class="d-s" x="798" y="170">model, paths and EPP target</text>
+  <text class="d-s" x="798" y="186">tenant policy reference</text>
+  <rect class="d-tile" x="28" y="214" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w3" d="M28.6 238V222Q28.6 214.6 36 214.6H246Q253.4 214.6 253.4 222V238Z"/>
+  <rect class="d-tile-b w3" x="28" y="214" width="226" height="70" rx="8"/>
+  <text class="d-kind w3" x="40" y="230.5">Request delegation</text>
+  <text class="d-own" x="244" y="230" text-anchor="end">AGC</text>
+  <text class="d-s" x="40" y="256">Gateway annotation</text>
+  <text class="d-s" x="40" y="272">After retirement checks</text>
+  <rect class="d-tile" x="407" y="214" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w3" d="M407.6 238V222Q407.6 214.6 415 214.6H625Q632.4 214.6 632.4 222V238Z"/>
+  <rect class="d-tile-b w3" x="407" y="214" width="226" height="70" rx="8"/>
+  <text class="d-kind w3" x="419" y="230.5">Revision check</text>
+  <text class="d-own" x="623" y="230" text-anchor="end">AGC</text>
+  <text class="d-s" x="419" y="256">Check ConfigurationApplied</text>
+  <text class="d-s" x="419" y="272">and the confirmed revision</text>
+  <rect class="d-tile" x="786" y="230" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w2" d="M786.6 254V238Q786.6 230.6 794 230.6H1004Q1011.4 230.6 1011.4 238V254Z"/>
+  <rect class="d-tile-b w2" x="786" y="230" width="226" height="70" rx="8"/>
+  <text class="d-kind w2" x="798" y="246.5">Policy</text>
+  <text class="d-own" x="1002" y="246" text-anchor="end">MaaS</text>
+  <text class="d-s" x="798" y="272">access, guardrails and</text>
+  <text class="d-s" x="798" y="288">token budgets</text>
+  <rect class="d-tile" x="28" y="292" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w1" d="M28.6 316V300Q28.6 292.6 36 292.6H246Q253.4 292.6 253.4 300V316Z"/>
+  <rect class="d-tile-b w1" x="28" y="292" width="226" height="54" rx="8"/>
+  <text class="d-kind w1" x="40" y="308.5">Managed routes</text>
+  <text class="d-own" x="244" y="308" text-anchor="end">KServe</text>
+  <text class="d-s" x="40" y="334">requested parents detached</text>
+  <rect class="d-tile" x="407" y="292" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w3" d="M407.6 316V300Q407.6 292.6 415 292.6H625Q632.4 292.6 632.4 300V316Z"/>
+  <rect class="d-tile-b w3" x="407" y="292" width="226" height="54" rx="8"/>
+  <text class="d-kind w3" x="419" y="308.5">Retirement check</text>
+  <text class="d-own" x="623" y="308" text-anchor="end">AGC</text>
+  <text class="d-s" x="419" y="334">all target removals verified</text>
+  <rect class="d-tile" x="786" y="308" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
+  <path class="d-head w4" d="M786.6 332V316Q786.6 308.6 794 308.6H1004Q1011.4 308.6 1011.4 316V332Z"/>
+  <rect class="d-tile-b w4" x="786" y="308" width="226" height="54" rx="8"/>
+  <text class="d-kind w4" x="798" y="324.5">Gateway auth</text>
+  <text class="d-own" x="1002" y="324" text-anchor="end">ODH</text>
+  <text class="d-s" x="798" y="350">skip ODH auth for MaaS</text>
+  <rect class="d-tab " x="30" y="16" width="186" height="20" rx="5"/>
+  <text class="d-tabt" x="123.0" y="30" text-anchor="middle">Service and direct routing</text>
+  <rect class="d-tab " x="409" y="16" width="161" height="20" rx="5"/>
+  <text class="d-tabt" x="489.5" y="30" text-anchor="middle">Publication and policy</text>
+  <rect class="d-tab " x="788" y="16" width="135" height="20" rx="5"/>
+  <text class="d-tabt" x="855.5" y="30" text-anchor="middle">Tenant and ingress</text>
+  <rect class="d-pill " x="299.0" y="68.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="330.5" y="80.6" text-anchor="middle">modelRef</text>
+  <rect class="d-pill " x="675.5" y="72.0" width="68" height="18" rx="9"/>
+  <text class="d-pillt " x="709.5" y="84.6" text-anchor="middle">tenantRef</text>
+  <rect class="d-pill w2" x="307.5" y="138.0" width="46" height="18" rx="9"/>
+  <text class="d-pillt w2" x="330.5" y="150.6" text-anchor="middle">reads</text>
+  <rect class="d-pill w3" x="686.5" y="146.0" width="46" height="18" rx="9"/>
+  <text class="d-pillt w3" x="709.5" y="158.6" text-anchor="middle">reads</text>
+  <rect class="d-pill w3" x="683.5" y="248.0" width="52" height="18" rx="9"/>
+  <text class="d-pillt w3" x="709.5" y="260.6" text-anchor="middle">checks</text>
+  <rect class="d-pill w3" x="299.0" y="240.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt w3" x="330.5" y="252.6" text-anchor="middle">required</text>
+  <rect class="d-pill w3" x="304.5" y="310.0" width="52" height="18" rx="9"/>
+  <text class="d-pillt w3" x="330.5" y="322.6" text-anchor="middle">checks</text>
+  <rect class="d-legend" x="16" y="396" width="1008" height="32" rx="8"/>
+  <rect class="d-tile" x="32" y="406.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b " x="32" y="406.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="58" y="415.8">admin or model owner</text>
+  <rect class="d-tile" x="202.0" y="406.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b w1" x="202.0" y="406.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="228.0" y="415.8">KServe</text>
+  <rect class="d-tile" x="289.4" y="406.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b w2" x="289.4" y="406.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="315.4" y="415.8">MaaS</text>
+  <rect class="d-tile" x="365.0" y="406.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b w3" x="365.0" y="406.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="391.0" y="415.8">AGC</text>
+  <rect class="d-tile" x="434.7" y="406.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b w4" x="434.7" y="406.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="460.7" y="415.8">ODH controller</text>
+  <line class="d-edge " x1="569.3" y1="412.0" x2="599.3" y2="412.0" marker-end="url(#ow-ah)"/>
+  <text class="d-lg" x="607.3" y="415.8">object reference</text>
+  <line class="d-edge  dash" x1="727.6999999999999" y1="412.0" x2="757.6999999999999" y2="412.0" marker-end="url(#ow-ah)"/>
+  <text class="d-lg" x="765.6999999999999" y="415.8">reconciliation</text>
+</svg>
+</div>
+<figcaption>Each controller reports its own observations. Runtime confirmation must cover both routes and policy.</figcaption>
+<div class="who">
+<div><h3>Publication and scheduling</h3><ul>
+<li>The model owner publishes the service. The tenant admin requests the data plane mode. The network operator verifies listener safety and traffic during the switch.</li>
+<li>KServe reports the actual backend and reconciles only the managed attachments covered by delegated routing.</li>
+<li>MaaS validates the tenant claim and publishes routing inputs. It owns authorization and subscription status.</li>
+</ul></div>
+<div><h3>Ingress and enforcement</h3><ul>
+<li>AGC writes the proxy configuration and forwarding route. It coordinates the switch once all checks pass.</li>
+<li>The ODH model controller skips tenant inference auth while preserving separately requested Authorino connectivity.</li>
+<li>Istiod continues to program the Gateway. Praxis applies tenant policy and returns usage for accounting.</li>
+</ul></div>
+</div>
+</figure>
+<div class="prose"><h3>Benefits</h3></div>
+<div class="prose"><ul>
+<li><strong>Model configuration survives rollback.</strong> The same Gateway ref identifies the tenant and the route spec retains grouping and weights.</li>
+<li><strong>KServe stays independent of Praxis.</strong> AGC maps the requested mode and verified prerequisites to a generic routing decision. KServe verifies its own route attachments.</li>
+<li><strong>ODH ownership stays constant.</strong> Both MaaS modes use the same opt-out. A proxy rollout does not require each ODH controller to identify the proxy.</li>
+</ul></div>
+<div class="prose"><h3>Why keep the pool</h3>
+<p>For services with a picker, the <code>InferencePool</code> remains the source for endpoint discovery, scheduling priority and rollback. The llm-d picker can discover pods from a selector, but that mode skips the controllers that read <code>InferenceObjective</code> and model rewrites. MaaS uses a pool for priority. Consider selector discovery only for deployments that can replace or explicitly forgo those features.</p></div>
+<div class="prose"><h3>Changes in KServe</h3><p>Reconcile the requested parent set independently of workload or scheduler failures. Today those errors can stop reconciliation before route handling. Preserve unrelated parents and report a blocked operation if the desired set cannot be resolved safely. Compare the complete normalized parent list, including removal of a trailing entry.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>Check each effective parent before generating the route. Preserve parents on other Gateways.</td><td>KServe copies <code>sectionName</code> into a parent reference.</td><td>Controller logic and delegation signal</td></tr>
+<tr><td>Report actual detachment separately from acceptance.</td><td>For a readable pool without a route, KServe leaves the pool condition unset without Gateway refs. With refs it waits for pool acceptance.</td><td>Readiness and status</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><h3>Changes in MaaS</h3><p><strong>Required before live migration.</strong> Demonstrate on the installed version that removing a route or its tenant parent preserves the publication, subscription and priority.</p>
+<ul>
+<li><code>MaaSModelRef</code> can become pending and the catalog can omit the model.</li>
+<li>A missing route can yield <code>BackendNotReady</code>. If every model is unavailable the subscription becomes <code>Failed</code>. <code>maas-api</code> then rejects subscription selection and new API keys.</li>
+<li>Where priority is configured, MaaS can delete the <code>InferenceObjective</code> even though the pool and picker remain.</li>
+</ul>
+<p>In the proposed path, PPE would use <code>maas-api</code> for subscription selection. MaaS must resolve the tenant, model and eligibility from validated publication and backend status, preserve the priority mapping and track enforcement on the active path. Test each outcome with actual requests. Verify <a href="migration.html#token-limits-during-a-tenant-switch">late charges and expiry</a> for shared budgets.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>Validate tenant ownership and publish versioned backend inputs independently of the model route.</td><td>The tenant claims the Gateway and the provider reads a route.</td><td>Provider and status</td></tr>
+<tr><td>Report enforcement for the active path and preserve priority.</td><td>Subscription health checks the route. A missing pool alone cannot establish whether the service uses an endpoint picker.</td><td>Policy lifecycle</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><h3>Changes in AGC</h3><p>Reconcile each tenant’s <code>Proxy</code> and forwarding HTTPRoute independently. Coordinate removal of that tenant’s direct routes.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>Render and verify the tenant proxy, forwarding route and applied revision.</td><td>The current selection controls the payload processor.</td><td>New reconciliation</td></tr>
+<tr><td>Verify every affected publication before setting the Gateway annotation.</td><td>Gateway access is read-only.</td><td>Authorized Gateway writes or a <a href="api.html#delegation-options">different mechanism</a></td></tr>
+</tbody></table>
+</div>
+<div class="prose"><h3>Changes in the ODH model controller</h3><p>Respect the authorization owner for each Gateway, even when routing changes without a model edit.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
+<tbody>
+<tr><td>Skip ODH anonymous policies on MaaS attachments and reconcile stale owned exceptions.</td><td>Gateway auth and TLS bootstrap are separate. The anonymous path still fetches a route.</td><td>Ownership check</td></tr>
+<tr><td>Requeue affected services when effective authorization ownership changes.</td><td>A Gateway owner can change without a service edit.</td><td>Ownership changes</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><h3>Dependencies</h3><p>Rollout depends on controller contracts and runtime checks. The <a href="migration.html#prerequisites">migration prerequisites</a> cover PPE, TLS, the shared store and revision reporting.</p></div>
+<div class="prose"><ul>
+<li><a href="https://github.com/kserve/kserve/issues/6694"><code>kserve#6694</code></a> covers standalone readiness. The referenced forwarding Gateway still needs an explicit contract.</li>
+<li><a href="https://github.com/opendatahub-io/architecture-decision-records/pull/195"><code>architecture-decision-records#195</code></a> and <a href="https://github.com/opendatahub-io/architecture-decision-records/pull/191"><code>architecture-decision-records#191</code></a> need the same tenant switch and a single proxy writer.</li>
+<li><a href="https://github.com/praxis-proxy/ai/issues/2015#issuecomment-7103003997"><code>ai#2015</code></a> and <a href="https://github.com/praxis-proxy/ai/pull/2468"><code>ai#2468</code></a> are relevant to picker connectivity and failure recovery. Verify private CA support, server identity and certificate rotation with the real picker.</li>
+</ul></div>
+
+</section>
+
+<section>
+<div class="prose"><h2>Controller dependencies</h2><p>Publication, authorization and readiness must remain observable after direct routes disappear.</p></div>
+<div class="tbl ">
+<table>
+<thead><tr><th>Current dependency</th><th>Consequence</th><th>Required change</th></tr></thead>
+<tbody>
+<tr><td>KServe checks pool parents when Gateway refs remain.</td><td>The service can stay in <code>WaitingForGateway</code> behind a forwarding Gateway.</td><td>KServe skips that check only for verified delegation.</td></tr>
+<tr><td>MaaS looks up the first labeled route.</td><td>Publication stalls when that route disappears.</td><td>MaaS resolves the tenant from effective references and the backend from service status.</td></tr>
+<tr><td>A model route owns its token policy.</td><td>Removing a route can remove the budget. A new route can inherit a zero-token limit.</td><td>MaaS verifies equivalent enforcement before retiring either policy.</td></tr>
+<tr><td>ODH derives a model route name for anonymous access.</td><td>A missing route can cause retries. An exception on a shared route could affect the whole tenant.</td><td>ODH checks authorization ownership before deriving a route name.</td></tr>
+</tbody></table>
+</div>
+</section>
+
+<section>
+<div class="prose"><h2>Security and privacy considerations</h2><p>PPE enforces model access and accounts for inference. The API path preserves endpoint permissions and rejects untrusted identity headers. Keep internal authorization calls off the public route.</p></div>
+<div class="prose"><ul>
+<li>Restrict changes to the delegation signal and ownership metadata to trusted controllers. Validate tenant, model and Gateway identities independently of labels.</li>
+<li>Discard client-supplied identity headers. Authorize the requested model before calling the EPP. Reject unknown models and unauthorized worker targets.</li>
+<li>Verify TLS to the picker and worker independently. Restrict worker ingress and distribute trusted certificates without copying private keys into status. Never place credentials, prompts or completions in routing metadata.</li>
+</ul></div>
+</section>
+
+<section>
+<div class="prose"><h2>References</h2><p>The <a href="decision.html">integration decision</a>, <a href="api.html">API contract</a>, <a href="flows.html">request and controller flows</a> and <a href="migration.html">migration plan</a> cover the topology, proposed interfaces, controller behavior and operator actions.</p></div>
+<div class="prose"><ul>
+<li>The <a href="https://gateway-api.sigs.k8s.io/geps/gep-713/">Gateway API policy attachment pattern</a> and <a href="https://docs.kuadrant.io/latest/kuadrant-operator/doc/overviews/auth/">Kuadrant policy inheritance</a> distinguish a policy target from a Gateway listener.</li>
+<li>The <a href="https://llm-d.ai/docs/architecture/router/proxy#standalone-mode">llm-d standalone architecture</a> explains the separation between a proxy and a picker.</li>
+</ul></div>
+</section>
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><button type="button" class="md-embed">Copy with images</button><label class="md-images"><input type="checkbox" checked>Show figures</label><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Request routing and reconciliation
+
+Worked example / Proposed behavior.
+
+Tenant `acme` publishes `research/llama`. The client keeps the same URL and model ID. In this example, `llama` uses an endpoint picker (EPP).
+
+## One inference request
+
+A client sends `POST /v1/chat/completions` with `model: llama`. Both paths use the tenant Gateway.
+
+<span class="md-ref" data-image="standalone">![Praxis checks model access, consults the picker and sends the request to a worker.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/standalone.png)</span>
+
+The picker returns a worker address. The response streams through Praxis and Envoy.
+
+### What moves to Praxis
+
+- Praxis enforces MaaS policy and calls the picker. The AI Gateway Controller (AGC) configures the proxy and forwarding route.
+
+### What stays in KServe
+
+- KServe manages the workload, `InferencePool` and EPP.
+
+| Step | RHOAI 3.6 · Envoy + ExtProc | Proposed · Standalone Praxis |
+|---|---|---|
+| 1 · Ingress | Envoy selects a direct model route on `serve`. | The fallback on `serve` forwards inference to Praxis. |
+| 2 · Access | Kuadrant enforces MaaS authorization and limits. | The Praxis Policy Engine (PPE) checks model access and the subscription balance. |
+| 3 · Worker selection | Envoy calls the EPP. | Praxis authenticates the same EPP and requests a worker. |
+| 4 · Serving | Envoy connects to the worker. | Praxis verifies the worker identity and relays the response to Envoy. |
+| 5 · Completion | The direct counter must survive until final usage arrives. Removing the model route can remove it. | PPE must settle each admitted request once, even after rollback. |
+
+For services without a picker, the proxy sends requests to the workload Service. An ordinary ODH model uses a separate Gateway. The two publication paths are mutually exclusive.
+
+## MaaS API requests
+
+For `GET /v1/models`, the same tenant API Service returns the catalog on both paths. The routing decision moves to Praxis.
+
+| Step | Direct route | Praxis fallback |
+|---|---|---|
+| Gateway | Envoy matches the MaaS API `HTTPRoute`. | One AGC route forwards both API and inference requests to Praxis. |
+| API access | Kuadrant enforces the MaaS API rules. | Praxis identifies the public API path and enforces its access rules before rewriting the path. |
+| Destination | Envoy calls the tenant’s `maas-api` Service. | Praxis calls the same Service over verified TLS. API requests skip model selection, the EPP and token accounting. |
+
+**MaaS** defines the public paths, rewrites, permissions and Service identity. **AGC** configures these in the tenant proxy. **KServe** has no role in API routing.
+
+Preserve the public `GET /maas-api/health` exception and the `/maas-api/v1` rewrite to `/v1`. Reject unknown paths and client-supplied identity headers. Send internal validation requests to the `maas-api` Service without traversing the Gateway.
+
+&gt; [!WARNING]
+&gt; **Check anonymous requests.** In the [API rehearsal](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#retirement-with-the-maas-api), the direct catalog returned HTTP 401. The test proxy lacked MaaS authorization and returned HTTP 200 with an empty list. Verify permissions on each public path before the switch.
+
+## Model publication
+
+KServe can report a Gateway while waiting for pool acceptance. Evaluate backend readiness and publication readiness separately.
+
+1. **KServe** reports the service identity, pool, picker and workload.
+2. **MaaS** validates the Gateway claim and served IDs, then writes access and quota policy.
+3. **AGC** binds the policy to the proxy, configures routing and checks the serving replicas.
+4. **MaaS** verifies the active path and policy before reporting availability.
+
+### Policy updates
+
+A budget change replaces policy digest P with Q. The [routing digest](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html) stays at R.
+
+| Observation | Routing | Policy | Controller response |
+|---|---|---|---|
+| Verified baseline | `R` | `P` | All eligible replicas report both revisions. |
+| Budget changes | R | Q | Invalidate proof of enforcement for the old budget. |
+| One replica still serves P | R | P and Q | Hold cutover. For a compatible change, retain the last verified configuration. For restrictions, the platform must [stop affected traffic independently](#withdrawal-and-recovery). |
+| All replicas agree | R | Q | Praxis confirms the loaded policy. AGC verifies the binding. MaaS confirms the new budget after probes pass. |
+
+The proposed [Proxy revision](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) covers both routing and policy. A newly started process must confirm that revision before receiving tenant traffic.
+
+## Automatic cutover
+
+**Proposed, blocked on evidence.** The admin requests `PraxisStandalone` on `AITenant`. AGC records the [operation and its evidence](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#operation-status). Missing inputs stop the first live routing change. Rehearsal can use the candidate Service.
+
+### Example while AGC waits for Praxis
+
+MaaS reports the observed data plane and the first unmet prerequisite on `AITenant`. The proposed `CutoverReady` condition refers to the tenant generation. The [Proxy condition](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) refers to the Proxy generation.
+
+```yaml
+kind: AITenant
+metadata:
+  name: acme
+  namespace: ai-tenants
+  generation: 8
+spec:
+  gateway:
+    name: acme-gw
+  dataPlane:
+    mode: PraxisStandalone
+status:
+  dataPlane:
+    activeMode: EnvoyExtProc
+    operation:
+      id: acme-8-01
+      action: Cutover
+      tenantUID: "190f8935-8035-4341-877c-7cde00d08d5d"
+      observedGeneration: 8
+      targetMode: PraxisStandalone
+      gatewayUID: "33bf469a-f527-4b5d-b447-aef961365755"
+      sectionName: serve
+      publicationDigest: "sha256:…"
+      deadline: "2026-12-15T11:00:00Z"
+      conditions:
+        - type: RuntimeConfirmed
+          status: "Unknown"
+          reason: AwaitingRuntimeReports
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-15T10:00:00Z"
+        - type: ListenerSafe
+          status: "Unknown"
+          reason: RequestLifetimeUnverified
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-15T10:00:00Z"
+  conditions:
+    - type: CutoverReady
+      status: "Unknown"
+      reason: AwaitingRuntimeReports
+      observedGeneration: 8
+      lastTransitionTime: "2026-12-15T10:00:00Z"
+      message: "One Praxis replica has not confirmed the current policy."
+```
+
+AGC computes the digest from publications, served IDs and desired attachments. It watches the Proxy, policies, Gateway and attachments. MaaS reports the first unmet prerequisite. Updating the tenant generation alone does not start a new operation.
+
+During a partial switch, report `DataPlaneReady=Unknown` and omit `activeMode` until the observed routes agree. Reconstruct the effective state after a controller restart. A stale report alone must never trigger rollback.
+
+## Tenant reconciliation
+
+For a tenant already on `EnvoyExtProc`, requesting [`PraxisStandalone`](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#tenant-data-plane-modes) starts the following reconciliation sequence for a single listener.
+
+| Observed event | Controller response | Evidence for the next action |
+|---|---|---|
+| Tenant admin requests Praxis | MaaS reconciles the tenant `Policy`. AGC reconciles a `Proxy` that references the policy. The Praxis Gateway Controller reconciles ConfigMaps, a Deployment and a ClusterIP Service. | KServe and MaaS retain their existing HTTPRoutes. AGC has not created the forwarding HTTPRoute. Verify no other route forwards client traffic to the new Service. |
+| Deployment completes its rollout | The Praxis Gateway Controller compares the expected revision with fresh reports from every serving process. | AGC waits for current [runtime confirmation](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#praxis-readiness-for-automatic-cutover). A platform client checks each Praxis replica with a test subscription. |
+| Before the first forwarding change | AGC verifies [effective hostnames, route matches and listener safety](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route). MaaS verifies policy scope, accounting and publication readiness without direct routes. | Check every affected tenant endpoint, including the API and stopped models. Keep current routes if any prerequisite lacks evidence. |
+| Cutover checks pass | AGC applies the temporary forwarding match and retains the original routes. Check all model and API paths on every replica. | Keep traffic on the previous path if accounting cannot cover both paths during convergence. |
+| Switch verified | AGC completes cutover. MaaS reports `activeMode: PraxisStandalone` and `directRoutes: Retained`. Resume publication for models supported on both paths. | Monitor errors, latency and token charges. Keep both paths ready for rollback. |
+| Retirement requested | Under [option A](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization), the original edit covers retirement after the rollback period. Under option B, wait for `directRoutes: Retired`. AGC records a separate operation and revalidates the scope. | Verify the maintenance window, isolation, settlement and transfer to PPE before delegation. |
+| Removal checks pass | AGC marks `RoutesReadyForRemoval=True` on the `Retire` operation. MaaS verifies the operation and detaches its API route. It keeps the route detached until verified restoration. KServe receives the Gateway instruction. AGC removes provider routes. | Verify actual parents, controller acknowledgements and charges on the final catch-all before resuming traffic. |
+| Admin requests `EnvoyExtProc` | Before transfer, verify the retained routes and quota before reversing the switch. From the start of transfer, verify isolation and restore routes, limits and balances together. | Verify enforcement and pool acceptance before resuming traffic. Let in-flight Praxis requests finish and settle. |
+
+### Example before retirement
+
+In option A, the tenant spec is unchanged and the rollback window has elapsed. AGC has started a new operation, but the network operator has yet to confirm isolation. The original routes and counters remain in place.
+
+```yaml
+status:
+  dataPlane:
+    activeMode: PraxisStandalone
+    directRoutes: Retained
+    rollbackUntil: "2026-12-16T10:00:00Z"
+    operation:
+      id: acme-8-02
+      action: Retire
+      observedGeneration: 8
+      conditions:
+        - type: TrafficIsolated
+          status: "Unknown"
+          reason: AwaitingIsolationReport
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-16T10:15:00Z"
+        - type: RoutesReadyForRemoval
+          status: "False"
+          reason: IsolationUnconfirmed
+          observedGeneration: 8
+          lastTransitionTime: "2026-12-16T10:15:00Z"
+```
+
+With option B, the [second edit](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization) advances the tenant generation. The operation and conditions must reflect that generation. Both options keep the routes until the same checks pass. The timestamps are illustrative.
+
+## Watches and fan-out
+
+Index effective Gateway references, including unresolved parents and services without status.
+
+| Event | Who reacts | Bound on work |
+|---|---|---|
+| Tenant mode or Gateway claim changes | MaaS validates the claim. AGC resolves both publication sets and checks readiness. | Recheck affected Gateways and subscriptions. The requested mode alone cannot establish readiness. |
+| Enrollment, delegation or service changes | KServe indexes effective Gateway references and resolves both previous and current attachments. | Reconcile affected services and shared groups. With the optional selector policy, include label changes even when generation is unchanged. |
+| Gateway, listener or UID changes | AGC revalidates the claim, active path and authorized set. KServe indexes effective Gateway references. | Enqueue publications and services on the old and new attachments. Discard observations tied to the previous UID. |
+| Ownership metadata changes | ODH reconciles the Gateway and its affected services. | Recheck services on both the previous and current Gateway when the authorization owner changes, even if no model changed. |
+| Preset, default or namespace admission changes | Recompute the effective parent and the tenant's authority. | Require admission on the selected listener. Permission on a sibling listener is insufficient. |
+| Publication revoked, stopped or deleted | MaaS denies further access. AGC withdraws the entry and confirms the new revision. | Recompute affected aliases and groups. Block stale access even if cleanup is delayed. A replacement object must qualify again. |
+| Extension · External provider, grant, credential or trust change | AGC maps the affected bindings to their Gateway attachments. MaaS refreshes the corresponding publications. | Follow affected provider and Secret references, tenant claims and grants. Invalidate only affected acknowledgements. KServe receives no event for provider changes. |
+| Worker endpoint changes | The EPP updates worker eligibility. | A worker Pod change alone does not rewrite tenant policy. |
+| Proxy, Policy or serving process changes | The Praxis Gateway Controller rechecks loaded revisions and updates `ConfigurationApplied`. AGC requeues tenants that reference the affected Proxy. | Recheck eligibility on restart, scaling and report expiry. Keep worker endpoint changes separate from Praxis membership changes. |
+
+### What happens on a fresh publication
+
+A pinned UID excludes a replacement service. A live selector can include it immediately. Guard the listener at admission. MaaS must authorize the publication and AGC must verify its configuration before exposure.
+
+## Withdrawal and recovery
+
+Revocations and tighter limits must take effect on both paths. A replica with an old policy cannot enforce the new rule. The platform needs an independent way to pause affected requests at ingress until every serving replica confirms the update. If the control cannot isolate one model, pause the tenant. No propagation delay is assumed acceptable.
+
+The enforcement mechanism remains open. A successful rollout or a status condition alone cannot stop traffic to a stale process.
+
+| Event | Required reaction | Completion signal |
+|---|---|---|
+| A publication is withdrawn. | MaaS denies new access. AGC removes the affected entry, including aliases, and checks replicas. Preserve intentional routing for other group members. | The serving set confirms removal and a new request cannot reach a worker. |
+| A model or Gateway is recreated under the old name. | Reject the stale UID. Resolve ownership and revalidate the publication. Never detach the replacement on the old instruction. | Current identities and generations match the new observation. |
+| A controller restarts during cutover. | Read the actual ingress target, active revisions, route and policy status. Resume the first incomplete action. Hold destructive cleanup on disagreement. | A repeated reconcile makes no further changes once the intended state is observed. |
+
+See the [API and status fields](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html) for the objects involved and the [migration plan](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) for rollback after retirement.
+
+## Controller responsibilities
+
+<span class="md-ref" data-image="ownership">![Who owns the service, publication, tenant policy and retirement instructions.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/ownership.png)</span>
+
+Each controller reports its own observations. Runtime confirmation must cover both routes and policy.
+
+### Publication and scheduling
+
+- The model owner publishes the service. The tenant admin requests the data plane mode. The network operator verifies listener safety and traffic during the switch.
+- KServe reports the actual backend and reconciles only the managed attachments covered by delegated routing.
+- MaaS validates the tenant claim and publishes routing inputs. It owns authorization and subscription status.
+
+### Ingress and enforcement
+
+- AGC writes the proxy configuration and forwarding route. It coordinates the switch once all checks pass.
+- The ODH model controller skips tenant inference auth while preserving separately requested Authorino connectivity.
+- Istiod continues to program the Gateway. Praxis applies tenant policy and returns usage for accounting.
+
+### Benefits
+
+- **Model configuration survives rollback.** The same Gateway ref identifies the tenant and the route spec retains grouping and weights.
+- **KServe stays independent of Praxis.** AGC maps the requested mode and verified prerequisites to a generic routing decision. KServe verifies its own route attachments.
+- **ODH ownership stays constant.** Both MaaS modes use the same opt-out. A proxy rollout does not require each ODH controller to identify the proxy.
+
+### Why keep the pool
+
+For services with a picker, the `InferencePool` remains the source for endpoint discovery, scheduling priority and rollback. The llm-d picker can discover pods from a selector, but that mode skips the controllers that read `InferenceObjective` and model rewrites. MaaS uses a pool for priority. Consider selector discovery only for deployments that can replace or explicitly forgo those features.
+
+### Changes in KServe
+
+Reconcile the requested parent set independently of workload or scheduler failures. Today those errors can stop reconciliation before route handling. Preserve unrelated parents and report a blocked operation if the desired set cannot be resolved safely. Compare the complete normalized parent list, including removal of a trailing entry.
+
+| Change | Today | Scope |
+|---|---|---|
+| Check each effective parent before generating the route. Preserve parents on other Gateways. | KServe copies `sectionName` into a parent reference. | Controller logic and delegation signal |
+| Report actual detachment separately from acceptance. | For a readable pool without a route, KServe leaves the pool condition unset without Gateway refs. With refs it waits for pool acceptance. | Readiness and status |
+
+### Changes in MaaS
+
+**Required before live migration.** Demonstrate on the installed version that removing a route or its tenant parent preserves the publication, subscription and priority.
+
+- `MaaSModelRef` can become pending and the catalog can omit the model.
+- A missing route can yield `BackendNotReady`. If every model is unavailable the subscription becomes `Failed`. `maas-api` then rejects subscription selection and new API keys.
+- Where priority is configured, MaaS can delete the `InferenceObjective` even though the pool and picker remain.
+
+In the proposed path, PPE would use `maas-api` for subscription selection. MaaS must resolve the tenant, model and eligibility from validated publication and backend status, preserve the priority mapping and track enforcement on the active path. Test each outcome with actual requests. Verify [late charges and expiry](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) for shared budgets.
+
+| Change | Today | Scope |
+|---|---|---|
+| Validate tenant ownership and publish versioned backend inputs independently of the model route. | The tenant claims the Gateway and the provider reads a route. | Provider and status |
+| Report enforcement for the active path and preserve priority. | Subscription health checks the route. A missing pool alone cannot establish whether the service uses an endpoint picker. | Policy lifecycle |
+
+### Changes in AGC
+
+Reconcile each tenant’s `Proxy` and forwarding HTTPRoute independently. Coordinate removal of that tenant’s direct routes.
+
+| Change | Today | Scope |
+|---|---|---|
+| Render and verify the tenant proxy, forwarding route and applied revision. | The current selection controls the payload processor. | New reconciliation |
+| Verify every affected publication before setting the Gateway annotation. | Gateway access is read-only. | Authorized Gateway writes or a [different mechanism](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-options) |
+
+### Changes in the ODH model controller
+
+Respect the authorization owner for each Gateway, even when routing changes without a model edit.
+
+| Change | Today | Scope |
+|---|---|---|
+| Skip ODH anonymous policies on MaaS attachments and reconcile stale owned exceptions. | Gateway auth and TLS bootstrap are separate. The anonymous path still fetches a route. | Ownership check |
+| Requeue affected services when effective authorization ownership changes. | A Gateway owner can change without a service edit. | Ownership changes |
+
+### Dependencies
+
+Rollout depends on controller contracts and runtime checks. The [migration prerequisites](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#prerequisites) cover PPE, TLS, the shared store and revision reporting.
+
+- [`kserve#6694`](https://github.com/kserve/kserve/issues/6694) covers standalone readiness. The referenced forwarding Gateway still needs an explicit contract.
+- [`architecture-decision-records#195`](https://github.com/opendatahub-io/architecture-decision-records/pull/195) and [`architecture-decision-records#191`](https://github.com/opendatahub-io/architecture-decision-records/pull/191) need the same tenant switch and a single proxy writer.
+- [`ai#2015`](https://github.com/praxis-proxy/ai/issues/2015#issuecomment-7103003997) and [`ai#2468`](https://github.com/praxis-proxy/ai/pull/2468) are relevant to picker connectivity and failure recovery. Verify private CA support, server identity and certificate rotation with the real picker.
+
+## Controller dependencies
+
+Publication, authorization and readiness must remain observable after direct routes disappear.
+
+| Current dependency | Consequence | Required change |
+|---|---|---|
+| KServe checks pool parents when Gateway refs remain. | The service can stay in `WaitingForGateway` behind a forwarding Gateway. | KServe skips that check only for verified delegation. |
+| MaaS looks up the first labeled route. | Publication stalls when that route disappears. | MaaS resolves the tenant from effective references and the backend from service status. |
+| A model route owns its token policy. | Removing a route can remove the budget. A new route can inherit a zero-token limit. | MaaS verifies equivalent enforcement before retiring either policy. |
+| ODH derives a model route name for anonymous access. | A missing route can cause retries. An exception on a shared route could affect the whole tenant. | ODH checks authorization ownership before deriving a route name. |
+
+## Security and privacy considerations
+
+PPE enforces model access and accounts for inference. The API path preserves endpoint permissions and rejects untrusted identity headers. Keep internal authorization calls off the public route.
+
+- Restrict changes to the delegation signal and ownership metadata to trusted controllers. Validate tenant, model and Gateway identities independently of labels.
+- Discard client-supplied identity headers. Authorize the requested model before calling the EPP. Reject unknown models and unauthorized worker targets.
+- Verify TLS to the picker and worker independently. Restrict worker ingress and distribute trusted certificates without copying private keys into status. Never place credentials, prompts or completions in routing metadata.
+
+## References
+
+The [integration decision](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html), [API contract](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html), [request and controller flows](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html) and [migration plan](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) cover the topology, proposed interfaces, controller behavior and operator actions.
+
+- The [Gateway API policy attachment pattern](https://gateway-api.sigs.k8s.io/geps/gep-713/) and [Kuadrant policy inheritance](https://docs.kuadrant.io/latest/kuadrant-operator/doc/overviews/auth/) distinguish a policy target from a Gateway listener.
+- The [llm-d standalone architecture](https://llm-d.ai/docs/architecture/router/proxy#standalone-mode) explains the separation between a proxy and a picker.
+</pre>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+
+// Take a static snapshot before the page scripts change the SVG viewBox or
+// highlight a selection. Each image has its own SVG IDs and uses the page theme.
+function markdownFigures(page, view) {
+  const links = [...view.querySelectorAll('.md-ref')];
+  if (!links.length) return;
+  const source = document.getElementById('diagram-styles').textContent;
+  const images = links.map(link => {
+    const svg = page.querySelector('svg[data-figure="' + link.dataset.image + '"]').cloneNode(true);
+    const img = document.createElement('img');
+    img.alt = svg.getAttribute('aria-label');
+    const style = document.createElementNS(svg.namespaceURI, 'style');
+    svg.prepend(style);
+    const frame = document.createElement('span');
+    frame.className = 'md-figure';
+    frame.tabIndex = 0;
+    frame.append(img);
+    link.after(frame);
+    return {svg, style, img};
+  });
+  const toggle = view.querySelector('.md-images input');
+  function draw() {
+    if (view.hidden || !toggle.checked) return;
+    const tokens = getComputedStyle(document.documentElement);
+    const rules = source.replace(/var\((--[\w-]+)\)/g, (_, key) => tokens.getPropertyValue(key));
+    for (const {svg, style, img} of images) {
+      if (style.textContent === rules) continue;
+      style.textContent = rules;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    }
+  }
+  toggle.addEventListener('change', draw);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, {attributeFilter: ['data-theme']});
+  return draw;
+}
+
+// PNG data URLs let reviewers paste the Markdown before the figures are published.
+function withEmbeddedFigures(source) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  return Array.from(source.childNodes, node => {
+    if (!node.classList?.contains('md-ref')) return node.textContent;
+    const img = node.nextElementSibling.querySelector('img');
+    if (!img.naturalWidth) throw new Error('Figure has not finished loading');
+    canvas.width = 1560;
+    canvas.height = Math.round(canvas.width * img.naturalHeight / img.naturalWidth);
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel');
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return node.textContent.replace(/https:.*\.png/, canvas.toDataURL('image/png'));
+  }).join('');
+}
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    var draw = markdownFigures(page, view);
+    function show(name, updateUrl = true) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      if (markdown && draw) draw();
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      if (!updateUrl) return;
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    async function copy(embedded) {
+      try {
+        const value = embedded ? withEmbeddedFigures(source) : source.textContent;
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const text = document.createElement("textarea");
+          text.value = value;
+          document.body.append(text);
+          text.select();
+          try {
+            if (!document.execCommand("copy")) throw new Error();
+          } finally {
+            text.remove();
+          }
+        }
+        status.textContent = embedded ? "Copied with embedded PNGs" : "Copied";
+      } catch {
+        status.textContent = "Could not copy. Try again or select the source text.";
+      }
+    }
+    view.querySelector(".md-copy").addEventListener("click", () => copy(false));
+    view.querySelector(".md-embed")?.addEventListener("click", () => copy(true));
+    control.hidden = false;
+    function fromHash() {
+      show(location.hash === "#markdown" ? "markdown" : "page", false);
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+  })();
+
+(function () {
+    const page = document.querySelector(".page");
+    const sections = [...page.querySelectorAll('section:not(.pages)')].filter(el=>el.querySelector('h2'));
+    if (!sections.length) return;
+    const meta=page.querySelector('.meta');
+    if (meta) {
+      const box=document.createElement('details');
+      box.className='meta-detail';
+      box.innerHTML='<summary>Decision details and related material</summary>';
+      meta.replaceWith(box);
+      box.append(meta);
+    }
+    const nav=document.createElement('nav');
+    nav.className='onpage';
+    nav.setAttribute('aria-label','On this page');
+    nav.innerHTML='<strong>Contents</strong>';
+    const jump=document.createElement('label');
+    jump.className='jumpbox';
+    jump.innerHTML='<span>Jump to</span><select></select>';
+    const select=jump.querySelector('select');
+    const all=[page.querySelector('header'),...sections];
+    const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'');
+    const links=all.map((s,i)=>{
+      const text=i?s.querySelector('h2').textContent:'Summary';
+      s.id=slug(text);
+      const a=document.createElement('a');
+      a.href='#'+s.id; a.textContent=text;
+      select.add(new Option(text,s.id));
+      nav.appendChild(a);
+      return a;
+    });
+    for (const h of page.querySelectorAll('h3')) {
+      const id=slug(h.textContent);
+      if (!h.id && !document.getElementById(id)) h.id=id;
+    }
+    page.before(nav);
+    (page.querySelector('.answers') || page.querySelector('header')).after(jump);
+    select.onchange=()=>{location.hash=select.value;};
+    const progress=document.createElement('div');
+    progress.className='progress';
+    document.body.append(progress);
+    function update(){
+      const maxScroll=document.documentElement.scrollHeight-innerHeight;
+      const atEnd=maxScroll>0 && scrollY>=maxScroll-1;
+      const index=atEnd ? all.length-1 : Math.max(0,all.findLastIndex(x=>x.getBoundingClientRect().top<=80));
+      links.forEach((a,j)=>{ if(index===j) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current'); });
+      select.value=all[index].id;
+      progress.style.transform='scaleX('+scrollY/Math.max(1,maxScroll)+')';
+    }
+    addEventListener('scroll',update,{passive:true});
+    addEventListener('resize',update);
+    function addCopy(pre, label='YAML'){
+      const bar=document.createElement('div');
+      bar.className='code-tools';
+      bar.innerHTML='<span>YAML</span><button type="button" class="code-copy">Copy YAML</button>';
+      bar.firstElementChild.textContent=label;
+      pre.before(bar);
+      const button=bar.querySelector('button');
+      button.onclick=async()=>{
+        try { await navigator.clipboard.writeText(pre.textContent); button.textContent='Copied'; }
+        catch { const range=document.createRange();range.selectNodeContents(pre);getSelection().removeAllRanges();getSelection().addRange(range);button.textContent='Selected for copying'; }
+        setTimeout(()=>button.textContent='Copy YAML',2000);
+      };
+    }
+    page.querySelectorAll('pre').forEach(pre=>addCopy(pre));
+    page.querySelectorAll('.scroll,.tbl').forEach(box=>{box.tabIndex=0;});
+    const traffic=page.querySelector('.traffic-example');
+    if (traffic) {
+      const editor=traffic.querySelector('.edge-yaml');
+      const code=editor.querySelector('pre code');
+      const yaml=code.textContent;
+      const stages=Array.from(traffic.querySelectorAll('.tenant-stages tbody tr'));
+      const buttons=document.createElement('div');
+      buttons.className='binding-controls';
+      buttons.setAttribute('role','group');
+      buttons.setAttribute('aria-label','Preview the tenant HTTPRoute by stage');
+      const status=document.createElement('div');
+      status.className='tenant-target';
+      status.setAttribute('role','status');
+      editor.before(buttons,status);
+      function selectStage(index) {
+        const stage=stages[index];
+        const target=stage.cells[1].textContent;
+        const port=target.split(' · ')[1];
+        code.textContent=yaml.replace('acme-gw-istio, port: 9443','acme-gw-istio, port: '+port);
+        status.textContent=target+' · '+stage.cells[2].textContent;
+        Array.from(buttons.children).forEach((button,i)=>{
+          button.setAttribute('aria-pressed',String(i===index));
+          stages[i].classList.toggle('selected-gate',i===index);
+        });
+      }
+      stages.forEach((row,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=row.cells[0].textContent;
+        button.onclick=()=>selectStage(i);
+        buttons.appendChild(button);
+      });
+      selectStage(1);
+    }
+    const drain = page.querySelector('.drain-states');
+    if (drain) {
+      const rows=[...drain.querySelectorAll('tbody tr')];
+      const controls=document.createElement('div');
+      controls.className='binding-controls';
+      controls.setAttribute('role','group');
+      controls.setAttribute('aria-label','Choose an observation during the switch');
+      const result=document.createElement('div');
+      result.className='drain-result';
+      result.setAttribute('role','status');
+      drain.before(controls,result);
+      drain.classList.add('drain-print');
+      function showDrain(i) {
+        const row=rows[i];
+        const fields=[1,2].map(j=>[drain.querySelectorAll('th')[j].textContent,row.cells[j].textContent]);
+        result.replaceChildren();
+        const label=document.createElement('strong');
+        label.textContent=row.cells[3].textContent;
+        result.append(label);
+        const list=document.createElement('div');
+        result.append(list);
+        fields.forEach(([k,v])=>{
+          const item=document.createElement('div');
+          const name=document.createElement('code');
+          name.textContent=k;
+          const value=document.createElement('b');
+          value.className='value-'+v;
+          value.textContent=v;
+          item.append(name,value);
+          list.append(item);
+        });
+        [...controls.children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+      }
+      rows.forEach((row,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=row.cells[0].textContent;
+        button.addEventListener('click',()=>showDrain(i));
+        controls.append(button);
+      });
+      showDrain(0);
+    }
+    /* YAML connections */
+    const overview = page.querySelector('.handoff figure');
+    if (overview) {
+      const cases = Array.from(page.querySelectorAll('.gates tbody tr'));
+      const controls = document.createElement('div');
+      controls.className='stage-controls';
+      controls.setAttribute('role','group');
+      controls.setAttribute('aria-label','Highlight the public request path by stage');
+      const output = document.createElement('div');
+      output.className='stage-output';
+      output.setAttribute('role','status');
+      const states = [
+        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
+        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
+        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+      ];
+      function report(stage){
+        output.classList.toggle('stage-readout', stage>=0);
+        output.replaceChildren();
+        if (stage<0) {
+          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          return;
+        }
+        const state=states[stage];
+        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+          const field=document.createElement('span');
+          field.textContent=label;
+          const value=document.createElement(i===3?'a':'strong');
+          if (i===3) value.href='#'+state[4];
+          value.textContent=state[i];
+          field.append(value);
+          output.append(field);
+        });
+      }
+      const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
+      function selectStage(choice) {
+        const stage = choice-1;
+        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
+        overview.querySelectorAll('[data-step]').forEach(box=>{
+          box.classList.toggle('focused-step',+box.dataset.step===stage);
+          box.classList.toggle('other-step',stage>=0 && +box.dataset.step!==stage);
+        });
+        overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
+          const current = Number(box.dataset.branch ?? box.dataset.path);
+          box.classList.toggle('offline-path',route>=0 && current!==route);
+          box.classList.toggle('public-path',route>=0 && current===route);
+        });
+        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
+          path.style.visibility=stage===2?'hidden':'';
+        });
+        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
+          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
+          const removed=['Retired','','Routes removed','Isolate to restore'];
+          labels.forEach((label,i)=>{
+            if(!label.dataset.original) label.dataset.original=label.textContent;
+            label.textContent=stage===2?removed[i]:label.dataset.original;
+          });
+        });
+        cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
+        report(stage);
+      }
+      options.forEach((title,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=title;
+        button.addEventListener('click',()=>selectStage(i));
+        controls.appendChild(button);
+      });
+      overview.querySelectorAll('[data-step]').forEach(tile=>{
+        tile.setAttribute('role','button');
+        tile.setAttribute('tabindex','0');
+        const i=Number(tile.dataset.step)+1;
+        tile.setAttribute('aria-label','Inspect '+options[i]+' routing');
+        function inspect(){
+          selectStage(i);
+          controls.children[i].focus({preventScroll:true});
+          controls.scrollIntoView({block:'start'});
+        }
+        tile.addEventListener('click',inspect);
+        tile.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){ e.preventDefault(); inspect(); }});
+      });
+      overview.prepend(controls,output);
+      selectStage(0);
+    }
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && target.closest('.page')) target.scrollIntoView();
+    update();
+  })();
+</script>
+</body>
+</html>

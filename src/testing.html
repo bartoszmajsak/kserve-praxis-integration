@@ -1,4 +1,4 @@
-<title>Testing</title>
+<title>Coverage audit</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 
@@ -6,9 +6,9 @@
 
 <header class="prose">
   <div class="eyebrow">Praxis data plane · MaaS e2e suite read at cc15e27cc, opendatahub-tests at c1d1b27</div>
-  <h1>Test scenarios and gaps</h1>
-  <p class="warning">The scenarios and the counts are a draft. The counts are static estimates from reading test code, and nothing was run on a cluster.</p>
-  <p class="lede">A tenant that moves to Praxis should behave the same for its clients in every stage of the <a href="migration.html">migration</a>. An audit of the MaaS e2e tests listed the behaviour that has to stay the same and checked which tests would still pass. Most tests check the right behaviour, but before they check it they wait for Kuadrant objects, the HTTPRoute of the model or the <code>ext_proc</code> deployments. Those objects are removed, so the tests would fail although MaaS works. Some scenarios cannot be tested yet, because Praxis and MaaS do not report the state a test has to wait for.</p>
+  <h1>MaaS test coverage and gaps</h1>
+  <p class="warning">This historical audit estimates coverage from test code at the revisions above. It includes no cluster runs.</p>
+  <p class="lede">See the <a href="acceptance.html">acceptance tests</a> for the proposed migration criteria and the <a href="cutover.html">spike results</a> for observations on kind.</p>
 </header>
 
 <div class="answers">
@@ -19,13 +19,13 @@
   </div>
   <div>
     <span class="q">MaaS e2e suite</span>
-    <span class="a">34 of 496 tests still pass after the cut-over</span>
-    <p>After stage 1, 475 still pass. After the cut-over 275 fail, most of them in a few shared waits, and 159 depend on behaviour that is not decided yet.</p>
+    <span class="a">34 of 496 estimated to pass unchanged</span>
+    <p>The audit estimated that 475 tests would still pass after decoupling publication from HTTPRoutes. After cutover, 275 would fail and 159 depended on unresolved behavior.</p>
   </div>
   <div>
     <span class="q">Limitations</span>
-    <span class="a">No test serves a tenant through a Praxis proxy</span>
-    <p>Praxis is tested as an <code>ext_proc</code> server, and as a proxy without MaaS or KServe. Praxis does not report when its pods have loaded a configuration. The limiter and the EPP client are not in a published build.</p>
+    <span class="a">No tenant migration test in the audited suites</span>
+    <p>The audited tests exercised Praxis as an <code>ext_proc</code> server and as a proxy without MaaS or KServe. The builds reviewed lacked the limiter, the EPP client and per-process confirmation of configuration changes.</p>
   </div>
 </div>
 
@@ -282,7 +282,7 @@
           <tbody>
             <tr><td><strong>Status at the current generation means the change is live</strong> <span class="step"><span class="k">Given:</span> A <code>MaaSAuthPolicy</code> or <code>MaaSSubscription</code> update.</span> <span class="step"><span class="k">When:</span> Status reports Active with the Ready condition at <code>observedGeneration &gt;= metadata.generation</code>.</span> <span class="step"><span class="k">Then:</span> The next request reflects the change, with no extra data plane wait.</span></td><td><span class="cov part">Partly covered.</span> <span class="step">A wait that checks the generation exists for <code>MaaSSubscription</code> and has one caller. None exists for <code>MaaSAuthPolicy</code>, and every test also waits for Kuadrant objects.</span></td><td><span class="cov no">No test</span></td></tr>
             <tr><td><strong>A KServe model that stops being ready</strong> <span class="step"><span class="k">Given:</span> A backend that stops being ready.</span> <span class="step"><span class="k">When:</span> MaaS reconciles.</span> <span class="step"><span class="k">Then:</span> <code>MaaSModelRef</code> is not Ready, <code>endpoint</code> is empty, and the model leaves <code>/v1/models</code>.</span></td><td><span class="cov part">Partly covered.</span> <span class="step">Only a model without a policy is covered, and the suite has no shared helper that waits for a model to stop being served.</span> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_models_endpoint.py#L1322"><code>test_empty_model_list</code></a></td><td><span class="cov no">No test</span></td></tr>
-            <tr><td><strong>The readiness of a tenant matches what is served</strong> <span class="step"><span class="k">Given:</span> A tenant whose maas-api or payload processors, or from stage 2 its <code>Proxy</code>, do not serve.</span> <span class="step"><span class="k">When:</span> MaaS reconciles.</span> <span class="step"><span class="k">Then:</span> <code>AITenant</code> and <code>MaasTenantConfig</code> report <code>Ready=False</code>, models on the tenant are not advertised as served, and the tenant turns Ready only when the tenant host answers.</span></td><td><span class="cov no">No test</span></td><td><span class="cov no">No test</span></td></tr>
+            <tr><td><strong>The readiness of a tenant matches what is served</strong> <span class="step"><span class="k">Given:</span> A tenant whose maas-api or payload processors, or after deploying Praxis its <code>Proxy</code>, do not serve.</span> <span class="step"><span class="k">When:</span> MaaS reconciles.</span> <span class="step"><span class="k">Then:</span> <code>AITenant</code> and <code>MaasTenantConfig</code> report <code>Ready=False</code>, models on the tenant are not advertised as served, and the tenant turns Ready only when the tenant host answers.</span></td><td><span class="cov no">No test</span></td><td><span class="cov no">No test</span></td></tr>
             <tr><td><strong>No repeated updates on an idle tenant</strong> <span class="step"><span class="k">Given:</span> A tenant with no changes.</span> <span class="step"><span class="k">When:</span> It is observed for 60s.</span> <span class="step"><span class="k">Then:</span> No object MaaS writes changes generation, and the proxy does not roll.</span></td><td><span class="cov part">Partly covered.</span> <span class="step">Only one Kuadrant object is watched.</span> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_authpolicy_generation_stability.py#L88"><code>test_generation_does_not_increase_during_quiet_window</code></a> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_authpolicy_generation_stability.py#L136"><code>test_no_rapid_resource_version_changes</code></a></td><td><span class="cov no">No test</span></td></tr>
             <tr><td><strong>An admin can opt a generated object out</strong> <span class="step"><span class="k">Given:</span> Generated quota and auth objects.</span> <span class="step"><span class="k">When:</span> An admin sets <code>opendatahub.io/managed: "false"</code> on one.</span> <span class="step"><span class="k">Then:</span> MaaS stops updating it.</span></td><td><span class="cov part">Partly covered.</span> <span class="step">The tests cover the Kuadrant objects. Whether the <code>Policy</code> of a tenant can be opted out is an open question.</span> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_subscription.py#L1690"><code>test_trlp_managed_false_prevents_update</code></a> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_subscription.py#L1595"><code>test_authpolicy_managed_false_prevents_update</code></a></td><td><span class="cov no">No test</span></td></tr>
             <tr><td><strong>Pre-upgrade rate-limit identities keep working</strong> <span class="step"><span class="k">Given:</span> Pre-upgrade and new subscriptions on one model.</span> <span class="step"><span class="k">When:</span> Both are used.</span> <span class="step"><span class="k">Then:</span> Both serve and both are limited.</span></td><td><span class="cov part">Partly covered.</span> <span class="step">The test never spends a budget, so it does not show that both subscriptions are limited.</span> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_subscription.py#L1420"><code>test_legacy_and_short_identities_coexist</code></a></td><td><span class="cov part">Partly covered.</span> <span class="step">A subscription from before the upgrade still serves and is limited afterwards. No new subscription is created on the same model after the upgrade, so only one half is tested.</span> <a href="https://github.com/opendatahub-io/opendatahub-tests/blob/c1d1b279320343fb0dc654bee5f7c9f09754b933/tests/ai_gateway/models_as_a_service/upgrade/test_inference_with_llmd.py#L251"><code>test_maas_inference_with_llmd_post_upgrade</code></a> <a href="https://github.com/opendatahub-io/opendatahub-tests/blob/c1d1b279320343fb0dc654bee5f7c9f09754b933/tests/ai_gateway/models_as_a_service/upgrade/test_maas_multitenant_upgrade.py#L308"><code>test_multitenant_inference_and_cross_tenant_auth_post_upgrade</code></a> <a href="https://github.com/opendatahub-io/opendatahub-tests/blob/c1d1b279320343fb0dc654bee5f7c9f09754b933/tests/ai_gateway/models_as_a_service/upgrade/test_maas_multitenant_upgrade.py#L338"><code>test_multitenant_rate_limit_isolation_post_upgrade</code></a></td></tr>
@@ -311,7 +311,7 @@
 
   <div class="prose">
     <h3>Migration scenarios</h3>
-    <p>Seven of the scenarios exist only because of the migration. They come from the goals in <a href="decision.html">Decision</a> and the stages in <a href="migration.html">Migration</a>. Four of them have no test.</p>
+    <p>The original audit identified seven migration scenarios. Four had no test in the reviewed suites. The <a href="migration.html">proposed procedure</a> also requires checking policy isolation and stream completion during both removal and restoration.</p>
   </div>
 
   <div class="tbl">
@@ -320,8 +320,8 @@
       <tbody>
         <tr><td>The same user objects at every stage</td><td>No change is needed to a <code>MaaSModelRef</code>, a policy, a subscription or the spec of the <code>LLMInferenceService</code>.</td><td>Yes. The test helpers write only those objects.</td></tr>
         <tr><td>The same results at each stage and after a rollback</td><td>The same authentication, model and external model scenarios give the same results on the same host and URL, with the stage chosen through MaaS objects.</td><td>None. The suite runs on today's data plane only.</td></tr>
-        <tr><td>A tenant switches data plane and rolls back while it serves traffic</td><td>Every request during the switch succeeds, or fails with an error that is known to be temporary. A wrong key is denied before and after, quota still applies and other tenants are not affected.</td><td>Partly. The switch between the payload processor and Praxis as <code>ext_proc</code> is checked before and after, and not during (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_ipp_switch_traffic_continuity.py#L184"><code>test_switch_preserves_inference_and_auth</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_per_tenant_ipp_cleanup_on_praxis_switch.py#L115"><code>test_switch_removes_legacy_ipp_and_brings_up_praxis</code></a>). Stage 3 and its rollback have no test.</td></tr>
-        <tr><td>Rate limit counters at the cut-over</td><td>Limits stay enforced during the migration and the rollback. Spent tokens still count, or the restart of the counters is documented. The budget holds with more than one proxy replica.</td><td>None.</td></tr>
+        <tr><td>A tenant switches data plane and rolls back while it serves traffic</td><td>Every request during the switch succeeds, or fails with an error that is known to be temporary. A wrong key is denied before and after, quota still applies and other tenants are not affected.</td><td>Partly. The switch between the payload processor and Praxis as <code>ext_proc</code> is checked before and after, and not during (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_ipp_switch_traffic_continuity.py#L184"><code>test_switch_preserves_inference_and_auth</code></a>, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_per_tenant_ipp_cleanup_on_praxis_switch.py#L115"><code>test_switch_removes_legacy_ipp_and_brings_up_praxis</code></a>). The standalone cutover and rollback have no test.</td></tr>
+        <tr><td>Rate limit counters at the cut-over</td><td>Limits stay enforced during the migration and the rollback. Charge each billable request once. Check balances and expiry against the <a href="migration.html#token-limits-during-a-tenant-switch">agreed window behavior</a> in both directions. The budget holds with more than one proxy replica.</td><td>None.</td></tr>
         <tr><td>A stopped or deleted model stops being served</td><td>Requests by its ID are denied or get 404 within a stated time, it leaves the catalogue, and the other models of the tenant keep answering.</td><td>Partly. Only the status of the subscription is checked, and no request is sent (<a href="https://github.com/opendatahub-io/models-as-a-service/blob/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e/tests/test_subscription.py#L2815"><code>test_subscription_status_transitions_on_model_deletion</code></a>).</td></tr>
         <tr><td>Other models keep serving while one is published or changed</td><td>No request to another model of the tenant fails, and no request in another tenant fails.</td><td>None. No test sends traffic during the change.</td></tr>
         <tr><td>Subscription changes do not interrupt other traffic</td><td>No request on one subscription fails while another is created or its rate is edited.</td><td>None.</td></tr>
@@ -358,12 +358,12 @@
 <section>
   <div class="prose">
     <h2>State of the MaaS e2e suite</h2>
-    <p>The <a href="https://github.com/opendatahub-io/models-as-a-service/tree/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e">e2e suite of MaaS</a> has 496 tests in 68 files. The audit classified every test and fixture by what it reads to decide pass or fail, and by whether that still exists after stage 1 and after the cut-over. Most tests assert the right behaviour. They fail earlier, in a shared wait.</p>
+    <p>The <a href="https://github.com/opendatahub-io/models-as-a-service/tree/cc15e27cce32c776c193b044cfef8144e1081123/test/e2e">e2e suite of MaaS</a> has 496 tests in 68 files. The audit classified every test and fixture by what it reads to decide pass or fail, and by whether that still exists after decoupling publication from HTTPRoutes and after the cut-over. These are static estimates at the linked commit. Many tests depend on a shared wait for objects that disappear during migration.</p>
   </div>
 
   <div class="tbl">
     <table>
-      <thead><tr><th>Tests</th><th>After stage 1</th><th>After the cut-over</th></tr></thead>
+      <thead><tr><th>Tests</th><th>After route-independent publication</th><th>After the cut-over</th></tr></thead>
       <tbody>
         <tr><td>Pass unchanged</td><td class="num">475</td><td class="num">34</td></tr>
         <tr><td>Fail</td><td class="num">2</td><td class="num">275</td></tr>
@@ -375,7 +375,7 @@
 
   <div class="prose">
     <ul>
-      <li>Stage 1 needs no change to the suite. The two tests that fail look up the tenant through the parent Gateway of the route.</li>
+      <li>Two tests derive the tenant from the route’s parent Gateway and require changes even before cutover.</li>
       <li>The behaviour that is not decided is authentication, quota and external model behaviour that the decision leaves open, for example the status code and the body of a denial.</li>
       <li>151 tests send their requests to a per-model path URL, and 22 send the model in the body on the tenant host, which is the form that works in every mode.</li>
     </ul>
@@ -464,8 +464,8 @@
 
 <section>
   <div class="prose">
-    <h2>Current limitations</h2>
-    <p>Some scenarios cannot be tested today even with rewritten tests. Either the component is not in a published build, or nothing reports the state a test has to wait for. Most rows are about Praxis, and the rest are about MaaS and the suite.</p>
+    <h2>Limitations at the audited revisions</h2>
+    <p>The table records dependencies at the time of the audit. The <a href="cutover.html#controller-rehearsal">later controller test</a> exercised deployment and policy changes. It did not verify the full MaaS subscription lifecycle.</p>
   </div>
 
   <div class="tbl">
@@ -474,7 +474,7 @@
       <tbody>
         <tr><td>No test serves a MaaS tenant or a KServe model through a Praxis proxy. The MaaS suite detects the data plane from an image and only knows the payload processor and Praxis as <code>ext_proc</code>.</td><td>Every scenario at stages 2 to 4.</td><td>Open in the suite.</td></tr>
         <tr><td>Praxis does not report when its pods have loaded a configuration. The <code>publishedRevision</code> of a <code>Proxy</code> "does not confirm that each pod has reloaded the configuration" (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L13-L17"><code>README.md:13-17</code></a>).</td><td>A model that is published, changed, stopped or deleted. A test can only poll with requests.</td><td>By design. The status contract of the <code>Proxy</code> excludes it (<a href="https://github.com/praxis-proxy/gateway-controller/issues/87"><code>gateway-controller#87</code></a>, closed).</td></tr>
-        <tr><td>The policy document of a <code>Policy</code> is not mounted into the proxy (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L19-L29"><code>README.md:19-29</code></a>).</td><td>Every authentication and quota scenario, when the proxy is deployed by <code>gateway-controller</code>.</td><td>Open (<a href="https://github.com/praxis-proxy/gateway-controller/issues/93"><code>gateway-controller#93</code></a>).</td></tr>
+        <tr><td>The policy document of a <code>Policy</code> was not mounted into the proxy (<a href="https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L19-L29"><code>README.md:19-29</code></a>).</td><td>Every authentication and quota scenario, when the proxy is deployed by <code>gateway-controller</code>.</td><td>Open (<a href="https://github.com/praxis-proxy/gateway-controller/issues/93"><code>gateway-controller#93</code></a>).</td></tr>
         <tr><td>The counters of the embedded limiter restart on every reload of the policy, including a reload for a limit that did not change, and the published Praxis image cannot run the limiter. Both were measured on a kind cluster (<a href="https://github.com/praxis-proxy/policy/issues/349#issuecomment-7019221239">comment on <code>policy#349</code></a>). The counters are also kept per replica.</td><td>Token budgets, counters at the cut-over, and a subscription change that must not affect another.</td><td>Shared counters are tracked in <a href="https://github.com/praxis-proxy/policy/issues/127"><code>policy#127</code></a>, token limits in <a href="https://github.com/praxis-proxy/policy/issues/308"><code>policy#308</code></a>.</td></tr>
         <tr><td>Route matching in the policy engine cannot use headers, so a token limit cannot be scoped to a model (<a href="https://github.com/praxis-proxy/policy/issues/352"><code>policy#352</code></a>).</td><td>Different rates per model, and a key that cannot reach a model outside its subscription.</td><td>Open, milestone 0.9.0.</td></tr>
         <tr><td>The EPP client of Praxis is off in published builds and does not cover the protocol (<a href="https://github.com/praxis-proxy/ai/issues/2112"><code>ai#2112</code></a>, <a href="https://github.com/praxis-proxy/ai/issues/2111"><code>ai#2111</code></a>, <a href="https://github.com/praxis-proxy/praxis/issues/1588"><code>praxis#1588</code></a>).</td><td>Scheduling of a service with a scheduler, and denials that stop before the scheduler.</td><td>Open, no milestone.</td></tr>
@@ -492,7 +492,7 @@
     <h2>Measurements</h2>
     <p>Two things were measured on a cluster. Everything else about Praxis here is read from code.</p>
     <ul>
-      <li>Requests in flight during the route changes of stage 3. Deleting and re-creating the per-model route does not interrupt running requests on Istio, and a change that rebuilds the listener ends them after the drain time. The numbers are in <a href="migration.html">Migration</a>.</li>
+      <li>The original Service-only test preserved active requests during route deletion and restoration. In the <a href="cutover.html#longer-drain-on-one-listener">integrated test</a>, both actions drained the shared filter chain. Verify completion and accounting for the affected model and its neighbors.</li>
       <li>The embedded limiter of the policy engine on a reload. A subject that had spent 6 of 10 requests had the full budget again after a change of another limit and after an edit of the main configuration that changed only a comment. The table is in the <a href="https://github.com/praxis-proxy/policy/issues/349#issuecomment-7019221239">comment on <code>policy#349</code></a>.</li>
     </ul>
   </div>
@@ -506,7 +506,7 @@
       <li>Nothing was run on a cluster for the audit. Ten of its claims can only be settled on one.</li>
       <li>The counts per verdict and the number of tests behind each shared wait are static estimates. Of the numbers above, only the total of 496 tests and what each linked helper reads were checked again.</li>
       <li>The suite was read at <code>cc15e27cc</code>. It has changed since.</li>
-      <li>The verdicts after the cut-over assume the stages of <a href="migration.html">Migration</a>, which are a design.</li>
+      <li>The estimates assume the original migration design and its dependencies. They are not results from the proposed procedure.</li>
       <li>The e2e tests in the KServe repository and the <code>LLMInferenceService</code> tests in <code>opendatahub-tests</code> were not assessed. Whether they cover a service without a route is not known.</li>
       <li>The tests of <code>ai-gateway-controller</code> and <code>gateway-controller</code> are described from their documentation and test names. They were not run, and whether each runs in CI was not checked. The tests of Praxis itself and of <code>praxis-extproc</code> were not looked at.</li>
       <li>Which tests belong to which scenario is the mapping of the audit. For each linked test only its existence at <code>cc15e27cc</code> was checked.</li>

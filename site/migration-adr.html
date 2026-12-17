@@ -1,0 +1,1549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migration ADR - KServe, MaaS and Praxis integration</title>
+<meta name="description" content="Proposed decision, alternatives and unresolved production requirements.">
+<script>
+  (function () {
+    try {
+      var theme = localStorage.getItem("kserve-praxis-integration:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<style>
+  /* Layout: one reading column. Figures and tables may run wider inside their own scrollers. */
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --actor: #eaeef3;
+    --fg: #16202b;
+    --muted: #586574;
+    --line: #d6dce4;
+    --line-strong: #8492a2;
+    --gw: #2459a6;      /* Gateway API path */
+    --px: #0b7d60;      /* Praxis path */
+    --ks: #2459a6;      /* written by KServe */
+    --maas: #0b7d60;    /* written by MaaS */
+    --gc: #6b46c1;      /* written by gateway-controller */
+    --agc: #8a6100;     /* written by ai-gateway-controller */
+    --warn: #c0352b;    /* a problem, or the piece that carries the routing decision */
+    --code-bg: #e9edf2;
+    --canvas: #eef1f5;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+      --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+      --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+      --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f141a; --panel: #161d25; --actor: #202a35; --fg: #e5eaf0; --muted: #9ba8b6;
+    --line: #2a3541; --line-strong: #6b7a8b; --gw: #78aef0; --px: #4ecba6; --ks: #78aef0; --maas: #4ecba6;
+    --gc: #b79cf2; --agc: #e0b040; --warn: #ff8a80;
+    --code-bg: #202a35; --canvas: #121920; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+  .page {
+    max-width: 1080px; margin: 0 auto; padding-block: 40px 72px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 44px;
+  }
+  .prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  header.prose { gap: 10px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 700; }
+  p, ul, ol { margin: 0; }
+  ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .lede { font-size: 18px; color: var(--muted); }
+  section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  .src { color: var(--muted); font-size: 13px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 40px; margin-top: 10px; }
+  .who > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .who ul { font-size: 14.5px; }
+
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .answers > div { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 1px solid var(--line); }
+  .answers > div:first-child { border-top: 0; }
+  @media (min-width: 840px) {
+    .answers > div { border-top: 0; border-left: 1px solid var(--line); }
+    .answers > div:first-child { border-left: 0; }
+  }
+  .answers .q { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .answers .a { font-weight: 700; font-size: 17px; }
+  .answers p { font-size: 14.5px; color: var(--muted); }
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+  .scroll svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  figcaption { font-size: 14px; color: var(--muted); max-width: 720px; }
+  figcaption b { color: var(--fg); font-weight: 600; }
+
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 640px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .yes { color: var(--px); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  .part { color: var(--muted); font-weight: 600; }
+  .legend { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 32px; font-size: 14.5px; }
+  .legend li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .chips { display: inline-flex; gap: 4px; flex: none; }
+  .chip { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong); background: var(--panel); transform: translateY(2px); }
+  .chip.ks { border-color: var(--ks); } .chip.maas { border-color: var(--maas); }
+  .chip.gc { border-color: var(--gc); } .chip.agc { border-color: var(--agc); }
+  .stroke { width: 30px; height: 0; border-top: 2px solid var(--fg); flex: none; transform: translateY(-4px); }
+  .stroke.dash { border-top-style: dashed; }
+  .stroke.warn { border-top-color: var(--warn); }
+  .stroke.rail { border-top: 0; width: 14px; height: 14px; border-left: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); transform: translateY(-2px); margin-right: 16px; }
+  tbody th { font-weight: 600; width: 16%; }
+  .tbl.wide table { min-width: 920px; }
+  .cases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cases details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+  .cases summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 28px; align-items: baseline; cursor: pointer; padding: 10px 14px; font-size: 14.5px; list-style: none; font-variant-numeric: tabular-nums; }
+  .cases summary::-webkit-details-marker { display: none; }
+  .cases summary:focus-visible { outline: 2px solid var(--gw); outline-offset: 2px; border-radius: 8px; }
+  .cases summary .area { grid-row: span 2; font-weight: 600; padding-left: 16px; position: relative; }
+  .cases summary .area::before { content: ""; position: absolute; left: 0; top: 7px; border-left: 6px solid var(--muted); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+  .cases details[open] > summary .area::before { transform: rotate(90deg); }
+  .cases summary .total { display: block; color: var(--muted); font-weight: 400; }
+  .cases .suite { display: grid; grid-template-columns: 140px 96px 160px 84px; align-items: baseline; }
+  .cases .suite .k { color: var(--muted); }
+  @media (max-width: 760px) {
+    .cases summary { grid-template-columns: minmax(0, 1fr); }
+    .cases summary .area { grid-row: auto; }
+    .cases .suite { grid-template-columns: 1fr; }
+  }
+  .cases details[open] > summary { border-bottom: 1px solid var(--line); }
+  .cases .tbl { border: 0; border-radius: 0 0 8px 8px; }
+  .cases table { table-layout: fixed; min-width: 900px; }
+  .cases th:nth-child(1) { width: 36%; }
+  .cases td strong, .cases td .step { display: block; }
+  .cases td .step { margin-top: 4px; }
+  .cases td .k { margin-right: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cases td .cov { display: flex; margin-bottom: 6px; }
+  .cases td .cov + .step { margin: 0 0 8px; }
+  .cases td a { display: block; width: fit-content; max-width: 100%; }
+  .cases td a + a { margin-top: 3px; }
+  /* A coverage label with a mark in front: filled, half filled or empty. */
+  .cov { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .cov::before { content: ""; flex: none; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; }
+  .cov.yes { color: var(--px); } .cov.yes::before { background: currentColor; }
+  .cov.part { color: var(--agc); } .cov.part::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .cov.no { color: var(--warn); }
+  .cov.zero { opacity: 0.45; }
+  .warning { border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); font-weight: 500; }
+
+    .page { gap: 29px; }
+  .page .prose { max-width: 780px; }
+  .page header.prose { max-width: 1000px; gap: 15px; }
+  header.prose + .prose { margin-top: -9px; }
+  .page .eyebrow { color: var(--gw); font:600 12px/1.6 var(--mono); }
+  .page h1 { font-size: clamp(32px, 4vw, 50px); line-height: 1.08; letter-spacing: -.036em; }
+  .lede { line-height: 1.5; font-size: clamp(17px,1.5vw,20px); color: var(--fg); }
+  section:not(.pages) { padding-top: 25px; border-top: 1px solid var(--line); gap: 18px; scroll-margin-top:14px; }
+  .page h2 { font-size: 26px; letter-spacing: -.025em; }
+  .page h3 { font-size: 17px; letter-spacing: -.01em; }
+  .page .prose:not(:first-child) h3 { margin-top: 6px; }
+  .page .answers > div:first-child, .answers > div { border-top: 3px solid var(--gw); }
+  .answers > div:nth-child(2) { border-top-color: var(--agc); }
+  .answers > div:nth-child(3) { border-top-color: var(--px); }
+  .answers .q { color: var(--gw); }
+  .answers > div:nth-child(2) .q { color: var(--agc); }
+  .answers > div:nth-child(3) .q { color: var(--px); }
+  .answers .a { font-size: 18px; }
+  .page .answers p { color: var(--fg); }
+  .page .prose a:not(:has(code)), .page td a { color: var(--gw); }
+  .page .tbl th { background: var(--code-bg); color: var(--fg); }
+  .page .tbl tbody td:first-child { font-weight: 600; width: 24%; }
+  .page .tbl td { padding: 13px 16px; overflow-wrap: anywhere; }
+  .page .tbl td code { font-size: .89em; }
+  .page .tbl tbody tr:hover { background: color-mix(in srgb,var(--gw) 4%,var(--panel)); }
+  .page .tbl.paths td:first-child { color: var(--gw); }
+  .page .tbl.paths tr:last-child td:first-child { color: var(--px); }
+  .page .tbl.paths tr:last-child { background: color-mix(in srgb,var(--px) 5%,var(--panel)); }
+  .page .tbl.meta td { padding: 7px 12px; }
+  .page .tbl.meta thead, .page .tbl.meta tr:has(td:nth-child(2):empty) { display:none; }
+  .page .tbl.meta tr:first-child td { border-top:0; }
+  .page figure { padding-top: 3px; gap: 14px; }
+  .page figcaption { border-left: 3px solid var(--px); padding: 1px 13px; color: var(--fg); max-width: 850px; }
+  .page .who { margin: 0; padding: 10px 0; }
+  .page .who h3 { font-size: 16px; }
+  .page .who li::marker { color: var(--px); }
+  .page .warning { border-color:var(--line); border-left: 3px solid var(--gc); background: color-mix(in srgb,var(--gc) 7%,var(--panel)); padding: 15px 18px; }
+  .page pre { border-left: 4px solid var(--agc); }
+  .meta-detail { margin-bottom: -6px; }
+  .meta-detail > summary { color: var(--muted); cursor:pointer; font-size:14px; font-weight:600; padding-bottom:8px; }
+  .onpage { display:none; }
+  .jumpbox { font-family: var(--sans); display:flex; align-items: center; gap: 10px; margin-top: -6px; }
+  .jumpbox select, .code-copy { font: inherit; font-size: 13px; padding: 7px 11px; border:1px solid var(--line); color:var(--fg); background:var(--panel); border-radius:6px; cursor:pointer; max-width:75%; }
+  .jumpbox span { font-size:13px; color:var(--muted); }
+  .code-copy { padding: 5px 10px; color: var(--agc); font-weight:600; }
+  .code-copy:hover { border-color: var(--agc); }
+  .code-tools { display:flex; gap:8px; align-items:center; justify-content:space-between; font:600 12px var(--mono); color:var(--muted); }
+  .page .code-tools + pre { margin-top:-8px; }
+  .progress { height: 3px; position: fixed; z-index: 3; inset:0 auto auto 0; width: 100%; transform-origin:left; background: var(--px); }
+  @media(min-width:1280px) {
+    body:has(.onpage) .site-bar,body:has(.onpage) .page { margin-left:max(234px, calc((100vw - 1350px)/2 + 248px)); margin-right:28px; }
+    .onpage { position:fixed; top:98px; left:max(18px,calc((100vw - 1350px)/2 + 18px)); width:202px; max-height:calc(100vh - 125px); display:flex; flex-direction:column; gap:2px; overflow-y:auto; font:500 13px/1.4 var(--sans); }
+    .onpage a { padding: 7px 11px; color:var(--muted); border-left:2px solid var(--line); text-decoration:none; }
+    .onpage a:hover { color: var(--fg); }
+    .onpage a[aria-current] { color:var(--gw); border-color:var(--gw); background:color-mix(in srgb,var(--gw) 7%,transparent); }
+    .onpage strong { font:600 11px var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.1em; padding: 8px 12px 13px; }
+    .jumpbox { display:none; }
+  }
+  body:has(.page[hidden]) .onpage,body:has(.page[hidden]) .progress { display:none; }
+  @media(max-width:840px) {
+    .page .answers,.page .who { grid-template-columns: 1fr; }
+    .page .prose,.page .tbl,.page .scroll { max-width: 100%; }
+    .page .answers > div { padding: 12px 15px; }
+    .page { gap: 21px; padding-top: 26px; }
+  }
+  @media print {
+    .site-bar,.onpage,.code-tools,.jumpbox,.progress { display:none !important; }
+    .page .scroll svg,.page table { min-width:0; }
+    .page,.page .prose,.page figure,.page section:not(.pages) { display:block; }
+    .page section, .page p, .page .tbl, .page figure, .page h2, .page h3 { margin-block: 12px; }
+    .page .scroll,.page tr,.page pre,.page .answers { break-inside:avoid; }
+    .page h2,.page h3 { break-after:avoid; }
+    .page .tbl,.page .scroll,.page pre { overflow:visible; }
+    .page pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .page .tbl td { padding:8px; }
+  }
+
+  /* The API pair also reads in order when stacked. */
+  .page .intent-pair, .page .reading-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+  .intent { display:flex; flex-direction:column; gap:14px; padding:20px; border:1px solid var(--line); border-radius:10px; background:var(--panel); min-width:0; }
+  .intent .prose { gap:9px; }
+  .intent .prose:last-child { flex:1; }
+  .intent .prose:last-child pre { flex:1; background:var(--bg); }
+  .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
+  .intent .prose:first-child { min-height:116px; }
+  .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
+  .page .reading-grid .prose h3 { margin:0; }
+  .reading-grid a::after { content:""; position:absolute; inset:0; }
+  .page .reading-grid .prose:hover { border-color:var(--gw); }
+  .reading-grid p { color:var(--muted); font-size:15px; }
+  .page .summary-flow .scroll svg { min-width:765px; }
+  .page .summary-flow .scroll svg + svg { display:none; }
+  @media (max-width:800px) {
+    .page .summary-flow .scroll svg:first-child { display:none; }
+    .page .summary-flow .scroll svg + svg { display:block; min-width:0; max-width:410px; margin:auto; }
+  }
+  .page .summary-flow .who { gap:8px 28px; padding:1px 0; }
+  .page .summary-flow .who ul { padding:0; list-style:none; }
+  .page .summary-flow .who h3 { font-size:15px; }
+  .page .summary-flow .who div { gap:4px; }
+  @media(max-width:900px) {
+    .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
+    .intent .prose:first-child { min-height:0; }
+    .intent { padding:14px; }
+  }
+
+  .drain-example { display:grid; min-width:0; gap:15px; }
+  .drain-example .prose { max-width:100%; }
+  .drain-example pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .drain details summary { color:var(--gw); font-weight:600; cursor:pointer; }
+  .drain details[open] summary { margin-bottom:14px; }
+  .drain-result { padding:18px 22px; display:grid; gap:14px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+  .drain-result > strong { font-size:16px; font-weight:600; max-width:800px; }
+  .drain-result > div > div { display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:10px; align-items:center; border-top:1px solid var(--line); padding:9px 0; }
+  .drain-result code { background:none; padding:0; }
+  .drain-result b { justify-self:start; padding:2px 10px; color:var(--muted); border-radius:6px; font:600 14px var(--mono); background:color-mix(in srgb,currentColor 10%,transparent); }
+  .drain-result .value-True { color:var(--px); }
+  .drain-result .value-False { color:var(--gc); }
+  .drain-result span { color:var(--muted); font-size:14px; }
+  @media(max-width:760px) {
+    .drain-result { padding:14px; }
+    .drain-result > div > div { grid-template-columns:minmax(0,1fr) auto; gap:3px; }
+    .drain-result code { font-size:12px; }
+    .drain-result b { font-size:12px; padding:2px 4px; }
+    .drain-result span { grid-column:1/-1; font-size:13px; }
+    .drain .binding-controls button { padding:6px 10px; font-size:13px; }
+  }
+  @media screen { .page .drain-print { display:none; } }
+  @media print { .drain-result,.drain details { display:none; } }
+  .binding .binding-controls,.drain .binding-controls,.traffic-example .binding-controls { display:flex; flex-wrap:wrap; gap:6px; scroll-margin-top:20px; }
+  .traffic-example .tenant-target { font-size:15px; line-height:1.5; max-width:80ch; }
+  .traffic-example .selected-gate { background:color-mix(in srgb,var(--px) 8%,transparent); }
+  .traffic-example pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding-controls button { cursor:pointer; font:600 14px var(--sans); color:var(--fg); background:var(--panel); border:1px solid var(--line-strong); border-radius:6px; padding:8px 14px; }
+  .binding-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .binding [data-ref][role] { cursor:pointer; }
+  .binding [data-ref].chosen .d-tile-b, .binding [data-ref][role]:hover .d-tile-b, .binding [data-ref][role]:focus-visible .d-tile-b { stroke-width:3; stroke:var(--agc); }
+  .binding pre { font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .binding .intent .prose:first-child { min-height:0; }
+  .binding .intent .prose:last-child p { font-size:15px; }
+  .binding { container-type:inline-size; }
+  .binding .binding-controls { display:grid; grid-template-columns:repeat(4,max-content); gap:14px 20px; justify-content:space-between; }
+  .binding .binding-group { display:grid; grid-template-columns:repeat(var(--controls,1),max-content); gap:5px; }
+  .binding-group:nth-child(2),.binding-group:nth-child(3) { --controls:2; }
+  .binding-group > span { grid-row:1; grid-column:1/-1; width:100%; color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; }
+  .binding-group button { grid-row:2; white-space:nowrap; }
+  .scope-effect { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .scope-caption { display:flex; gap:6px 12px; align-items:baseline; justify-content:space-between; flex-wrap:wrap; font-size:14px; padding:9px 14px; }
+  .scope-caption button { font:600 13px var(--sans); color:var(--gw); background:none; border:0; cursor:pointer; padding:2px 0; }
+  .policy-steps:not([hidden]) { display:flex; flex-wrap:wrap; gap:3px; }
+  .policy-steps button { color:var(--fg); border-radius:5px; border:1px solid var(--line); padding:5px 10px; }
+  .policy-steps button[aria-pressed=true] { color:var(--panel); background:var(--fg); }
+  .scope-caption button:hover { text-decoration:underline; }
+  .scope-list { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid var(--line); }
+  .parent-outcome { display:grid; grid-template-columns:1fr auto; padding:10px 14px; align-items:center; column-gap:8px; font-size:14px; }
+  .parent-outcome + .parent-outcome { border-left:1px solid var(--line); }
+  .parent-outcome span { color:var(--muted); grid-area:2 / 1; font:12px/1.6 var(--mono); }
+  .parent-outcome strong { grid-area:1 / 2 / 3; font-size:13px; color:var(--gw); background:color-mix(in srgb,currentColor 9%,transparent); padding:3px 9px; border-radius:5px; }
+  .parent-outcome strong::before { content:"✓ "; }
+  .parent-outcome[data-outcome=Remove] strong { color:var(--warn); }
+  .parent-outcome[data-outcome=Remove] strong::before { content:"− "; }
+  @container (max-width:960px){
+    .binding .binding-controls { display:grid; grid-template-columns:1fr 1fr; }
+    .binding .binding-group { display:flex; flex-wrap:wrap; align-content:start; }
+  }
+  @container (max-width:720px){
+    .scope-list { grid-template-columns:1fr; }
+    .parent-outcome { padding:7px 12px; grid-template-columns:1fr 2fr auto; gap:4px; }
+    .parent-outcome + .parent-outcome { border-left:none; border-top:1px solid var(--line); }
+    .parent-outcome span,.parent-outcome strong { grid-area:auto; }
+    .parent-outcome span { font-size:11px; }
+    .parent-outcome strong { padding:2px 6px; font-size:12px; }
+  }
+  @container (max-width:600px){
+    .binding .binding-controls { gap:10px; }
+    .binding .binding-group { display:flex; flex-direction:column; }
+    .binding .binding-group button { text-align:left; white-space:normal; }
+  }
+  @container (max-width:340px) {
+    .parent-outcome { grid-template-columns:1fr auto; }
+    .parent-outcome span { grid-area:2 / 1; }
+    .parent-outcome strong { grid-area:1 / 2 / 3; }
+  }
+  .binding .binding-controls button { border:1px solid var(--line); padding:8px 11px; }
+  .binding .binding-controls button:hover { border-color:var(--line-strong); }
+  .field-map { display:grid; gap:16px; min-width:0; }
+  .policy-preview { position:relative; scroll-margin-top:18px; }
+  .policy-preview .selection-anchor { position:absolute; top:0; left:0; width:1px; height:1px; scroll-margin-top:18px; }
+  .page .field-question { font-size:19px; letter-spacing:-.015em; }
+  .field-board { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(115px,17%,185px); min-width:0; }
+  .field-column { align-self:center; min-width:0; display:grid; gap:14px; }
+  .field-card { border:1px solid var(--line); border-radius:9px; background:var(--panel); min-width:0; }
+  .field-card .code-tools { padding:9px 15px; background:var(--canvas); border-radius:9px 9px 0 0; border-bottom:1px solid var(--line); font:600 14px var(--sans); color:var(--fg); }
+  .field-card .code-copy { font-size:12px; padding:4px 8px; color:var(--muted); }
+  .field-card .code-copy:hover { color:var(--fg); border-color:var(--line-strong); }
+  .page .field-card pre { margin:0; padding:13px 0; background:transparent; border:0; white-space:normal; line-height:1.65; font-size:clamp(12px,1.33cqw,14px); }
+  .field-row { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding-inline:16px; }
+  .field-key,.field-comment { color:var(--muted); }
+  .field-comment { font-style:italic; }
+  .field-value { color:var(--fg); }
+  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
+  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
+  .field-row:first-child .field-value { font-weight:600; }
+  .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
+  .field-board .ref-model { color:var(--gc); }
+  .field-board .ref-serve,.field-board .ref-port { color:var(--gw); }
+  .field-board .ref-trial { color:var(--px); }
+  .field-board .linked { background:color-mix(in srgb,currentColor 10%,transparent); }
+  .field-board .linked .field-key { color:var(--fg); }
+  .field-board .linked .field-value { font-weight:700; color:inherit; }
+  .field-lines { pointer-events:none; position:absolute; inset:0; overflow:visible; }
+  .field-label { position:absolute; transform:translate(-50%,-50%); padding:2px 10px; font:600 12px/1.25 var(--sans); background:var(--bg); border-radius:14px; border:1px solid color-mix(in srgb,currentColor 60%,var(--bg)); pointer-events:none; }
+  .field-board:is([data-topic=policy],[data-topic=external],[data-topic=handoff]) .field-label { padding-block:1px; line-height:1.1; }
+  .field-notes { font-size:15px; max-width:88ch; border-left:3px solid var(--agc); padding-left:14px; }
+  .field-hint { font-size:13px; color:var(--muted); margin-top:-6px; }
+  .field-all { border-block:1px solid var(--line); padding-block:12px; }
+  .field-all summary { font-size:15px; color:var(--gw); cursor:pointer; font-weight:600; }
+  .field-all[open] summary { margin-bottom:12px; }
+  @container (max-width:815px) {
+    .field-board { --stacked:1; grid-template-columns:minmax(0,1fr); gap:14px; padding-right:40px; }
+    .field-board[data-topic=forward] { padding-right:48px; }
+    .field-label { display:none; }
+    .field-card .code-tools { padding:6px 10px; font-size:13px; }
+    .page .field-card pre { padding:9px 0; font-size:clamp(11px,3.45cqw,13px); line-height:1.55; }
+    .field-row { padding-inline:10px; }
+    .binding .binding-controls button { font-size:13px; padding:6px 10px; }
+    .page .field-question { font-size:17px; }
+    .field-map { gap:12px; }
+  }
+  @media screen { .page .binding .print-source { display:none; } }
+  @media print { .binding-controls,.field-map,.field-hint { display:none !important; } .field-all:not([open]) { display:none; } }
+  .page .stage-controls { display:flex; gap:5px; flex-wrap:wrap; }
+  .page .stage-controls button { padding:7px 15px; font:600 14px var(--sans); background:var(--panel); border:1px solid var(--line); color:var(--fg); border-radius:6px; cursor:pointer; }
+  .page .stage-controls button:hover { border-color:var(--line-strong); }
+  .page .stage-controls button[aria-pressed=true] { color:var(--panel); background:var(--fg); border-color:var(--fg); }
+  .page .stage-controls button:nth-child(2)[aria-pressed=true] { background:var(--gw); border-color:var(--gw); }
+  .page .stage-controls button:nth-child(n+3)[aria-pressed=true] { background:var(--px); border-color:var(--px); }
+  .page .stage-output { color:var(--muted); font-size:14px; margin-top:-4px; }
+  .page .stage-readout { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:12px 15px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .stage-readout span { display:grid; gap:2px; font-size:12px; }
+  .stage-readout strong { color:var(--fg); font-size:14px; }
+  .page .stage-readout a { color:var(--gw); font-size:14px; font-weight:600; }
+  .stage-controls { scroll-margin-top:20px; }
+  .page .handoff [data-step][role] { cursor:pointer; }
+  .page .handoff [data-step][role]:hover .d-tile-b { stroke-width:3; }
+  @media print { .page .stage-controls,.page .stage-output { display:none; } }
+  @media screen {
+    .page .handoff .focused-step .d-tile-b,.page .handoff .public-path .d-tile-b { stroke-width:3; }
+    .page .handoff .public-path .d-edge { stroke-width:3; }
+    .page .handoff .other-step .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .other-step .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-edge { opacity:.18; }
+    .page .handoff .offline-path .d-tile-b { stroke:var(--line-strong); stroke-width:1; }
+    .page .handoff .offline-path .d-head { fill:var(--actor); }
+    .page .handoff .offline-path .d-kind { fill:var(--muted); }
+    .page .gates tr.selected-gate { background:color-mix(in srgb,var(--gw) 7%,var(--panel)); }
+    .page .gates tr.selected-gate td:first-child { box-shadow:inset 4px 0 var(--gw); }
+  }
+  .page .tbl.gates tbody td:first-child { width:13%; }
+  @media(max-width:800px){
+    .page .stage-controls { display:grid; grid-template-columns:repeat(2,1fr); }
+    .page .stage-readout { grid-template-columns:1fr 1fr; }
+    .page :is(.gates,.criteria,.paths-comparison) { border:none; background:transparent; }
+    .page :is(.gates,.criteria,.paths-comparison) table,.page :is(.gates,.criteria,.paths-comparison) tbody { display:block; min-width:0; }
+    .page :is(.gates,.criteria,.paths-comparison) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .page :is(.gates,.criteria,.paths-comparison) tr { display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:12px; overflow:hidden; }
+    .page :is(.gates,.criteria,.paths-comparison) tr td { display:block; }
+    .page .tbl:is(.gates,.criteria,.paths-comparison) tbody td:first-child { width:auto; background:var(--actor); border-top:none; font-size:16px; }
+    .page .gates td:nth-child(2)::before { content:"Tenant admin"; }
+    .page .gates td:nth-child(3)::before { content:"Network operator"; }
+    .page .gates td:nth-child(4)::before { content:"What to verify"; }
+    .page .paths-comparison td:nth-child(2)::before { content:"RHOAI 3.6 · Envoy + ExtProc"; }
+    .page .paths-comparison td:nth-child(3)::before { content:"Proposed · Praxis behind Envoy"; }
+    .page :is(.gates,.paths-comparison) td::before { display:block; font-size:13px; font-weight:600; color:var(--muted); }
+  }
+  @media print { .stage-controls,.stage-output { display:none !important; } }
+
+  .page.home { gap:36px; padding-top:clamp(32px,5vw,64px); padding-bottom:40px; }
+  .page.home header.prose { gap:14px; }
+  .page.home h1 { font-size:clamp(35px,4.5vw,58px); letter-spacing:-.047em; }
+  .home .lede { max-width:765px; color:var(--muted); line-height:1.48; text-wrap:pretty; }
+  .page.home a { color:var(--fg); text-decoration:none; text-underline-offset:4px; }
+  .page.home a:hover { color:var(--gw); text-decoration:underline; }
+  .page.home a:focus-visible,.home summary:focus-visible { outline:2px solid var(--gw); outline-offset:4px; border-radius:3px; }
+  .home .comparison { padding:0; border:1px solid var(--line); border-radius:16px; gap:3px; background:var(--panel); box-shadow:0 4px 16px #121f3407; }
+  .home .comparison .prose { max-width:none; flex-direction:row; justify-content:space-between; align-items:center; padding:21px 30px 0; gap:10px; flex-wrap:wrap; }
+  .page.home .comparison h2 { font-weight:600; font-size:21px; }
+  .home .comparison .prose p { display:flex; flex-wrap:wrap; gap:6px 20px; }
+  .home .comparison .prose a,.home .resources p a { font-weight:600; font-size:15px; color:var(--gw); }
+  .home .comparison .prose a::after,.home .resources p a::after { content:' →'; }
+  .home .comparison figure { gap:0; }
+  .home .comparison .scroll { background:none; border:0; }
+  .home .comparison figure .scroll svg { min-width:0; }
+  .home .comparison .scroll svg + svg { display:none; }
+  .home .comparison figcaption { text-wrap:pretty; padding-top:0; border-top:0; padding-bottom:12px; }
+  .home .trace-controls { border-top:1px solid var(--line); padding:11px 20px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .home .comparison .trace-controls button { border-radius:6px; padding:6px 10px; }
+  .home .trace-controls button:last-child { margin-left:auto; }
+  .home .trace-controls button:last-child::after { content:' ＋'; }
+  .home .trace-controls button:last-child[aria-expanded=true]::after { content:' −'; }
+  .home .comparison .trace-controls button[aria-expanded=true] { color:var(--panel); background:var(--fg); }
+  .home .trace-controls button:hover:not([aria-expanded=true]) { background:var(--code-bg); text-decoration:none; }
+  .home .comparison button { font:600 14px/1.5 var(--sans); color:var(--gw); background:transparent; border:0; padding:2px 0; cursor:pointer; }
+  .home .comparison button:hover { text-decoration:underline; text-underline-offset:3px; }
+  .home .comparison button:focus-visible { outline:2px solid var(--gw); outline-offset:3px; border-radius:3px; }
+  .home .request-details details { border-top:1px solid var(--line); padding:18px 30px; scroll-margin-block:12px; }
+  .home .request-details details[open] summary { margin-bottom:15px; }
+  .home .request-details summary { font-size:18px; font-weight:600; cursor:pointer; }
+  .home .request-details { min-width:0; }
+  .home .request-details details[open] summary { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .home .request-details details[open] summary::after { content:'×'; color:var(--muted); font:400 24px/1 var(--sans); }
+  .home .request-details details[open] summary:hover::after { color:var(--fg); }
+  .home .request-details .scroll { background:var(--canvas); border:1px solid var(--line); min-width:0; }
+  .home .request-details details > p,.home .flow-result { font-size:15px; margin-top:16px; }
+  .home .flow-result { display:flex; align-items:center; gap:16px; justify-content:space-between; }
+  .home .flow-result button { flex:none; }
+  .home .request-details a { color:var(--gw); text-decoration:underline; }
+  .home .flow-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+  .home .flow-pair > div { --accent:var(--gw); display:grid; gap:12px; grid-template-rows:auto auto 1fr; padding:14px 18px; background:color-mix(in srgb,var(--accent) 5%,var(--panel)); border-radius:10px; }
+  .home .flow-pair > div + div { --accent:var(--px); }
+  .home .flow-pair h3 { color:var(--accent); font:600 12px/1.4 var(--mono); text-transform:uppercase; letter-spacing:.06em; }
+  .home .flow-pair p { font-size:15px; }
+  .flow-pair .exchange,.flow-pair .stream { color:var(--accent); display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:5px; }
+  .flow-pair .exchange strong,.flow-pair .stream strong { border:1px solid color-mix(in srgb,var(--accent) 32%,var(--panel)); color:var(--fg); font-size:14px; background:var(--panel); padding:6px 10px; border-radius:6px; text-align:center; font-weight:600; }
+  .flow-pair .exchange > span { flex:1; display:grid; text-align:center; font-size:13px; font-weight:500; }
+  .flow-pair .exchange > span span { padding:2px 0; }
+  .flow-pair .exchange > span span + span { border-top:1px solid color-mix(in srgb,var(--accent) 28%,var(--panel)); }
+  @media screen and (max-width:970px) {
+    .flow-pair .stream strong { font-size:13px; padding:5px; }
+    .home .request-details details { padding:16px 18px; }
+    .home .flow-pair { gap:12px; }
+    .home .flow-pair > div { padding:12px; }
+  }
+  @media screen and (max-width:805px) {
+    .home .flow-pair { grid-template-columns:1fr; }
+    .home .flow-result { flex-direction:column; gap:10px; align-items:flex-start; }
+  }
+  @media screen and (max-width:460px) {
+    .home .request-details details { padding:14px 12px; }
+    .home .flow-pair > div { gap:6px; padding:10px; }
+    .flow-pair .exchange strong { font-size:13px; padding:5px 6px; }
+    .flow-pair .exchange > span { font-size:12px; }
+    .flow-pair .stream { gap:2px; }
+    .flow-pair .stream strong { padding:3px 0; font-size:clamp(11px,3.5vw,13px); background:none; border:none; }
+  }
+  .home figcaption { border-left:0; color:var(--muted); max-width:none; padding:14px 30px; border-top:1px solid var(--line); font-size:15px; }
+  .decisions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6%; }
+  .decisions > div { position:relative; gap:7px; }
+  .decisions .decision-status { display:flex; gap:7px; align-items:center; color:var(--px); font-size:13px; font-weight:600; }
+  .decisions > div + div .decision-status { color:var(--gw); }
+  .decisions .decision-status::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .decisions > div + div .decision-status::before { background:none; border:1.5px solid currentColor; }
+  .page.home .decisions h2 { font-size:24px; }
+  .decisions a::after { content:' ↗'; color:var(--muted); font-size:.8em; font-weight:400; }
+  .decisions a::before { content:''; position:absolute; inset:0; }
+  .decisions p:last-child { color:var(--muted); line-height:1.55; text-wrap:pretty; }
+  .home .resources { border-top:1px solid var(--line); padding-top:18px; position:relative; }
+  .home .resources > p { position:absolute; right:0; top:18px; }
+  .home .resources summary { cursor:pointer; width:fit-content; font-size:15px; color:var(--muted); font-weight:600; }
+  .home .resources summary:hover { color:var(--fg); }
+  .home .directory { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; margin-top:24px; }
+  .home .directory ul { list-style:none; padding:10px 0; font-size:15px; gap:6px; }
+  .page.home .directory a { color:var(--gw); }
+  @media screen {
+    .comparison:has(.trace-controls) [data-focus] { cursor:pointer; }
+    .comparison [data-focus]:hover:not(:has([data-focus]:hover)) > text { text-decoration:underline; }
+    .comparison [data-topic=routing] [data-focus=routing] > text,
+    .comparison [data-topic=policy] [data-focus=policy] > text { font-weight:700; text-decoration:underline; }
+    .comparison [data-topic=picker] [data-focus=picker] rect,
+    .comparison [data-topic=worker] [data-focus=worker] rect { fill:var(--fg); }
+    .comparison [data-topic=picker] [data-focus=picker] text,
+    .comparison [data-topic=worker] [data-focus=worker] text { fill:var(--panel); }
+    .comparison [data-topic=picker] .lookup,.comparison [data-topic=worker] .response { stroke-width:3; }
+    .comparison [data-topic=picker] :is(.request,.response),.comparison [data-topic=worker] :is(.lookup,.request) { opacity:.3; }
+  }
+  @media screen and (max-width:850px) {
+    .home .comparison figure .scroll { margin-inline:auto; width:100%; max-width:445px; }
+    .home .comparison figure .scroll svg:first-child { display:none; }
+    .home .comparison figure .scroll svg + svg { display:block; }
+    .home .trace-controls { padding:10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .home .trace-controls button:last-child { grid-column:1/-1; margin:0; }
+    .home .comparison .trace-controls button { padding:7px 2px; font-size:13px; }
+    .home .comparison .prose,.home figcaption { padding-inline:18px; }
+    .home .comparison .prose { padding-top:16px; }
+    .home .comparison .prose a { font-size:14px; }
+    .page.home .comparison h2 { font-size:18px; }
+    .home .directory { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .page.home { gap:26px; }
+  }
+  @media (max-width:480px) {
+    .home .directory { grid-template-columns:1fr; gap:12px; }
+  }
+  @media (max-width:660px) {
+    .decisions { grid-template-columns:1fr; gap:24px; }
+    .home .resources { display:flex; flex-direction:column-reverse; gap:18px; }
+    .home .resources > p { position:static; }
+  }
+  @media print {
+    .site-bar,.onpage,.jumpbox,.progress,.code-tools { display:none !important; }
+    .page .scroll svg { min-width:0; }
+    .page .tbl table { min-width:0; }
+    .page .scroll,.decisions > div { break-inside:avoid; }
+  }
+</style>
+<style id="diagram-styles">
+/* diagram marks: tiles with a header strip, dashed groups and lanes with a tab, ownership rails, pill labels on edges */
+  .d-tile { fill: var(--panel); }
+  .d-tile-b { fill: none; stroke: var(--line-strong); stroke-width: 1.2; }
+  .d-tile-b.gw { stroke: var(--gw); stroke-width: 1.6; }
+  .d-tile-b.px { stroke: var(--px); stroke-width: 1.6; }
+  .d-tile-b.warn { stroke: var(--warn); stroke-width: 1.6; }
+  .d-head { fill: var(--actor); }
+  .d-head.gw { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-head.px { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-head.warn { fill: color-mix(in srgb, var(--warn) 13%, var(--panel)); }
+  .d-kind { fill: var(--fg); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  .d-kind.gw { fill: var(--gw); } .d-kind.px { fill: var(--px); } .d-kind.warn { fill: var(--warn); }
+  .d-own { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; }
+  .d-ico { color: var(--muted); }
+  .d-ico.gw { color: var(--gw); } .d-ico.px { color: var(--px); } .d-ico.warn { color: var(--warn); }
+  .d-grp { fill: color-mix(in srgb, var(--line-strong) 10%, var(--canvas)); stroke: var(--line-strong); stroke-width: 1.2; stroke-dasharray: 7 4; }
+  .d-grp.gw { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-grp.px { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-tab { fill: var(--line-strong); } .d-tab.gw { fill: var(--gw); } .d-tab.px { fill: var(--px); }
+  .d-tabt { fill: var(--panel); font-family: var(--sans); font-size: 11px; font-weight: 600; }
+  .d-pill { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-pill.warn { stroke: var(--warn); } .d-pill.px { stroke: var(--px); }
+  .d-pillt { fill: var(--muted); font-family: var(--sans); font-size: 10.5px; font-weight: 500; }
+  .d-pillt.warn { fill: var(--warn); } .d-pillt.px { fill: var(--px); }
+  .d-t { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+  .d-s { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+  .d-moved { fill: var(--warn); font-family: var(--sans); font-size: 11.5px; font-weight: 600; }
+  .d-title { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+  .d-title.gw { fill: var(--gw); } .d-title.px { fill: var(--px); } .d-title.warn { fill: var(--warn); }
+  .d-edge { stroke: var(--fg); stroke-width: 1.3; fill: none; }
+  .d-edge.warn { stroke: var(--warn); stroke-width: 2; }
+  .d-edge.px { stroke: var(--px); stroke-width: 2; }
+  .d-edge.dash { stroke-dasharray: 5 4; }
+  .d-ah { fill: var(--fg); } .d-ah.warn { fill: var(--warn); } .d-ah.px { fill: var(--px); }
+  .d-rule { stroke: var(--line); stroke-width: 1; }
+  .d-legend { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+  .d-lg { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+  .d-tile-b.ks { stroke: var(--ks); stroke-width: 1.6; }
+  .d-tile-b.maas { stroke: var(--maas); stroke-width: 1.6; }
+  .d-tile-b.gc { stroke: var(--gc); stroke-width: 1.6; }
+  .d-tile-b.agc { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.ks { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-head.maas { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-head.gc { fill: color-mix(in srgb, var(--gc) 13%, var(--panel)); }
+  .d-head.agc { fill: color-mix(in srgb, var(--agc) 15%, var(--panel)); }
+  .d-kind.ks { fill: var(--ks); } .d-kind.maas { fill: var(--maas); }
+  .d-kind.gc { fill: var(--gc); } .d-kind.agc { fill: var(--agc); }
+  .d-pill.maas { stroke: var(--maas); }
+  .d-pillt.maas { fill: var(--maas); }
+  .d-edge.maas { stroke: var(--maas); stroke-width: 2; }
+  .d-ah.maas { fill: var(--maas); }
+  .d-rail { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+  .d-rail.warn { stroke: var(--warn); stroke-width: 2; }
+  /* Flow diagram labels and connectors. */
+  .d-title { fill: var(--fg); }
+  .d-tile-b.now { stroke: var(--gw); stroke-width: 1.6; }
+  .d-head.now { fill: color-mix(in srgb, var(--gw) 13%, var(--panel)); }
+  .d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: var(--gw); }
+  .d-ico.now { color: var(--gw); }
+  .d-grp.now { fill: color-mix(in srgb, var(--gw) 8%, var(--canvas)); stroke: var(--gw); }
+  .d-pill.now { stroke: var(--gw); }
+  .d-edge.now, .d-rail.now { stroke: var(--gw); stroke-width: 2; }
+  .d-tile-b.next { stroke: var(--px); stroke-width: 1.6; }
+  .d-head.next { fill: color-mix(in srgb, var(--px) 13%, var(--panel)); }
+  .d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: var(--px); }
+  .d-ico.next { color: var(--px); }
+  .d-grp.next { fill: color-mix(in srgb, var(--px) 8%, var(--canvas)); stroke: var(--px); }
+  .d-pill.next { stroke: var(--px); }
+  .d-edge.next, .d-rail.next { stroke: var(--px); stroke-width: 2; }
+  .d-tile-b.w1 { stroke: var(--ks); stroke-width: 1.6; }
+  .d-head.w1 { fill: color-mix(in srgb, var(--ks) 13%, var(--panel)); }
+  .d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: var(--ks); }
+  .d-ico.w1 { color: var(--ks); }
+  .d-grp.w1 { fill: color-mix(in srgb, var(--ks) 8%, var(--canvas)); stroke: var(--ks); }
+  .d-pill.w1 { stroke: var(--ks); }
+  .d-edge.w1, .d-rail.w1 { stroke: var(--ks); stroke-width: 2; }
+  .d-tile-b.w2 { stroke: var(--maas); stroke-width: 1.6; }
+  .d-head.w2 { fill: color-mix(in srgb, var(--maas) 13%, var(--panel)); }
+  .d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: var(--maas); }
+  .d-ico.w2 { color: var(--maas); }
+  .d-grp.w2 { fill: color-mix(in srgb, var(--maas) 8%, var(--canvas)); stroke: var(--maas); }
+  .d-pill.w2 { stroke: var(--maas); }
+  .d-edge.w2, .d-rail.w2 { stroke: var(--maas); stroke-width: 2; }
+  .d-tile-b.w3 { stroke: var(--agc); stroke-width: 1.6; }
+  .d-head.w3 { fill: color-mix(in srgb, var(--agc) 13%, var(--panel)); }
+  .d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: var(--agc); }
+  .d-ico.w3 { color: var(--agc); }
+  .d-grp.w3 { fill: color-mix(in srgb, var(--agc) 8%, var(--canvas)); stroke: var(--agc); }
+  .d-pill.w3 { stroke: var(--agc); }
+  .d-edge.w3, .d-rail.w3 { stroke: var(--agc); stroke-width: 2; }
+  .d-tile-b.w4 { stroke: var(--gc); stroke-width: 1.6; }
+  .d-head.w4 { fill: color-mix(in srgb, var(--gc) 15%, var(--panel)); }
+  .d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: var(--gc); }
+  .d-ico.w4 { color: var(--gc); }
+  .d-grp.w4 { fill: color-mix(in srgb, var(--gc) 8%, var(--canvas)); stroke: var(--gc); }
+  .d-pill.w4 { stroke: var(--gc); }
+  .d-edge.w4, .d-rail.w4 { stroke: var(--gc); stroke-width: 2; }
+
+  .d-track { fill:var(--line); }
+</style>
+<style>
+  .site-bar {
+    max-width: 1080px; margin: 0 auto; padding-top: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    font-family: var(--sans); font-size: 13px; line-height: 1.4;
+  }
+  .site-bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  .site-bar .groups { font-size: 14px; }
+  .site-bar .groups a { font-weight: 600; }
+  .site-bar .controls { order: 1; }
+  .site-bar .group { order: 2; flex: 0 0 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+  .site-bar a { color: var(--muted); font-weight: 500; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+  .site-bar a:hover { color: var(--fg); }
+  .site-bar a[aria-current] { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .switch label { position: relative; display: block; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+  .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
+  .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 480px) {
+    .site-bar .groups { justify-content:space-between; width:100%; font-size:clamp(12px,3.4vw,14px); gap:4px 6px; }
+    .site-bar .controls { justify-content:space-between; gap:6px; width:100%; }
+    .site-bar .switch span { padding:5px clamp(5px,1.7vw,9px); }
+    .site-bar .switch { font-size:12px; }
+    .md-view .md-source { padding:12px; }
+  }
+  @media (max-width: 350px) {
+    .site-bar { padding-inline:max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+    .site-bar .groups { column-gap:4px; letter-spacing:-.01em; }
+    .site-bar .group { font-size:12px; column-gap:12px; }
+  }
+  .md-view {
+    max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    font-family: var(--sans);
+  }
+  .md-images { display:flex; gap:6px; font-size:14px; align-items:center; cursor:pointer; }
+  .md-images input { accent-color:var(--gw); }
+  .md-figure, .md-view:has(.md-images input:not(:checked)) .md-embed { display:none; }
+  .md-view:has(.md-images input:checked) .md-ref { display:none; }
+  .md-view:has(.md-images input:checked) .md-figure { display:block; overflow-x:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; }
+  .md-figure img { display:block; width:100%; min-width:820px; }
+  .md-tools { display: flex; flex-wrap:wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy, .md-embed { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover, .md-embed:hover { background: var(--code-bg); }
+  .md-copy:focus-visible, .md-embed:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-status { font-size: 13px; color: var(--muted); }
+  .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="site-bar">
+  <nav class="groups" aria-label="Sections">
+    <a href="index.html">Overview</a>
+    <a href="decision.html">Integration</a>
+    <a href="migration-adr.html" aria-current="true">Migration</a>
+    <a href="context.html">Analysis</a>
+    <a href="acceptance.html">Testing</a>
+  </nav>
+  <nav class="group" aria-label="Migration">
+    <a href="migration-adr.html" aria-current="page">Migration ADR</a>
+    <a href="walkthrough.html">Walkthrough</a>
+    <a href="api.html">API</a>
+    <a href="flows.html">Flows</a>
+    <a href="migration.html">Procedure</a>
+    <a href="external-models.html">External models</a>
+  </nav>
+  <div class="controls">
+    <div class="switch view" role="radiogroup" aria-label="View" hidden>
+      <label><input type="radio" name="view" value="page"><span>Page</span></label>
+      <label><input type="radio" name="view" value="markdown"><span>Markdown</span></label>
+    </div>
+    <div class="switch theme" role="radiogroup" aria-label="Theme" hidden>
+      <label><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+<header class="prose"><div class="eyebrow">Architecture decision  /  Proposed  /  16 December 2026</div><h1>Moving a MaaS tenant to standalone Praxis</h1></header>
+<div class="prose"><p class="lede">How can a MaaS tenant move from Envoy + ExtProc to standalone Praxis and safely roll back?</p></div>
+
+<section>
+<div class="prose"><h2>Problem</h2>
+<p>In Red Hat OpenShift AI (RHOAI) 3.6, Envoy uses a model’s HTTPRoute to select a backend. MaaS attaches the model’s token limit to that same route. With standalone Praxis, the proxy selects the backend and enforces the limit.</p>
+<p>Removing a model route can interrupt streams, discard the counter before final usage arrives and invalidate a subscription. Restoring the route can send requests to it before its limit takes effect.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Migration goals</h2>
+<p><strong>Target experience.</strong> The tenant admin selects the data plane. Controllers switch traffic in either direction without downtime or manual routing changes. Active requests finish on their original path. Each subscription retains its remaining tokens and expiry.</p>
+<p><strong>Minimum guarantees.</strong> Preserve the tenant URL, model IDs, scheduling priority, tenant isolation and authorization rules in both directions. Charge each billable request exactly once, including late usage. Any quota reset requires explicit product approval and documentation.</p>
+<p><strong>Initial procedure.</strong> Aim for live cutover. Require a verified maintenance window for retirement. Document the expected interruption and recovery steps for each operation.</p></div>
+<div class="prose"><p><strong>Non-goals.</strong> Replacing Istio, changing ordinary ODH Gateways and supporting legacy per-model paths are outside this proposal.</p></div>
+<div class="prose"><p><strong>Client prerequisite.</strong> Before cutover, identify clients using <code>/&lt;namespace&gt;/&lt;name&gt;/v1/...</code> and move them to the tenant URL with the model ID in the request body.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Tenant data plane modes</h2>
+<p>Under the <a href="decision.html">approved integration ADR</a>, KServe reports backends, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. This proposal keeps the customer’s Istio Gateway and HTTPS listener. The tenant admin selects one data plane for all publications.</p>
+<p>For a <a href="external-models.html">mixed tenant</a>, every active publication must qualify. One unsupported provider or KServe service holds the tenant. Resolve it or withdraw it through the normal publication process before retrying.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Proposed mode</th><th>Request path</th></tr></thead>
+<tbody>
+<tr><td><code>EnvoyExtProc</code></td><td>In the RHOAI 3.6 data plane, Envoy routes requests and calls external processors. Kuadrant enforces MaaS policy.</td></tr>
+<tr><td><code>PraxisStandalone</code></td><td>Praxis enforces policy through the Praxis Policy Engine (PPE), routes inference to workers and sends API calls to <code>maas-api</code>.</td></tr>
+</tbody></table></div>
+<figure>
+<div class="scroll">
+<svg data-figure="requests" viewBox="0 0 1040 582" role="img" aria-label="In RHOAI 3.6, Envoy uses external processing and Kuadrant policies, calls the endpoint picker and contacts a worker. In the proposed data plane, Envoy forwards to standalone Praxis, which checks policy, calls the same picker and sends the request to the chosen worker.">
+  <defs>
+  <marker id="rq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="rq-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="rq-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="rq-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="rq-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="rq-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="rq-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="rq-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="rq-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="rq-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="rq-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="rq-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="rq-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <rect class="d-grp next" x="548" y="250" width="476" height="154" rx="12"/>
+  <rect class="d-grp next" x="548" y="126" width="476" height="92" rx="12"/>
+  <rect class="d-grp now" x="16" y="126" width="476" height="216" rx="12"/>
+  <polyline class="d-edge " points="254.0,72 254.0,126" marker-end="url(#rq-ah)"/>
+  <polyline class="d-edge " points="786.0,72 786.0,126" marker-end="url(#rq-ah)"/>
+  <polyline class="d-edge " points="786.0,218 786.0,250" marker-end="url(#rq-ah)"/>
+  <polyline class="d-edge warn dash" points="480,301.0 520.0,301.0 520.0,363.0 560,363.0" marker-end="url(#rq-ah-warn)"/>
+  <polyline class="d-edge " points="126.5,342 126.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
+  <polyline class="d-edge " points="379.5,342 379.5,464" marker-end="url(#rq-ah)"/>
+  <polyline class="d-edge " points="658.5,404 658.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
+  <polyline class="d-edge " points="911.5,404 911.5,464" marker-end="url(#rq-ah)"/>
+  <text class="d-title now" x="16" y="20">RHOAI 3.6 DATA PLANE    /    ENVOY + EXTPROC</text>
+  <text class="d-title next" x="548" y="20">PROPOSED DATA PLANE    /    STANDALONE PRAXIS</text>
+  <rect class="d-tile" x="132.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
+  <rect class="d-tile-b" x="132.0" y="36" width="244" height="36" rx="8"/>
+  <text class="d-t" x="254.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
+  <rect class="d-pill " x="203.0" y="90.0" width="102" height="18" rx="9"/>
+  <text class="d-pillt " x="254.0" y="102.6" text-anchor="middle">same public URL</text>
+  <rect class="d-tile" x="664.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
+  <rect class="d-tile-b" x="664.0" y="36" width="244" height="36" rx="8"/>
+  <text class="d-t" x="786.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
+  <rect class="d-pill " x="735.0" y="90.0" width="102" height="18" rx="9"/>
+  <text class="d-pillt " x="786.0" y="102.6" text-anchor="middle">same public URL</text>
+  <rect class="d-tile" x="28" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M28.6 174V158Q28.6 150.6 36 150.6H472Q479.4 150.6 479.4 158V174Z"/>
+  <rect class="d-tile-b " x="28" y="150" width="452" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-route" x="36" y="153" width="18" height="18"/>
+  <text class="d-kind " x="60" y="166.5">Model HTTPRoute</text>
+  <text class="d-own" x="470" y="166" text-anchor="end">KServe</text>
+  <text class="d-s" x="40" y="192">matches the request and names the pool</text>
+  <rect class="d-tile" x="28" y="212" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M28.6 236V220Q28.6 212.6 36 212.6H472Q479.4 212.6 479.4 220V236Z"/>
+  <rect class="d-tile-b " x="28" y="212" width="452" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-shield" x="36" y="215" width="18" height="18"/>
+  <text class="d-kind " x="60" y="228.5">Authorization and limits</text>
+  <text class="d-own" x="470" y="228" text-anchor="end">MaaS</text>
+  <text class="d-s" x="40" y="254">Kuadrant applies Gateway and route policies</text>
+  <rect class="d-tile" x="28" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head warn" d="M28.6 298V282Q28.6 274.6 36 274.6H472Q479.4 274.6 479.4 282V298Z"/>
+  <rect class="d-tile-b warn" x="28" y="274" width="452" height="54" rx="8"/>
+  <use class="d-ico warn" href="#rq-i-ext" x="36" y="277" width="18" height="18"/>
+  <text class="d-kind warn" x="60" y="290.5">Endpoint selection</text>
+  <text class="d-own" x="470" y="290" text-anchor="end">Istio</text>
+  <text class="d-s" x="40" y="316">Envoy asks the picker for a worker</text>
+  <rect class="d-tab now" x="30" y="116" width="186" height="20" rx="5"/>
+  <text class="d-tabt" x="123.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
+  <rect class="d-tile" x="560" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M560.6 174V158Q560.6 150.6 568 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
+  <rect class="d-tile-b " x="560" y="150" width="452" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-route" x="568" y="153" width="18" height="18"/>
+  <text class="d-kind " x="592" y="166.5">Forwarding HTTPRoute</text>
+  <text class="d-own" x="1002" y="166" text-anchor="end">AGC</text>
+  <text class="d-s" x="572" y="192">sends inference requests to the proxy Service</text>
+  <rect class="d-tab next" x="562" y="116" width="186" height="20" rx="5"/>
+  <text class="d-tabt" x="655.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
+  <rect class="d-tile" x="560" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M560.6 298V282Q560.6 274.6 568 274.6H1004Q1011.4 274.6 1011.4 282V298Z"/>
+  <rect class="d-tile-b " x="560" y="274" width="452" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-shield" x="568" y="277" width="18" height="18"/>
+  <text class="d-kind " x="592" y="290.5">Authorization and limits</text>
+  <text class="d-own" x="1002" y="290" text-anchor="end">MaaS</text>
+  <text class="d-s" x="572" y="316">PPE applies the tenant policy for this model</text>
+  <rect class="d-tile" x="560" y="336" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head warn" d="M560.6 360V344Q560.6 336.6 568 336.6H1004Q1011.4 336.6 1011.4 344V360Z"/>
+  <rect class="d-tile-b warn" x="560" y="336" width="452" height="54" rx="8"/>
+  <use class="d-ico warn" href="#rq-i-ext" x="568" y="339" width="18" height="18"/>
+  <text class="d-kind warn" x="592" y="352.5">Endpoint selection</text>
+  <text class="d-own" x="1002" y="352" text-anchor="end">Praxis</text>
+  <text class="d-s" x="572" y="378">Praxis asks the picker for a worker</text>
+  <rect class="d-tab next" x="562" y="240" width="205" height="20" rx="5"/>
+  <text class="d-tabt" x="664.5" y="254" text-anchor="middle">Praxis   /   standalone proxy</text>
+  <rect class="d-pill warn" x="497.0" y="323.0" width="46" height="18" rx="9"/>
+  <text class="d-pillt warn" x="520.0" y="335.6" text-anchor="middle">moves</text>
+  <rect class="d-pill " x="95.0" y="394.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="126.5" y="406.6" text-anchor="middle">1   gRPC</text>
+  <rect class="d-tile" x="16" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M16.6 488V472Q16.6 464.6 24 464.6H229Q236.4 464.6 236.4 472V488Z"/>
+  <rect class="d-tile-b " x="16" y="464" width="221" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-ext" x="24" y="467" width="18" height="18"/>
+  <text class="d-kind " x="48" y="480.5">EPP</text>
+  <text class="d-own" x="227" y="480" text-anchor="end">KServe</text>
+  <text class="d-s" x="28" y="506">selects a pod from the pool</text>
+  <rect class="d-pill " x="325.5" y="394.0" width="108" height="18" rx="9"/>
+  <text class="d-pillt " x="379.5" y="406.6" text-anchor="middle">2   HTTP request</text>
+  <rect class="d-tile" x="267" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M267.6 488V472Q267.6 464.6 275 464.6H484Q491.4 464.6 491.4 472V488Z"/>
+  <rect class="d-tile-b " x="267" y="464" width="225" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-pool" x="275" y="467" width="18" height="18"/>
+  <text class="d-kind " x="299" y="480.5">Worker</text>
+  <text class="d-own" x="482" y="480" text-anchor="end">KServe</text>
+  <text class="d-s" x="279" y="506">serves the model</text>
+  <rect class="d-pill " x="627.0" y="425.0" width="63" height="18" rx="9"/>
+  <text class="d-pillt " x="658.5" y="437.6" text-anchor="middle">1   gRPC</text>
+  <rect class="d-tile" x="548" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M548.6 488V472Q548.6 464.6 556 464.6H761Q768.4 464.6 768.4 472V488Z"/>
+  <rect class="d-tile-b " x="548" y="464" width="221" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-ext" x="556" y="467" width="18" height="18"/>
+  <text class="d-kind " x="580" y="480.5">EPP</text>
+  <text class="d-own" x="759" y="480" text-anchor="end">KServe</text>
+  <text class="d-s" x="560" y="506">selects a pod from the pool</text>
+  <rect class="d-pill " x="857.5" y="425.0" width="108" height="18" rx="9"/>
+  <text class="d-pillt " x="911.5" y="437.6" text-anchor="middle">2   HTTP request</text>
+  <rect class="d-tile" x="799" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
+  <path class="d-head " d="M799.6 488V472Q799.6 464.6 807 464.6H1016Q1023.4 464.6 1023.4 472V488Z"/>
+  <rect class="d-tile-b " x="799" y="464" width="225" height="54" rx="8"/>
+  <use class="d-ico " href="#rq-i-pool" x="807" y="467" width="18" height="18"/>
+  <text class="d-kind " x="831" y="480.5">Worker</text>
+  <text class="d-own" x="1014" y="480" text-anchor="end">KServe</text>
+  <text class="d-s" x="811" y="506">serves the model</text>
+  <rect class="d-legend" x="16" y="538" width="1008" height="32" rx="8"/>
+  <rect class="d-tile" x="32" y="548.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b warn" x="32" y="548.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="58" y="557.8">caller of the picker</text>
+  <line class="d-edge " x1="202.0" y1="554.0" x2="232.0" y2="554.0" marker-end="url(#rq-ah)"/>
+  <text class="d-lg" x="240.0" y="557.8">request or picker call</text>
+  <rect class="d-grp " x="395.8" y="548.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="421.8" y="557.8">one proxy</text>
+  <text class="d-lg" x="500.9" y="557.8">right label identifies the controller</text>
+</svg>
+</div>
+<figcaption>For models with an endpoint picker (EPP), the caller changes from Envoy to Praxis.</figcaption>
+<div class="who">
+<div><h3>Model owner and KServe</h3><ul>
+<li>Keep the existing <code>MaaSModelRef</code>. KServe manages the workload and any configured pool and picker.</li>
+</ul></div>
+<div><h3>Platform controllers</h3><ul>
+<li>MaaS writes the tenant <code>Policy</code>. AGC owns the <code>Proxy</code> configuration and forwarding route.</li>
+</ul></div>
+</div>
+</figure>
+<div class="prose"><p><strong>New tenants</strong> would default to <code>PraxisStandalone</code> on a verified unused Gateway. They can skip direct routes. Later authorized publications inherit the tenant mode.</p></div>
+<div class="prose"><p><strong>Existing tenants</strong> keep <code>EnvoyExtProc</code> on upgrade. Moving to Praxis requires explicit opt-in. The same rule applies to new tenants claiming a Gateway that already serves traffic.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>When does the admin authorize retirement?</h2>
+<p>Both options start when the admin sets <code>AITenant.spec.dataPlane.mode</code> to <code>PraxisStandalone</code>. Cutover ends after verification. The original routes stay available for rollback.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Option</th><th>Admin decision</th><th>Trade-off</th></tr></thead>
+<tbody>
+<tr><td>A · One edit</td><td>The mode change authorizes both operations. The platform schedules retirement after the agreed rollback period.</td><td>Fits a platform-managed maintenance schedule. The admin commits before seeing Praxis in production.</td></tr>
+<tr><td>B · Two edits</td><td>The mode change authorizes cutover only. The admin reviews errors, latency and charges, then sets <code>directRoutes: Retired</code> when ready.</td><td>The admin controls the observation period. Both paths must stay operational until the second edit, potentially for weeks.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>Both options require a <a href="migration.html#retirement-during-maintenance">verified maintenance window</a>. The <a href="api.html#retirement-authorization">API sketches</a> show how the same first edit would work under each design.</p></div>
+</section>
+
+<section class="record">
+<div class="prose"><h3>Requested and active modes</h3><p>In this <a href="api.html#tenant-decision">proposed API</a>, the admin requests Praxis while Envoy is still serving. MaaS reports the active mode after verification.</p></div>
+<div class="prose"><pre><code class="language-yaml">kind: AITenant
+metadata:
+  name: acme
+  namespace: ai-tenants
+spec:
+  gateway:
+    name: acme-gw
+  dataPlane:
+    mode: PraxisStandalone
+status:
+  dataPlane:
+    activeMode: EnvoyExtProc</code></pre></div>
+<div class="prose"><p>After cutover, MaaS reports <code>activeMode: PraxisStandalone</code> and <code>directRoutes: Retained</code>. The admin can still request <code>EnvoyExtProc</code> to reverse the switch.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Praxis readiness for automatic cutover</h2><p><strong>Before automatic cutover, every serving Praxis process must confirm that the intended routing and policy revisions are active.</strong> A replica running an older configuration could still serve a withdrawn model or allow access that MaaS has revoked.</p>
+<p>The <a href="https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims">reviewed conditions</a> report rollout and publication. Ready replicas can enforce different rules during a <a href="cutover.html#policy-changes-during-scale-up">policy update</a>.</p>
+<p><a href="https://github.com/praxis-proxy/enhancements/issues/46">Praxis enhancements #46</a> proposes reporting the active configuration revision of each instance, including referenced policies. This ADR proposes how to combine those reports on the <code>Proxy</code>.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Scope</th><th>Proposed requirement</th></tr></thead>
+<tbody>
+<tr><td>Acceptance tests</td><td>Test each Praxis Pod after a fresh rollout with fixed inputs. Repeat after any policy, configuration or membership change.</td></tr>
+<tr><td>Automatic cutover</td><td>AGC waits for the proposed <a href="api.html#where-the-revisions-come-from"><code>ConfigurationApplied=True</code></a> condition on the Proxy. The Praxis Gateway Controller aggregates fresh reports from all serving processes.</td></tr>
+<tr><td>After cutover</td><td>Recheck after edits, restarts and scaling. Compatible updates can use the last verified configuration. For restrictions, the platform must independently <a href="flows.html#withdrawal-and-recovery">stop affected traffic</a> until every serving replica enforces the change.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>Missing, stale or conflicting reports block automatic cutover. AGC checks Gateway routing, accounting and listener drain separately.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Migration and rollback</h2>
+<p>The target is one Gateway listener with a forwarding HTTPRoute to Praxis. <strong>Test switching traffic before removing any direct routes.</strong> A temporary forwarding match could preserve the original routes and counters for rollback. <a href="cutover.html#single-listener-fallback">Kuadrant still charged forwarded traffic</a> in the experiment. The test must establish which system enforces each limit.</p>
+<p>The <a href="walkthrough.html#tenant-migration">catch-all alone</a> makes each detachment a switch when direct matches take precedence. It cannot preserve the direct counter for late usage today. More specific matches win only within the applicable hostname scope.</p></div>
+<div class="prose"><p>AGC records <a href="api.html#operation-status">separate operation IDs</a> for cutover and retirement. After a verified switch, publication resumes for models supported on both paths. Elapsed time alone never triggers removal.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Stage</th><th>Action and reason</th></tr></thead>
+<tbody>
+<tr><td>Rehearse</td><td>Before moving production traffic, simulate a failed switch in an isolated deployment. Reverse the temporary match. Then test recovery after retirement by restoring routes, limits and balances. Verify access, stream completion and charges before reopening traffic.</td></tr>
+<tr><td>Before attachment</td><td>Treat the first forwarding route as a traffic change. Verify <a href="migration.html#before-attaching-a-route">hostname scope, policy isolation, listener drain and rollback</a> before applying it. Confirm that <a href="flows.html#changes-in-maas">subscriptions, keys and scheduling</a> work without direct routes. Stopped and revoked models must stay unavailable.</td></tr>
+<tr><td>Switch</td><td>Move new requests to Praxis. Retain the original routes and test Limitador as the only counter for both paths. Verify every model and API path on every Gateway replica. A <a href="migration.html#failure-during-the-switch">partial switch</a> blocks retirement.</td></tr>
+<tr><td>Retire</td><td>In a verified <a href="migration.html#retirement-during-maintenance">maintenance window</a>, pause new requests, drain both paths and settle all usage. Transfer balances and verify PPE enforcement. Retire the direct routes as a batch. Test the catch-all with the Gateway default in place before resuming traffic.</td></tr>
+
+<tr><td>Roll back</td><td>The admin requests <code>EnvoyExtProc</code>. While the original routes and accounting remain intact, verify both and withdraw the temporary match. Once either changes, <a href="migration.html#recovery-after-retirement">isolate traffic</a> and restore accounting and routes together.</td></tr>
+</tbody></table></div>
+<div class="prose"><p><strong>Why retirement needs a pause.</strong> Praxis requests can still debit Limitador after the last direct request finishes. Removing the route can erase that counter and expose forwarded requests to the <a href="cutover.html#policy-selection-on-one-listener">Gateway’s zero-token default</a>. Keep automatic retirement disabled. The platform must verify isolation, settlement and enforcement for each maintenance window.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Trade-offs</h2><p>Keeping both stacks for the migration release would allow operators to retain a tested rollback path. Supporting both requires product approval and testing for the full release. Recreating a deleted route still requires a safe recovery procedure.</p></div>
+<div class="prose"><p>Changing one model’s route can interrupt streams for other models on the same listener. Live listener updates require a <a href="migration.html#listener-drain-decision">supported drain</a> longer than the maximum enforced request lifetime plus a safety margin. Otherwise isolate live traffic or use a maintenance window.</p></div>
+<div class="prose"><p>In the <a href="cutover.html#longer-drain-on-one-listener">longer drain test</a>, all four streams finished but the direct counter disappeared before final usage arrived. The token policy requires the model route as its target. Removing the owner reference alone cannot preserve that policy.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Alternatives considered</h2></div>
+<div class="tbl"><table>
+<thead><tr><th>Alternative</th><th>When it helps</th><th>Cost or limitation</th></tr></thead>
+<tbody>
+<tr><td>Catch-all with route removal</td><td>Use the final forwarding route for the switch itself.</td><td>Each removal can split the tenant and discard the direct counter. Requires route-independent accounting and a protected way to restore routes.</td></tr>
+<tr><td>Second listener</td><td>Rehearse on the same Gateway.</td><td>Shared filters can <a href="cutover.html#kuadrant-on-the-direct-listener-only">drain both listeners</a>. Keeping the URL requires a separate switch.</td></tr>
+<tr><td>Independent proxies</td><td>Isolate live traffic during retirement.</td><td>Requires extra capacity and a <a href="migration.html#deferred-cleanup-or-independent-proxies">stable entry point</a> to switch backends.</td></tr>
+<tr><td>Weighted requests</td><td>Limit initial traffic through Praxis.</td><td>Splitting a subscription across independent counters can increase the caller’s allowance.</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<div class="prose"><h2>Open questions</h2><p>Validate the chosen procedure and its recovery steps on the target platform against the <a href="acceptance.html">acceptance tests</a>.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Owner</th><th>Decision needed</th></tr></thead>
+<tbody>
+<tr><td>Product and platform operations</td><td>Can the platform schedule retirement under the original request, or must the admin opt in again? What retention period, notice and maximum interruption are acceptable?</td></tr>
+<tr><td>Praxis and networking</td><td>Can a <a href="migration.html#pausing-new-requests">Praxis pause</a> cover every affected request during route changes? What protects paths that still reach Envoy directly?</td></tr>
+<tr><td>Praxis and AGC</td><td>How should the Praxis Gateway Controller aggregate the instance reports proposed in <a href="https://github.com/praxis-proxy/enhancements/issues/46">Praxis enhancements #46</a>? When do reports expire? How will the platform enforce revocations and tighter limits while replicas disagree?</td></tr>
+<tr><td>Praxis, AGC and MaaS</td><td>Are a fresh rollout and per-replica tests sufficient for supervised cutover while <a href="#praxis-readiness-for-automatic-cutover">runtime confirmation</a> is unavailable?</td></tr>
+<tr><td>MaaS and AGC</td><td>Can Limitador charge every path exactly once during coexistence? Can a <a href="migration.html#policy-continuity">policy on the forwarding route</a> preserve valid traffic once PPE takes over?</td></tr>
+<tr><td>MaaS product and engineering</td><td>Can the Redis and Limitador migration preserve <a href="migration.html#token-limits-during-a-tenant-switch">remaining tokens and expiry</a> in both directions? The investigation is ongoing. If it cannot, would a documented reset be acceptable?</td></tr>
+<tr><td>Networking</td><td>What enforces an absolute request lifetime? How can AGC verify that bound, effective drain and active routes on every Gateway replica? The managed OpenShift controller does not support drain tuning through Gateway annotations.</td></tr>
+<tr><td>KServe and AGC</td><td>How can KServe recover <a href="api.html#dedicated-gateway">Gateway enrollment</a> if annotations disappear, report applied delegation and avoid <code>WaitingForGateway</code> for delegated parents? Which <a href="api.html#delegation-options">alternative</a> covers a Gateway AGC cannot modify?</td></tr>
+<tr><td>MaaS and platform</td><td>Who owns <a href="migration.html#cutover-and-rollback">migration and rollback</a>? Can product and engineering commit to supporting both stacks for the entire migration release?</td></tr>
+</tbody></table></div>
+<div class="prose"><p>See the <a href="api.html">proposed API</a>, <a href="flows.html#controller-responsibilities">controller responsibilities</a>, <a href="migration.html">migration procedure</a> and <a href="cutover.html">test results</a>.</p></div>
+</section>
+
+</div>
+
+<div class="md-view" hidden>
+  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><button type="button" class="md-embed">Copy with images</button><label class="md-images"><input type="checkbox" checked>Show figures</label><span class="md-status" role="status"></span></div>
+  <pre class="md-source" tabindex="0"># Moving a MaaS tenant to standalone Praxis
+
+Architecture decision / Proposed / 16 December 2026.
+
+How can a MaaS tenant move from Envoy + ExtProc to standalone Praxis and safely roll back?
+
+## Problem
+
+In Red Hat OpenShift AI (RHOAI) 3.6, Envoy uses a model’s HTTPRoute to select a backend. MaaS attaches the model’s token limit to that same route. With standalone Praxis, the proxy selects the backend and enforces the limit.
+
+Removing a model route can interrupt streams, discard the counter before final usage arrives and invalidate a subscription. Restoring the route can send requests to it before its limit takes effect.
+
+## Migration goals
+
+**Target experience.** The tenant admin selects the data plane. Controllers switch traffic in either direction without downtime or manual routing changes. Active requests finish on their original path. Each subscription retains its remaining tokens and expiry.
+
+**Minimum guarantees.** Preserve the tenant URL, model IDs, scheduling priority, tenant isolation and authorization rules in both directions. Charge each billable request exactly once, including late usage. Any quota reset requires explicit product approval and documentation.
+
+**Initial procedure.** Aim for live cutover. Require a verified maintenance window for retirement. Document the expected interruption and recovery steps for each operation.
+
+**Non-goals.** Replacing Istio, changing ordinary ODH Gateways and supporting legacy per-model paths are outside this proposal.
+
+**Client prerequisite.** Before cutover, identify clients using `/&lt;namespace&gt;/&lt;name&gt;/v1/...` and move them to the tenant URL with the model ID in the request body.
+
+## Tenant data plane modes
+
+Under the [approved integration ADR](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html), KServe reports backends, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. This proposal keeps the customer’s Istio Gateway and HTTPS listener. The tenant admin selects one data plane for all publications.
+
+For a [mixed tenant](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html), every active publication must qualify. One unsupported provider or KServe service holds the tenant. Resolve it or withdraw it through the normal publication process before retrying.
+
+| Proposed mode | Request path |
+|---|---|
+| `EnvoyExtProc` | In the RHOAI 3.6 data plane, Envoy routes requests and calls external processors. Kuadrant enforces MaaS policy. |
+| `PraxisStandalone` | Praxis enforces policy through the Praxis Policy Engine (PPE), routes inference to workers and sends API calls to `maas-api`. |
+
+<span class="md-ref" data-image="requests">![The RHOAI 3.6 and proposed MaaS data planes use the same Gateway, endpoint picker and workers.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/requests.png)</span>
+
+For models with an endpoint picker (EPP), the caller changes from Envoy to Praxis.
+
+### Model owner and KServe
+
+- Keep the existing `MaaSModelRef`. KServe manages the workload and any configured pool and picker.
+
+### Platform controllers
+
+- MaaS writes the tenant `Policy`. AGC owns the `Proxy` configuration and forwarding route.
+
+**New tenants** would default to `PraxisStandalone` on a verified unused Gateway. They can skip direct routes. Later authorized publications inherit the tenant mode.
+
+**Existing tenants** keep `EnvoyExtProc` on upgrade. Moving to Praxis requires explicit opt-in. The same rule applies to new tenants claiming a Gateway that already serves traffic.
+
+## When does the admin authorize retirement?
+
+Both options start when the admin sets `AITenant.spec.dataPlane.mode` to `PraxisStandalone`. Cutover ends after verification. The original routes stay available for rollback.
+
+| Option | Admin decision | Trade-off |
+|---|---|---|
+| A · One edit | The mode change authorizes both operations. The platform schedules retirement after the agreed rollback period. | Fits a platform-managed maintenance schedule. The admin commits before seeing Praxis in production. |
+| B · Two edits | The mode change authorizes cutover only. The admin reviews errors, latency and charges, then sets `directRoutes: Retired` when ready. | The admin controls the observation period. Both paths must stay operational until the second edit, potentially for weeks. |
+
+Both options require a [verified maintenance window](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#retirement-during-maintenance). The [API sketches](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization) show how the same first edit would work under each design.
+
+### Requested and active modes
+
+In this [proposed API](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#tenant-decision), the admin requests Praxis while Envoy is still serving. MaaS reports the active mode after verification.
+
+```yaml
+kind: AITenant
+metadata:
+  name: acme
+  namespace: ai-tenants
+spec:
+  gateway:
+    name: acme-gw
+  dataPlane:
+    mode: PraxisStandalone
+status:
+  dataPlane:
+    activeMode: EnvoyExtProc
+```
+
+After cutover, MaaS reports `activeMode: PraxisStandalone` and `directRoutes: Retained`. The admin can still request `EnvoyExtProc` to reverse the switch.
+
+## Praxis readiness for automatic cutover
+
+**Before automatic cutover, every serving Praxis process must confirm that the intended routing and policy revisions are active.** A replica running an older configuration could still serve a withdrawn model or allow access that MaaS has revoked.
+
+The [reviewed conditions](https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims) report rollout and publication. Ready replicas can enforce different rules during a [policy update](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-changes-during-scale-up).
+
+[Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46) proposes reporting the active configuration revision of each instance, including referenced policies. This ADR proposes how to combine those reports on the `Proxy`.
+
+| Scope | Proposed requirement |
+|---|---|
+| Acceptance tests | Test each Praxis Pod after a fresh rollout with fixed inputs. Repeat after any policy, configuration or membership change. |
+| Automatic cutover | AGC waits for the proposed [`ConfigurationApplied=True`](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) condition on the Proxy. The Praxis Gateway Controller aggregates fresh reports from all serving processes. |
+| After cutover | Recheck after edits, restarts and scaling. Compatible updates can use the last verified configuration. For restrictions, the platform must independently [stop affected traffic](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#withdrawal-and-recovery) until every serving replica enforces the change. |
+
+Missing, stale or conflicting reports block automatic cutover. AGC checks Gateway routing, accounting and listener drain separately.
+
+## Migration and rollback
+
+The target is one Gateway listener with a forwarding HTTPRoute to Praxis. **Test switching traffic before removing any direct routes.** A temporary forwarding match could preserve the original routes and counters for rollback. [Kuadrant still charged forwarded traffic](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#single-listener-fallback) in the experiment. The test must establish which system enforces each limit.
+
+The [catch-all alone](https://bartoszmajsak.github.io/kserve-praxis-integration/walkthrough.html#tenant-migration) makes each detachment a switch when direct matches take precedence. It cannot preserve the direct counter for late usage today. More specific matches win only within the applicable hostname scope.
+
+AGC records [separate operation IDs](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#operation-status) for cutover and retirement. After a verified switch, publication resumes for models supported on both paths. Elapsed time alone never triggers removal.
+
+| Stage | Action and reason |
+|---|---|
+| Rehearse | Before moving production traffic, simulate a failed switch in an isolated deployment. Reverse the temporary match. Then test recovery after retirement by restoring routes, limits and balances. Verify access, stream completion and charges before reopening traffic. |
+| Before attachment | Treat the first forwarding route as a traffic change. Verify [hostname scope, policy isolation, listener drain and rollback](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route) before applying it. Confirm that [subscriptions, keys and scheduling](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#changes-in-maas) work without direct routes. Stopped and revoked models must stay unavailable. |
+| Switch | Move new requests to Praxis. Retain the original routes and test Limitador as the only counter for both paths. Verify every model and API path on every Gateway replica. A [partial switch](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#failure-during-the-switch) blocks retirement. |
+| Retire | In a verified [maintenance window](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#retirement-during-maintenance), pause new requests, drain both paths and settle all usage. Transfer balances and verify PPE enforcement. Retire the direct routes as a batch. Test the catch-all with the Gateway default in place before resuming traffic. |
+| Roll back | The admin requests `EnvoyExtProc`. While the original routes and accounting remain intact, verify both and withdraw the temporary match. Once either changes, [isolate traffic](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#recovery-after-retirement) and restore accounting and routes together. |
+
+**Why retirement needs a pause.** Praxis requests can still debit Limitador after the last direct request finishes. Removing the route can erase that counter and expose forwarded requests to the [Gateway’s zero-token default](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-selection-on-one-listener). Keep automatic retirement disabled. The platform must verify isolation, settlement and enforcement for each maintenance window.
+
+## Trade-offs
+
+Keeping both stacks for the migration release would allow operators to retain a tested rollback path. Supporting both requires product approval and testing for the full release. Recreating a deleted route still requires a safe recovery procedure.
+
+Changing one model’s route can interrupt streams for other models on the same listener. Live listener updates require a [supported drain](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#listener-drain-decision) longer than the maximum enforced request lifetime plus a safety margin. Otherwise isolate live traffic or use a maintenance window.
+
+In the [longer drain test](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#longer-drain-on-one-listener), all four streams finished but the direct counter disappeared before final usage arrived. The token policy requires the model route as its target. Removing the owner reference alone cannot preserve that policy.
+
+## Alternatives considered
+
+| Alternative | When it helps | Cost or limitation |
+|---|---|---|
+| Catch-all with route removal | Use the final forwarding route for the switch itself. | Each removal can split the tenant and discard the direct counter. Requires route-independent accounting and a protected way to restore routes. |
+| Second listener | Rehearse on the same Gateway. | Shared filters can [drain both listeners](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#kuadrant-on-the-direct-listener-only). Keeping the URL requires a separate switch. |
+| Independent proxies | Isolate live traffic during retirement. | Requires extra capacity and a [stable entry point](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#deferred-cleanup-or-independent-proxies) to switch backends. |
+| Weighted requests | Limit initial traffic through Praxis. | Splitting a subscription across independent counters can increase the caller’s allowance. |
+
+## Open questions
+
+Validate the chosen procedure and its recovery steps on the target platform against the [acceptance tests](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html).
+
+| Owner | Decision needed |
+|---|---|
+| Product and platform operations | Can the platform schedule retirement under the original request, or must the admin opt in again? What retention period, notice and maximum interruption are acceptable? |
+| Praxis and networking | Can a [Praxis pause](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#pausing-new-requests) cover every affected request during route changes? What protects paths that still reach Envoy directly? |
+| Praxis and AGC | How should the Praxis Gateway Controller aggregate the instance reports proposed in [Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46)? When do reports expire? How will the platform enforce revocations and tighter limits while replicas disagree? |
+| Praxis, AGC and MaaS | Are a fresh rollout and per-replica tests sufficient for supervised cutover while [runtime confirmation](#praxis-readiness-for-automatic-cutover) is unavailable? |
+| MaaS and AGC | Can Limitador charge every path exactly once during coexistence? Can a [policy on the forwarding route](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#policy-continuity) preserve valid traffic once PPE takes over? |
+| MaaS product and engineering | Can the Redis and Limitador migration preserve [remaining tokens and expiry](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) in both directions? The investigation is ongoing. If it cannot, would a documented reset be acceptable? |
+| Networking | What enforces an absolute request lifetime? How can AGC verify that bound, effective drain and active routes on every Gateway replica? The managed OpenShift controller does not support drain tuning through Gateway annotations. |
+| KServe and AGC | How can KServe recover [Gateway enrollment](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway) if annotations disappear, report applied delegation and avoid `WaitingForGateway` for delegated parents? Which [alternative](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-options) covers a Gateway AGC cannot modify? |
+| MaaS and platform | Who owns [migration and rollback](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#cutover-and-rollback)? Can product and engineering commit to supporting both stacks for the entire migration release? |
+
+See the [proposed API](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html), [controller responsibilities](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#controller-responsibilities), [migration procedure](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) and [test results](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html).
+</pre>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var control = document.querySelector(".theme");
+    var stored = root.getAttribute("data-theme");
+    var current = stored === "light" || stored === "dark" ? stored : "system";
+    control.querySelectorAll("input").forEach(function (input) {
+      input.checked = input.value === current;
+      input.addEventListener("change", function () {
+        var choice = input.value;
+        if (choice === "system") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", choice);
+        try {
+          if (choice === "system") localStorage.removeItem("kserve-praxis-integration:theme");
+          else localStorage.setItem("kserve-praxis-integration:theme", choice);
+        } catch (e) {}
+      });
+    });
+    control.hidden = false;
+  })();
+
+// Take a static snapshot before the page scripts change the SVG viewBox or
+// highlight a selection. Each image has its own SVG IDs and uses the page theme.
+function markdownFigures(page, view) {
+  const links = [...view.querySelectorAll('.md-ref')];
+  if (!links.length) return;
+  const source = document.getElementById('diagram-styles').textContent;
+  const images = links.map(link => {
+    const svg = page.querySelector('svg[data-figure="' + link.dataset.image + '"]').cloneNode(true);
+    const img = document.createElement('img');
+    img.alt = svg.getAttribute('aria-label');
+    const style = document.createElementNS(svg.namespaceURI, 'style');
+    svg.prepend(style);
+    const frame = document.createElement('span');
+    frame.className = 'md-figure';
+    frame.tabIndex = 0;
+    frame.append(img);
+    link.after(frame);
+    return {svg, style, img};
+  });
+  const toggle = view.querySelector('.md-images input');
+  function draw() {
+    if (view.hidden || !toggle.checked) return;
+    const tokens = getComputedStyle(document.documentElement);
+    const rules = source.replace(/var\((--[\w-]+)\)/g, (_, key) => tokens.getPropertyValue(key));
+    for (const {svg, style, img} of images) {
+      if (style.textContent === rules) continue;
+      style.textContent = rules;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    }
+  }
+  toggle.addEventListener('change', draw);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, {attributeFilter: ['data-theme']});
+  return draw;
+}
+
+// PNG data URLs let reviewers paste the Markdown before the figures are published.
+function withEmbeddedFigures(source) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  return Array.from(source.childNodes, node => {
+    if (!node.classList?.contains('md-ref')) return node.textContent;
+    const img = node.nextElementSibling.querySelector('img');
+    if (!img.naturalWidth) throw new Error('Figure has not finished loading');
+    canvas.width = 1560;
+    canvas.height = Math.round(canvas.width * img.naturalHeight / img.naturalWidth);
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel');
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return node.textContent.replace(/https:.*\.png/, canvas.toDataURL('image/png'));
+  }).join('');
+}
+  (function () {
+    var control = document.querySelector(".view");
+    if (!control) return;
+    var page = document.querySelector(".page");
+    var view = document.querySelector(".md-view");
+    var source = view.querySelector(".md-source");
+    var status = view.querySelector(".md-status");
+    var draw = markdownFigures(page, view);
+    function show(name, updateUrl = true) {
+      var markdown = name === "markdown";
+      page.hidden = markdown;
+      view.hidden = !markdown;
+      if (markdown && draw) draw();
+      control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      if (!updateUrl) return;
+      try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
+    }
+    control.querySelectorAll("input").forEach(function (input) {
+      input.addEventListener("change", function () { show(input.value); });
+    });
+    async function copy(embedded) {
+      try {
+        const value = embedded ? withEmbeddedFigures(source) : source.textContent;
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const text = document.createElement("textarea");
+          text.value = value;
+          document.body.append(text);
+          text.select();
+          try {
+            if (!document.execCommand("copy")) throw new Error();
+          } finally {
+            text.remove();
+          }
+        }
+        status.textContent = embedded ? "Copied with embedded PNGs" : "Copied";
+      } catch {
+        status.textContent = "Could not copy. Try again or select the source text.";
+      }
+    }
+    view.querySelector(".md-copy").addEventListener("click", () => copy(false));
+    view.querySelector(".md-embed")?.addEventListener("click", () => copy(true));
+    control.hidden = false;
+    function fromHash() {
+      show(location.hash === "#markdown" ? "markdown" : "page", false);
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+  })();
+
+(function () {
+    const page = document.querySelector(".page");
+    const sections = [...page.querySelectorAll('section:not(.pages)')].filter(el=>el.querySelector('h2'));
+    if (!sections.length) return;
+    const meta=page.querySelector('.meta');
+    if (meta) {
+      const box=document.createElement('details');
+      box.className='meta-detail';
+      box.innerHTML='<summary>Decision details and related material</summary>';
+      meta.replaceWith(box);
+      box.append(meta);
+    }
+    const nav=document.createElement('nav');
+    nav.className='onpage';
+    nav.setAttribute('aria-label','On this page');
+    nav.innerHTML='<strong>Contents</strong>';
+    const jump=document.createElement('label');
+    jump.className='jumpbox';
+    jump.innerHTML='<span>Jump to</span><select></select>';
+    const select=jump.querySelector('select');
+    const all=[page.querySelector('header'),...sections];
+    const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'');
+    const links=all.map((s,i)=>{
+      const text=i?s.querySelector('h2').textContent:'Summary';
+      s.id=slug(text);
+      const a=document.createElement('a');
+      a.href='#'+s.id; a.textContent=text;
+      select.add(new Option(text,s.id));
+      nav.appendChild(a);
+      return a;
+    });
+    for (const h of page.querySelectorAll('h3')) {
+      const id=slug(h.textContent);
+      if (!h.id && !document.getElementById(id)) h.id=id;
+    }
+    page.before(nav);
+    (page.querySelector('.answers') || page.querySelector('header')).after(jump);
+    select.onchange=()=>{location.hash=select.value;};
+    const progress=document.createElement('div');
+    progress.className='progress';
+    document.body.append(progress);
+    function update(){
+      const maxScroll=document.documentElement.scrollHeight-innerHeight;
+      const atEnd=maxScroll>0 && scrollY>=maxScroll-1;
+      const index=atEnd ? all.length-1 : Math.max(0,all.findLastIndex(x=>x.getBoundingClientRect().top<=80));
+      links.forEach((a,j)=>{ if(index===j) a.setAttribute('aria-current','location'); else a.removeAttribute('aria-current'); });
+      select.value=all[index].id;
+      progress.style.transform='scaleX('+scrollY/Math.max(1,maxScroll)+')';
+    }
+    addEventListener('scroll',update,{passive:true});
+    addEventListener('resize',update);
+    function addCopy(pre, label='YAML'){
+      const bar=document.createElement('div');
+      bar.className='code-tools';
+      bar.innerHTML='<span>YAML</span><button type="button" class="code-copy">Copy YAML</button>';
+      bar.firstElementChild.textContent=label;
+      pre.before(bar);
+      const button=bar.querySelector('button');
+      button.onclick=async()=>{
+        try { await navigator.clipboard.writeText(pre.textContent); button.textContent='Copied'; }
+        catch { const range=document.createRange();range.selectNodeContents(pre);getSelection().removeAllRanges();getSelection().addRange(range);button.textContent='Selected for copying'; }
+        setTimeout(()=>button.textContent='Copy YAML',2000);
+      };
+    }
+    page.querySelectorAll('pre').forEach(pre=>addCopy(pre));
+    page.querySelectorAll('.scroll,.tbl').forEach(box=>{box.tabIndex=0;});
+    const traffic=page.querySelector('.traffic-example');
+    if (traffic) {
+      const editor=traffic.querySelector('.edge-yaml');
+      const code=editor.querySelector('pre code');
+      const yaml=code.textContent;
+      const stages=Array.from(traffic.querySelectorAll('.tenant-stages tbody tr'));
+      const buttons=document.createElement('div');
+      buttons.className='binding-controls';
+      buttons.setAttribute('role','group');
+      buttons.setAttribute('aria-label','Preview the tenant HTTPRoute by stage');
+      const status=document.createElement('div');
+      status.className='tenant-target';
+      status.setAttribute('role','status');
+      editor.before(buttons,status);
+      function selectStage(index) {
+        const stage=stages[index];
+        const target=stage.cells[1].textContent;
+        const port=target.split(' · ')[1];
+        code.textContent=yaml.replace('acme-gw-istio, port: 9443','acme-gw-istio, port: '+port);
+        status.textContent=target+' · '+stage.cells[2].textContent;
+        Array.from(buttons.children).forEach((button,i)=>{
+          button.setAttribute('aria-pressed',String(i===index));
+          stages[i].classList.toggle('selected-gate',i===index);
+        });
+      }
+      stages.forEach((row,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=row.cells[0].textContent;
+        button.onclick=()=>selectStage(i);
+        buttons.appendChild(button);
+      });
+      selectStage(1);
+    }
+    const drain = page.querySelector('.drain-states');
+    if (drain) {
+      const rows=[...drain.querySelectorAll('tbody tr')];
+      const controls=document.createElement('div');
+      controls.className='binding-controls';
+      controls.setAttribute('role','group');
+      controls.setAttribute('aria-label','Choose an observation during the switch');
+      const result=document.createElement('div');
+      result.className='drain-result';
+      result.setAttribute('role','status');
+      drain.before(controls,result);
+      drain.classList.add('drain-print');
+      function showDrain(i) {
+        const row=rows[i];
+        const fields=[1,2].map(j=>[drain.querySelectorAll('th')[j].textContent,row.cells[j].textContent]);
+        result.replaceChildren();
+        const label=document.createElement('strong');
+        label.textContent=row.cells[3].textContent;
+        result.append(label);
+        const list=document.createElement('div');
+        result.append(list);
+        fields.forEach(([k,v])=>{
+          const item=document.createElement('div');
+          const name=document.createElement('code');
+          name.textContent=k;
+          const value=document.createElement('b');
+          value.className='value-'+v;
+          value.textContent=v;
+          item.append(name,value);
+          list.append(item);
+        });
+        [...controls.children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+      }
+      rows.forEach((row,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=row.cells[0].textContent;
+        button.addEventListener('click',()=>showDrain(i));
+        controls.append(button);
+      });
+      showDrain(0);
+    }
+    /* YAML connections */
+    const overview = page.querySelector('.handoff figure');
+    if (overview) {
+      const cases = Array.from(page.querySelectorAll('.gates tbody tr'));
+      const controls = document.createElement('div');
+      controls.className='stage-controls';
+      controls.setAttribute('role','group');
+      controls.setAttribute('aria-label','Highlight the public request path by stage');
+      const output = document.createElement('div');
+      output.className='stage-output';
+      output.setAttribute('role','status');
+      const states = [
+        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
+        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
+        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+      ];
+      function report(stage){
+        output.classList.toggle('stage-readout', stage>=0);
+        output.replaceChildren();
+        if (stage<0) {
+          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          return;
+        }
+        const state=states[stage];
+        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+          const field=document.createElement('span');
+          field.textContent=label;
+          const value=document.createElement(i===3?'a':'strong');
+          if (i===3) value.href='#'+state[4];
+          value.textContent=state[i];
+          field.append(value);
+          output.append(field);
+        });
+      }
+      const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
+      function selectStage(choice) {
+        const stage = choice-1;
+        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
+        overview.querySelectorAll('[data-step]').forEach(box=>{
+          box.classList.toggle('focused-step',+box.dataset.step===stage);
+          box.classList.toggle('other-step',stage>=0 && +box.dataset.step!==stage);
+        });
+        overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
+          const current = Number(box.dataset.branch ?? box.dataset.path);
+          box.classList.toggle('offline-path',route>=0 && current!==route);
+          box.classList.toggle('public-path',route>=0 && current===route);
+        });
+        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
+          path.style.visibility=stage===2?'hidden':'';
+        });
+        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
+          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
+          const removed=['Retired','','Routes removed','Isolate to restore'];
+          labels.forEach((label,i)=>{
+            if(!label.dataset.original) label.dataset.original=label.textContent;
+            label.textContent=stage===2?removed[i]:label.dataset.original;
+          });
+        });
+        cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
+        report(stage);
+      }
+      options.forEach((title,i)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=title;
+        button.addEventListener('click',()=>selectStage(i));
+        controls.appendChild(button);
+      });
+      overview.querySelectorAll('[data-step]').forEach(tile=>{
+        tile.setAttribute('role','button');
+        tile.setAttribute('tabindex','0');
+        const i=Number(tile.dataset.step)+1;
+        tile.setAttribute('aria-label','Inspect '+options[i]+' routing');
+        function inspect(){
+          selectStage(i);
+          controls.children[i].focus({preventScroll:true});
+          controls.scrollIntoView({block:'start'});
+        }
+        tile.addEventListener('click',inspect);
+        tile.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){ e.preventDefault(); inspect(); }});
+      });
+      overview.prepend(controls,output);
+      selectStage(0);
+    }
+    const target = document.getElementById(location.hash.slice(1));
+    if (target && target.closest('.page')) target.scrollIntoView();
+    update();
+  })();
+</script>
+</body>
+</html>

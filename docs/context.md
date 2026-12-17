@@ -1,18 +1,36 @@
-# Context
+# Routing and policy for MaaS models
 
-Praxis data plane, repositories read 2026-11-19.
+Analysis, MaaS inference.
 
-Moving the data plane from Gateway API on Istio to Praxis changes how a KServe `LLMInferenceService` receives traffic. The move exposes problems in the integration between MaaS and KServe. A status contract on the `LLMInferenceService`, with MaaS as the owner of the routing, can help in the overall migration process.
+Two requests can use the same URL and API key but name different models in the body. MaaS must check access, select the backend and charge the right subscription for each request.
 
 | Topic | Summary | Detail |
 |---|---|---|
-| Problem | MaaS and KServe integrate through the HTTPRoute | MaaS looks up the route, attaches its policies to it and derives the tenant from it. Praxis removes the per-model route. |
-| What can help | A status contract, and MaaS writes the routing | KServe publishes the backend, the port, the model names and `Ready` in the service status, with or without a route. MaaS writes the routing into the tenant's `Proxy` from it. The details are in [Decision](decision.md). |
-| Migration | In stages, per tenant | MaaS and KServe can prepare now. The cut-over moves a tenant at a time and waits on proxy deployment, the EPP client and the policy engine in Praxis. |
+| Request path | [Data plane modes](modes.md) | Compare how Envoy and Praxis select a model, enforce policy and reach a worker. |
+| Ownership | [Component map](components.md) | Trace the controllers, processes and [resources](resources.md) involved in publishing and serving a model. |
+| Dependencies | [Architecture assessment](assessment.md) | Identify where controllers rely on shared names, labels and filter order, and which changes would reduce that coupling. |
+
+## Why standalone Praxis
+
+The [Gateway API Inference Extension (GIE)](https://gateway-api-inference-extension.sigs.k8s.io/) already supports model-aware routing. RHOAI 3.6 can already use [Praxis as an external processor](https://github.com/opendatahub-io/praxis-extproc). Standalone Praxis would bring payload processing, policy enforcement and backend selection into one process.
+
+| Task | RHOAI 3.6 · Envoy + ExtProc | Proposed · Praxis behind Envoy |
+|---|---|---|
+| Publish a model | KServe creates a model HTTPRoute. MaaS attaches the token limit to that route. | The AI Gateway Controller updates the tenant `Proxy` using [KServe status](decision.md). MaaS updates the `Policy`. The forwarding route stays the same. |
+| Process a request | Envoy calls an external processor to extract the model ID, runs Kuadrant checks and calls a second processor to prepare the request. | Praxis reads the model ID, runs the [Praxis Policy Engine](https://github.com/praxis-proxy/praxis/blob/main/docs/filters/http/security/policy.md) in process and prepares the upstream request. |
+| Select a worker | For an InferencePool, Envoy calls the endpoint picker and connects to the selected worker. | Praxis calls the same picker over [`ext_proc`](https://llm-d.ai/docs/architecture/router/proxy). A model without a picker still uses its Service. |
+
+**Operational benefit.** The [3.6 stack](https://github.com/opendatahub-io/ai-gateway-controller/blob/main/docs/praxis-dataplane-evolution.md#praxis-for-36-gateway-mode) depends on filter order. In the [streaming tests](cutover.md#direct-streams-and-filter-order), some HTTP responses remained open with the picker before Kuadrant. The shipped order worked. Praxis would let operators change model processing without patching the customer’s Envoy filter chain.
+
+**Network cost.** Keeping Envoy as the only proxy avoids an extra forwarding hop. The proposal removes two external payload processing stages but adds an HTTP hop from Envoy to Praxis. The picker, MaaS lookups and shared quota storage can still require network calls.
+
+**Deployment cost.** Each tenant gains a proxy to scale and monitor. Operators can retire the separate payload processors and Kuadrant services only when other traffic and rollback no longer need them. [Measure the net effect](acceptance.md#comparing-the-two-paths) on the deployed stack.
+
+[Red Hat’s longer-term direction](https://www.redhat.com/en/blog/ai-gateway-36-laying-foundation-ai-native-gateway-capabilities) describes Praxis serving as the ingress itself. The [migration proposal](migration-adr.md) keeps the existing Istio Gateway so customers can retain their listener and client URL.
 
 ## Praxis in the request path
 
-[`gateway-controller`](https://github.com/praxis-proxy/gateway-controller) is not an ingress controller (yet?). It configures a Praxis proxy that is deployed behind the platform's existing ingress. Currently, that ingress ("any GWAPI provider, or none") "just forwards to it". A Gateway can still be the entry point and forward all traffic to Praxis. **The per-model HTTPRoute is removed**. Praxis routes on the `model` field of the request body, and ["no route is ever written"](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md?plain=1#L311).
+The [Praxis Gateway Controller](https://github.com/praxis-proxy/gateway-controller) configures a standalone proxy behind the existing ingress. The tenant Gateway forwards requests to Praxis, which [selects the backend](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md?plain=1#L311) using the `model` field in the request body.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="figs/request-path-dark.svg"><img src="figs/request-path.svg" alt="Request path today and with Praxis"></picture>
 
@@ -28,14 +46,14 @@ Today the per-model routing decision is an HTTPRoute on the Gateway. KServe writ
 ### With Praxis: who does what, and why
 
 - The platform ingress only forwards. The proxy is not tied to any Gateway API implementation.
-- MaaS creates a `Proxy` and a `Policy` per tenant. The `Policy` is a separate object so MaaS can delegate edit access without exposing the `Proxy`.
+- For each tenant, the AI Gateway Controller (AGC) writes the `Proxy` and the MaaS controller writes the `Policy`. The `Policy` is a separate object so MaaS can delegate edit access without exposing the `Proxy`.
 - `gateway-controller` renders the Praxis config from the `Proxy` and the `Policy`. In the Praxis design a `ModelProvider` per model also feeds the routing, and its API is still open. The rendered config has exactly one owner.
 - KServe still creates the EPP, the pool, the Service and the pods. Scheduling stays with the EPP.
 - Nothing writes status back to the `LLMInferenceService`. KServe readiness reads route and pool status today, so that has to change.
 
 ## Shortcomings in today's integration
 
-Currently, MaaS and KServe integrate through the HTTPRoute and not through a defined contract. MaaS looks up the route, attaches its policies to it and derives the tenant from it. KServe publishes the status MaaS needs only while a route exists. Praxis removes the route, so the items below have to be fixed before a service can be served through Praxis.
+At the revisions reviewed on 19 November 2026, MaaS inferred the tenant from the HTTPRoute and attached model policies to it. The [approved integration](decision.md) uses `MaaSModelRef` for publication and KServe status for backend discovery. The tables below record the gaps identified in that review.
 
 ### Between MaaS and KServe
 
@@ -51,7 +69,7 @@ Currently, MaaS and KServe integrate through the HTTPRoute and not through a def
 
 ### In Praxis
 
-The migration also depends on work in Praxis that is still open. It is outside the control of MaaS and KServe.
+The following gaps were recorded at the pinned revisions. The [subsequent rehearsal](cutover.md#controller-rehearsal) exercised a controller-deployed proxy and policy. See the [remaining prerequisites](migration.md#prerequisites) for production migration.
 
 | Shortcoming | What it causes | Fix |
 |---|---|---|

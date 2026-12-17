@@ -1,6 +1,6 @@
 # Reading the code
 
-Component map, repositories read 2026-12-05.
+Analysis, repositories reviewed 2026-12-05.
 
 The flows between MaaS, KServe, AGC and odh-model-controller are spread over seven repositories. Each flow is given as a reading order: the function to open, and what it shows. Every link is pinned to the commit that was read.
 

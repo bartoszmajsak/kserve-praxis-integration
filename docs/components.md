@@ -1,6 +1,6 @@
 # Components and runtime dependencies
 
-Component map, repositories read 2026-12-05.
+Analysis, repositories reviewed 2026-12-05.
 
 A model on a MaaS tenant is served by five controllers and, for each request, by up to nine processes besides Envoy. Praxis is two or three of them, as `ext_proc` servers and not as the proxy.
 

@@ -13,13 +13,13 @@
 
 ## What
 
-The data plane moves from Gateway API on Istio to Praxis. The decision covers how a KServe `LLMInferenceService` that is published through MaaS is served in that setup: what KServe publishes about the service, which component writes its routing in Praxis, and what users write. KServe publishes the backend in the `LLMInferenceService` status, MaaS writes the routing into the `Proxy` of the tenant, and `MaaSModelRef` stays the object users write. The `ModelProvider` API can be adopted later.
+Model owners keep publishing through `MaaSModelRef`. KServe reports the backend in `LLMInferenceService` status. The AI Gateway Controller (AGC) writes routing into the tenant’s `Proxy`. MaaS can adopt `ModelProvider` later without changing what model owners write.
 
 ## Why
 
-Moving the data plane from Gateway API on Istio to Praxis changes how a KServe `LLMInferenceService` receives traffic. The move exposes problems in the integration between MaaS and KServe. A status contract on the `LLMInferenceService`, with MaaS as the owner of the routing, can help in the overall migration process.
+Two requests can use the same URL and API key but name different models in the body. MaaS must check access, select the backend and charge the right subscription for each request.
 
-[`gateway-controller`](https://github.com/praxis-proxy/gateway-controller) is not an ingress controller (yet?). It configures a Praxis proxy that is deployed behind the platform's existing ingress. Currently, that ingress ("any GWAPI provider, or none") "just forwards to it". A Gateway can still be the entry point and forward all traffic to Praxis. **The per-model HTTPRoute is removed**. Praxis routes on the `model` field of the request body, and ["no route is ever written"](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md?plain=1#L311).
+The [Praxis Gateway Controller](https://github.com/praxis-proxy/gateway-controller) configures a standalone proxy behind the existing ingress. The tenant Gateway forwards requests to Praxis, which [selects the backend](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md?plain=1#L311) using the `model` field in the request body.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="figs/request-path-dark.svg"><img src="figs/request-path.svg" alt="Request path today and with Praxis"></picture>
 
@@ -35,14 +35,14 @@ Today the per-model routing decision is an HTTPRoute on the Gateway. KServe writ
 ### With Praxis: who does what, and why
 
 - The platform ingress only forwards. The proxy is not tied to any Gateway API implementation.
-- MaaS creates a `Proxy` and a `Policy` per tenant. The `Policy` is a separate object so MaaS can delegate edit access without exposing the `Proxy`.
+- For each tenant, the AI Gateway Controller (AGC) writes the `Proxy` and the MaaS controller writes the `Policy`. The `Policy` is a separate object so MaaS can delegate edit access without exposing the `Proxy`.
 - `gateway-controller` renders the Praxis config from the `Proxy` and the `Policy`. In the Praxis design a `ModelProvider` per model also feeds the routing, and its API is still open. The rendered config has exactly one owner.
 - KServe still creates the EPP, the pool, the Service and the pods. Scheduling stays with the EPP.
 - Nothing writes status back to the `LLMInferenceService`. KServe readiness reads route and pool status today, so that has to change.
 
 ### Shortcomings in today's integration
 
-Currently, MaaS and KServe integrate through the HTTPRoute and not through a defined contract. MaaS looks up the route, attaches its policies to it and derives the tenant from it. KServe publishes the status MaaS needs only while a route exists. Praxis removes the route, so the items below have to be fixed before a service can be served through Praxis.
+At the revisions reviewed on 19 November 2026, MaaS inferred the tenant from the HTTPRoute and attached model policies to it. The [approved integration](decision.md) uses `MaaSModelRef` for publication and KServe status for backend discovery. The tables below record the gaps identified in that review.
 
 | Shortcoming | What it causes | Fix |
 |---|---|---|
@@ -99,7 +99,7 @@ No object represents the routing of a single model. It is part of the `Proxy`, w
 
 - `spec.router.route` stays in the service spec, with `group` and `weight` when a canary needs them. KServe publishes them in status, and it does not create the HTTPRoute for a service that is served through Praxis.
 - `spec.router.gateway.refs` stays in use. MaaS resolves the tenant from it, and KServe finds the Gateway of the service through it.
-- KServe recognises a Praxis-based deployment from the Gateway the service references. How the Gateway shows that is an open question.
+- KServe needs a generic signal that routing is delegated for a referenced Gateway. The integration decision leaves its representation open.
 
 ### The controllers of MaaS
 
@@ -122,14 +122,14 @@ MaaS is deployed as two controllers. `ai-gateway-controller` installs the data p
 
 ### Changes in upstream KServe
 
-KServe creates no new objects. It has to publish complete status for a service without a route: today such a service with a scheduler never becomes `Ready`, and its status does not include the pool. This is read from [`kserve/kserve`](https://github.com/kserve/kserve) master at [`cdbe986058`](https://github.com/kserve/kserve/commit/cdbe9860583e36f29d46a58179d86299e8faa41d). The sizes are estimates from reading the code. None of it has been implemented.
+KServe creates no new objects. It has to publish complete status for a service without a route: at the reviewed revision such a service with a scheduler never becomes `Ready`, and its status does not include the pool. This is read from [`kserve/kserve`](https://github.com/kserve/kserve) master at [`cdbe986058`](https://github.com/kserve/kserve/commit/cdbe9860583e36f29d46a58179d86299e8faa41d). The sizes are estimates from reading the code. These estimates describe that revision. See [the migration dependencies](flows.md#changes-in-kserve) for the distinction between reporting the scheduler and verifying a pool with a forwarding Gateway.
 
 | Change | Today | Size |
 |---|---|---|
 | Mark a service with a scheduler and no route `Ready`, and publish its pool in `status.router.scheduler` with the v1 API group. One PR. | It stays `InferencePoolReady=False` with reason `WaitingForGateway`, and `status.router` is cleared. Both changes have to ship together because MaaS interprets "`Ready` and no pool in status" as a service without a scheduler. | Small, status only |
 | Publish which request paths go through the EPP and which go to the workload Service directly. | The split exists only in the route preset. Thirteen of its sixteen rules send seven inference endpoints, such as `/v1/chat/completions`, to the `InferencePool`, and [three catch-all rules](https://github.com/kserve/kserve/blob/cdbe9860583e36f29d46a58179d86299e8faa41d/config/llmisvcconfig/config-llm-router-route.yaml#L439-L495) send every other path, such as `/v1/models`, to the workload Service. The status names the pool, the EPP and the Service, and no paths. | Medium, API change |
 | Publish served model names on the address of a service with no route. | `status.addresses[].models` is filled from gateway URLs only. | Small |
-| Add the port to that address, and clear `status.url` when the route is removed. | The address is the workload Service host with no port, and the Service listens on 8000. `status.url` is only written when there is a route, so AFAICT it keeps its old value once the route is removed. | Small |
+| Add the port to that address, and clear `status.url` when the route is removed. | The address is the workload Service host with no port, and the Service listens on 8000. `status.url` is only written when there is a route, so the old value may persist after route removal. | Small |
 | Skip the managed HTTPRoute for a Gateway that is in front of a Praxis proxy, and treat the service as one with no route. | The route is always rendered when `spec.router.route` is set. Which property of the Gateway shows that is to be confirmed. Reading a property of the parent Gateway has a precedent: `serving.kserve.io/model-based-routing-only` is read from the parent Gateway. | Small to medium |
 | Publish `group` and `weight` in status when the HTTPRoute is not created. | They are fields of `spec.router.route`, which stays in the spec. The group status assumes a route, and `status.router` is cleared without one. | Medium |
 | No change for the workload Service. | It is already in `status.workloads.service`, and a service with no scheduler and no route is already `Ready`. | None |
@@ -175,15 +175,15 @@ MaaS has the larger share of the work. It derives nearly all model information f
 
 ### Dependencies
 
-Delivering the decision depends on open work in Praxis. The cut-over of a tenant waits for it. The dates and the stages are in [Migration](migration.md).
+The assessment below reflects the pinned revisions. In a [migration spike](cutover.md#controller-rehearsal), ready replicas disagreed after a policy change. The [migration prerequisites](migration.md#prerequisites) therefore include runtime confirmation.
 
-- `gateway-controller` renders and deploys the proxy from a `Proxy` and a `Policy`. Rendering and deploying the proxy merged on 2026-11-27 in [`gateway-controller#82`](https://github.com/praxis-proxy/gateway-controller/pull/82). The document of a referenced `Policy` is not mounted into the proxy yet, and a change to a `Policy` does not render the proxy again. The second is tracked in [`gateway-controller#20`](https://github.com/praxis-proxy/gateway-controller/issues/20).
+- `gateway-controller` renders and deploys the proxy from a `Proxy` and a `Policy`. Rendering and deploying the proxy merged on 2026-11-27 in [`gateway-controller#82`](https://github.com/praxis-proxy/gateway-controller/pull/82). At the revision reviewed here, a referenced `Policy` was not mounted and policy changes did not trigger rendering. The second is tracked in [`gateway-controller#20`](https://github.com/praxis-proxy/gateway-controller/issues/20).
 - The EPP client of Praxis selects its target per model and sends response bodies to the EPP. Services with a scheduler need it. The response phase is tracked in [`ai#2111`](https://github.com/praxis-proxy/ai/issues/2111), the EPP's list of fallback endpoints in [`praxis#1588`](https://github.com/praxis-proxy/praxis/issues/1588), and a published build that is tested against the real EPP in [`ai#2112`](https://github.com/praxis-proxy/ai/issues/2112). They were opened on 2026-11-23 and have no milestone. The target per model has no issue.
 - The policy engine supports Kubernetes token authentication and authorization ([`policy#213`](https://github.com/praxis-proxy/policy/issues/213), [`policy#214`](https://github.com/praxis-proxy/policy/issues/214)), a token limit per model ([`policy#352`](https://github.com/praxis-proxy/policy/issues/352), [`policy#308`](https://github.com/praxis-proxy/policy/issues/308)) and limit counters shared between replicas ([`policy#127`](https://github.com/praxis-proxy/policy/issues/127)).
 
 ## Open Questions
 
-- **How KServe recognises a Gateway that is in front of a Praxis proxy.** KServe already fetches the Gateway and its `GatewayClass` for every parent of a route, so the lookup is available. Which property carries the signal is not decided. The `GatewayClass` identifies Praxis only if that Gateway has a class of its own: a Praxis class exists in the Rust `operator`, named `praxis` with the controller `praxis.sh/gateway-controller`, and a Gateway from another provider carries the class of that provider. An annotation on the Gateway is the other candidate, as KServe reads `serving.kserve.io/model-based-routing-only` from it today. The integration proposal in `gateway-controller` names neither and leaves the question open ([PR #26](https://github.com/praxis-proxy/gateway-controller/pull/26)).
+- **How KServe observes delegation.** The [migration proposal](migration-adr.md) prefers an AGC-managed Gateway annotation when all attachments move together and AGC has write access. The GatewayClass still identifies Istio. The signal, rollback value and treatment of partially delegated parents need upstream agreement.
 - **Transport security between the proxy and the EPP.** KServe enables TLS on the EPP through a cluster-wide setting. At the time of writing, the EPP client in Praxis exposes no TLS configuration. The options are to add TLS support to the client or to run the EPP without TLS for traffic from Praxis, and the choice has not been made.
 - **What feeds the MaaS status that Kuadrant and Istio objects feed today.** For a `Degraded` subscription, `maas-api` rejects a request to a model with a token budget unless `status.tokenRateLimitStatuses` reports its rate limit policy as ready. A `MaaSAuthPolicy` is `Degraded` unless every `AuthPolicy` generated from it is `Accepted` and `Enforced`. A tenant is `Ready` only when the payload-processing `EnvoyFilter` is in place. With Praxis the source would be the status of the `Policy` and the `Proxy`. The `Policy` type has a `programmedBy` list and a `Programmed` condition, and `gateway-controller` sets `Accepted`, `effectiveRevision` and `usedBy` only. Which conditions MaaS publishes, and what `gateway-controller` has to report for them, is not decided.
 - **How MaaS reports that the routing of a model is in effect, and that it has been removed.** Today a `MaaSModelRef` is `Pending` until its HTTPRoute exists. With Praxis `ai-gateway-controller` writes the routing entry, and removes it when the service stops or is deleted. Which condition reports that the entry is written or removed is not decided, and the status of the `Proxy` does not report when its pods have loaded a change.
@@ -261,7 +261,7 @@ The table lists the relationships that change between the current setup, the two
 - [Decision](decision.md), with the impact on users and the dashboard
 - [Alternatives](alternatives.md), with a figure of the custom resources of each option
 - [Context](context.md), with the state of Praxis and its Gateway API support
-- [Migration](migration.md), which is a work in progress
+- [Operator procedure](migration.md) and [proposed migration decision](migration-adr.md)
 - [praxis-proxy/gateway-controller](https://github.com/praxis-proxy/gateway-controller) and its [design](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md)
 
 ## Reviews

@@ -1,0 +1,299 @@
+<svg viewBox="0 0 1040 516" role="img" aria-label="In 3.6, Envoy selects a model HTTPRoute. Kuadrant applies the Gateway AuthPolicy and the model route’s TokenRateLimitPolicy. In the proposal, one tenant HTTPRoute forwards to Praxis. Praxis selects the model and enforces the tenant policy. The endpoint picker returns a worker address to the calling proxy. The response streams back through the same proxies to the client." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="path-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="path-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="path-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="path-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="path-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="path-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="path-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="path-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="path-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="path-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+<symbol id="path-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+<symbol id="path-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+<symbol id="path-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+<symbol id="path-i-quota" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13a7 7 0 1 1 14 0M9 12l4-5M3 9l1.6.7M9 4v2"/><circle cx="9" cy="12" r="1.5"/></symbol>
+</defs>
+<style>
+.d-tile { fill: #ffffff; }
+.d-tile-b { fill: none; stroke: #8492a2; stroke-width: 1.2; }
+.d-tile-b.gw { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.px { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.warn { stroke: #c0352b; stroke-width: 1.6; }
+.d-head { fill: #eaeef3; }
+.d-head.gw { fill: #e3e9f3; }
+.d-head.px { fill: #dfeeea; }
+.d-head.warn { fill: #f7e5e3; }
+.d-kind { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12.5px; font-weight: 600; }
+.d-kind.gw { fill: #2459a6; } .d-kind.px { fill: #0b7d60; } .d-kind.warn { fill: #c0352b; }
+.d-own { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; }
+.d-ico { color: #586574; }
+.d-ico.gw { color: #2459a6; } .d-ico.px { color: #0b7d60; } .d-ico.warn { color: #c0352b; }
+.d-grp { fill: #e3e8ed; stroke: #8492a2; stroke-width: 1.2; stroke-dasharray: 7 4; }
+.d-grp.gw { fill: #dee5ef; stroke: #2459a6; }
+.d-grp.px { fill: #dce8e9; stroke: #0b7d60; }
+.d-tab { fill: #8492a2; } .d-tab.gw { fill: #2459a6; } .d-tab.px { fill: #0b7d60; }
+.d-tabt { fill: #ffffff; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight: 600; }
+.d-pill { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-pill.warn { stroke: #c0352b; } .d-pill.px { stroke: #0b7d60; }
+.d-pillt { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; font-weight: 500; }
+.d-pillt.warn { fill: #c0352b; } .d-pillt.px { fill: #0b7d60; }
+.d-t { fill: #16202b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 13px; font-weight: 600; }
+.d-s { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; }
+.d-moved { fill: #c0352b; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; font-weight: 600; }
+.d-title { font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+.d-title.gw { fill: #2459a6; } .d-title.px { fill: #0b7d60; } .d-title.warn { fill: #c0352b; }
+.d-edge { stroke: #16202b; stroke-width: 1.3; fill: none; }
+.d-edge.warn { stroke: #c0352b; stroke-width: 2; }
+.d-edge.px { stroke: #0b7d60; stroke-width: 2; }
+.d-edge.dash { stroke-dasharray: 5 4; }
+.d-ah { fill: #16202b; } .d-ah.warn { fill: #c0352b; } .d-ah.px { fill: #0b7d60; }
+.d-rule { stroke: #d6dce4; stroke-width: 1; }
+.d-legend { fill: #ffffff; stroke: #d6dce4; stroke-width: 1; }
+.d-lg { fill: #586574; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; }
+.d-tile-b.ks { stroke: #2459a6; stroke-width: 1.6; }
+.d-tile-b.maas { stroke: #0b7d60; stroke-width: 1.6; }
+.d-tile-b.gc { stroke: #6b46c1; stroke-width: 1.6; }
+.d-tile-b.agc { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.ks { fill: #e3e9f3; }
+.d-head.maas { fill: #dfeeea; }
+.d-head.gc { fill: #ece7f7; }
+.d-head.agc { fill: #ede7d9; }
+.d-kind.ks { fill: #2459a6; } .d-kind.maas { fill: #0b7d60; }
+.d-kind.gc { fill: #6b46c1; } .d-kind.agc { fill: #8a6100; }
+.d-pill.maas { stroke: #0b7d60; }
+.d-pillt.maas { fill: #0b7d60; }
+.d-edge.maas { stroke: #0b7d60; stroke-width: 2; }
+.d-ah.maas { fill: #0b7d60; }
+.d-rail { stroke: #8492a2; stroke-width: 1.5; fill: none; }
+.d-rail.warn { stroke: #c0352b; stroke-width: 2; }
+.d-title { fill: #16202b; }
+.d-tile-b.now { stroke: #2459a6; stroke-width: 1.6; }
+.d-head.now { fill: #e3e9f3; }
+.d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: #2459a6; }
+.d-ico.now { color: #2459a6; }
+.d-grp.now { fill: #dee5ef; stroke: #2459a6; }
+.d-pill.now { stroke: #2459a6; }
+.d-edge.now, .d-rail.now { stroke: #2459a6; stroke-width: 2; }
+.d-tile-b.next { stroke: #0b7d60; stroke-width: 1.6; }
+.d-head.next { fill: #dfeeea; }
+.d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: #0b7d60; }
+.d-ico.next { color: #0b7d60; }
+.d-grp.next { fill: #dce8e9; stroke: #0b7d60; }
+.d-pill.next { stroke: #0b7d60; }
+.d-edge.next, .d-rail.next { stroke: #0b7d60; stroke-width: 2; }
+.d-tile-b.w1 { stroke: #2459a6; stroke-width: 1.6; }
+.d-head.w1 { fill: #e3e9f3; }
+.d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: #2459a6; }
+.d-ico.w1 { color: #2459a6; }
+.d-grp.w1 { fill: #dee5ef; stroke: #2459a6; }
+.d-pill.w1 { stroke: #2459a6; }
+.d-edge.w1, .d-rail.w1 { stroke: #2459a6; stroke-width: 2; }
+.d-tile-b.w2 { stroke: #0b7d60; stroke-width: 1.6; }
+.d-head.w2 { fill: #dfeeea; }
+.d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: #0b7d60; }
+.d-ico.w2 { color: #0b7d60; }
+.d-grp.w2 { fill: #dce8e9; stroke: #0b7d60; }
+.d-pill.w2 { stroke: #0b7d60; }
+.d-edge.w2, .d-rail.w2 { stroke: #0b7d60; stroke-width: 2; }
+.d-tile-b.w3 { stroke: #8a6100; stroke-width: 1.6; }
+.d-head.w3 { fill: #f0eade; }
+.d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: #8a6100; }
+.d-ico.w3 { color: #8a6100; }
+.d-grp.w3 { fill: #e6e5e1; stroke: #8a6100; }
+.d-pill.w3 { stroke: #8a6100; }
+.d-edge.w3, .d-rail.w3 { stroke: #8a6100; stroke-width: 2; }
+.d-tile-b.w4 { stroke: #6b46c1; stroke-width: 1.6; }
+.d-head.w4 { fill: #e9e3f6; }
+.d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: #6b46c1; }
+.d-ico.w4 { color: #6b46c1; }
+.d-grp.w4 { fill: #e4e3f1; stroke: #6b46c1; }
+.d-pill.w4 { stroke: #6b46c1; }
+.d-edge.w4, .d-rail.w4 { stroke: #6b46c1; stroke-width: 2; }
+.d-track { fill:#d6dce4; }
+.d-path-label { font:600 12px 'Inter','Helvetica Neue',Arial,sans-serif; letter-spacing:.075em; }
+.d-path-label.now, .d-node-name.now { fill:#2459a6; }
+.d-path-label.next, .d-node-name.next { fill:#0b7d60; }
+.d-path-name { font:600 16px 'Inter','Helvetica Neue',Arial,sans-serif; fill:#16202b; }
+.d-node { fill:#ffffff; stroke:#8492a2; }
+.d-node.now { fill:#f2f5fa; stroke:#2459a6; stroke-width:1.5; }
+.d-node.next { fill:#f0f7f5; stroke:#0b7d60; stroke-width:1.5; }
+.d-node-name { font:600 15px 'Inter','Helvetica Neue',Arial,sans-serif; fill:#16202b; }
+.d-node-info { font:500 13.5px 'Inter','Helvetica Neue',Arial,sans-serif; fill:#16202b; }
+.d-path-note { font:500 12px 'Inter','Helvetica Neue',Arial,sans-serif; fill:#586574; }
+.d-arrow { fill:none; stroke-linecap:round; stroke-width:1.5; }
+.d-arrow.request.now { stroke:#2459a6; }
+.d-arrow.request.next { stroke:#0b7d60; }
+.d-arrow.response, .d-arrow.lookup { stroke:#16202b; }
+.d-arrow.lookup { stroke-dasharray:3 4; }
+.d-sequence.now circle { fill:#2459a6; }
+.d-sequence.next circle { fill:#0b7d60; }
+.d-sequence-n { fill:#ffffff; font:700 11.5px 'Inter','Helvetica Neue',Arial,sans-serif; }
+.d-layer { stroke-width:1; }
+.d-layer.route { fill:#e9eef6; stroke:#aec2de; }
+.d-layer.shield { fill:#f2eef9; stroke:#cbbee9; }
+.d-layer.quota { fill:#f4f1e8; stroke:#d4c5a1; }
+.d-layer-title { font:600 14px 'Inter','Helvetica Neue',Arial,sans-serif; }
+.d-layer-detail { font:500 12.5px 'Inter','Helvetica Neue',Arial,sans-serif; fill:#16202b; }
+.d-layer-title.route { fill:#2459a6; }
+.d-layer-title.shield { fill:#6b46c1; }
+.d-layer-title.quota { fill:#8a6100; }
+.d-glyph.route { color:#2459a6; }
+.d-glyph.shield { color:#6b46c1; }
+.d-glyph.quota { color:#8a6100; }
+</style>
+<rect width="1040" height="516" fill="#ffffff"/>
+<line class="d-rule" x1="520" y1="17" x2="520" y2="499"/>
+<g data-path="now" transform="translate(24 0)">
+<text class="d-path-label now" x="0" y="27" text-anchor="start">RHOAI 3.6</text>
+<text class="d-path-name" x="106" y="28" text-anchor="start">Envoy + ExtProc</text>
+<g transform="translate(157 66)">
+<rect class="d-node" x="-57.0" y="-18" width="114" height="36" rx="9"/>
+<text class="d-node-name" x="0" y="5" text-anchor="middle">Client</text>
+</g>
+<path class="d-arrow request now" data-leg="ingress" d="M147 87L147 121" marker-end="url(#path-ah-now)"/>
+<path class="d-arrow response " data-leg="client" d="M167 121L167 87" marker-end="url(#path-ah)"/>
+<g class="d-sequence now" data-sequence="1"><circle cx="58" cy="104" r="9"/>
+<text class="d-sequence-n" x="58" y="108" text-anchor="middle">1</text>
+</g>
+<text class="d-path-note" x="73" y="108" text-anchor="start">Request</text>
+<g class="d-sequence now" data-sequence="5"><circle cx="193" cy="104" r="9"/>
+<text class="d-sequence-n" x="193" y="108" text-anchor="middle">5</text>
+</g>
+<text class="d-path-note" x="208" y="108" text-anchor="start">Stream</text>
+<g data-focus="routing">
+<rect class="d-node now" x="0" y="124" width="314" height="310" rx="12"/>
+<g class="d-sequence now" data-sequence="2"><circle cx="20" cy="143" r="9"/>
+<text class="d-sequence-n" x="20" y="147" text-anchor="middle">2</text>
+</g>
+<text class="d-node-name now" x="157" y="148" text-anchor="middle">Gateway · Envoy</text>
+</g>
+<g data-focus="routing">
+<text class="d-node-name" x="157" y="187" text-anchor="middle">ExtProc · two stages</text>
+<text class="d-node-info" x="157" y="206" text-anchor="middle">Extract model ID and prepare payload</text>
+</g>
+<g data-focus="routing" data-layer="route" transform="translate(10 219)">
+<rect class="d-layer route" width="294" height="46" rx="6"/>
+<use class="d-glyph route" href="#path-i-route" x="9" y="12" width="22" height="22"/>
+<text class="d-layer-title route" x="40" y="19" text-anchor="start">Per-model HTTPRoute</text>
+<text class="d-layer-detail" x="40" y="35" text-anchor="start">Model header selects the pool</text>
+</g>
+<g data-focus="policy">
+<text class="d-node-name" x="157" y="314" text-anchor="middle">Kuadrant</text>
+</g>
+<g data-focus="policy" data-layer="shield" transform="translate(10 324)">
+<rect class="d-layer shield" width="294" height="46" rx="6"/>
+<use class="d-glyph shield" href="#path-i-shield" x="9" y="12" width="22" height="22"/>
+<text class="d-layer-title shield" x="40" y="19" text-anchor="start">AuthPolicy</text>
+<text class="d-layer-detail" x="40" y="35" text-anchor="start">Gateway · Authorino</text>
+</g>
+<g data-focus="policy" data-layer="quota" transform="translate(10 377)">
+<rect class="d-layer quota" width="294" height="46" rx="6"/>
+<use class="d-glyph quota" href="#path-i-quota" x="9" y="12" width="22" height="22"/>
+<text class="d-layer-title quota" x="40" y="19" text-anchor="start">TokenRateLimitPolicy</text>
+<text class="d-layer-detail" x="40" y="35" text-anchor="start">Model HTTPRoute · Limitador</text>
+</g>
+<path class="d-arrow lookup " data-leg="select" d="M317 278L374 278" marker-end="url(#path-ah)"/>
+<path class="d-arrow lookup " data-leg="address" d="M374 294L317 294" marker-end="url(#path-ah)"/>
+<text class="d-path-note" x="345.5" y="266" text-anchor="middle">gRPC</text>
+<text class="d-path-note" x="345.5" y="313" text-anchor="middle">Address</text>
+<g transform="translate(423.0 286)" data-focus="picker">
+<rect class="d-node" x="-46.0" y="-18" width="92" height="36" rx="9"/>
+<g class="d-sequence now" data-sequence="3"><circle cx="-31.0" cy="0" r="9"/>
+<text class="d-sequence-n" x="-31.0" y="4" text-anchor="middle">3</text>
+</g>
+<text class="d-node-name" x="9" y="5" text-anchor="middle">EPP</text>
+</g>
+<path class="d-arrow request now" data-leg="dispatch" d="M147 437L147 460" marker-end="url(#path-ah-now)"/>
+<path class="d-arrow response " data-leg="reply" d="M167 460L167 437" marker-end="url(#path-ah)"/>
+<g transform="translate(157 481)" data-focus="worker">
+<rect class="d-node" x="-82.0" y="-18" width="164" height="36" rx="9"/>
+<g class="d-sequence now" data-sequence="4"><circle cx="-67.0" cy="0" r="9"/>
+<text class="d-sequence-n" x="-67.0" y="4" text-anchor="middle">4</text>
+</g>
+<text class="d-node-name" x="9" y="5" text-anchor="middle">KServe worker</text>
+</g>
+</g>
+<g data-path="next" transform="translate(544 0)">
+<text class="d-path-label next" x="0" y="27" text-anchor="start">PROPOSED</text>
+<text class="d-path-name" x="106" y="28" text-anchor="start">Standalone Praxis</text>
+<g transform="translate(157 66)">
+<rect class="d-node" x="-57.0" y="-18" width="114" height="36" rx="9"/>
+<text class="d-node-name" x="0" y="5" text-anchor="middle">Client</text>
+</g>
+<path class="d-arrow request next" data-leg="ingress" d="M147 87L147 121" marker-end="url(#path-ah-next)"/>
+<path class="d-arrow response " data-leg="client" d="M167 121L167 87" marker-end="url(#path-ah)"/>
+<g class="d-sequence next" data-sequence="1"><circle cx="58" cy="104" r="9"/>
+<text class="d-sequence-n" x="58" y="108" text-anchor="middle">1</text>
+</g>
+<text class="d-path-note" x="73" y="108" text-anchor="start">Request</text>
+<g class="d-sequence next" data-sequence="5"><circle cx="193" cy="104" r="9"/>
+<text class="d-sequence-n" x="193" y="108" text-anchor="middle">5</text>
+</g>
+<text class="d-path-note" x="208" y="108" text-anchor="start">Stream</text>
+<g data-focus="routing">
+<rect class="d-node now" x="0" y="124" width="314" height="94" rx="12"/>
+<text class="d-node-name now" x="157" y="148" text-anchor="middle">Gateway · Envoy</text>
+</g>
+<g data-focus="routing" data-layer="route" transform="translate(10 161)">
+<rect class="d-layer route" width="294" height="46" rx="6"/>
+<use class="d-glyph route" href="#path-i-route" x="9" y="12" width="22" height="22"/>
+<text class="d-layer-title route" x="40" y="19" text-anchor="start">Catch-all HTTPRoute</text>
+<text class="d-layer-detail" x="40" y="35" text-anchor="start">Forwards requests to Praxis</text>
+</g>
+<path class="d-arrow request next" data-leg="forward" d="M147 221L147 245" marker-end="url(#path-ah-next)"/>
+<path class="d-arrow response " data-leg="relay" d="M167 245L167 221" marker-end="url(#path-ah)"/>
+<g data-focus="routing">
+<rect class="d-node next" x="0" y="248" width="314" height="186" rx="12"/>
+<g class="d-sequence next" data-sequence="2"><circle cx="20" cy="267" r="9"/>
+<text class="d-sequence-n" x="20" y="271" text-anchor="middle">2</text>
+</g>
+<text class="d-node-name next" x="157" y="272" text-anchor="middle">Standalone Praxis</text>
+</g>
+<g data-focus="routing">
+<text class="d-node-info" x="157" y="292" text-anchor="middle">Route by model ID in the body</text>
+</g>
+<g data-focus="policy">
+<text class="d-node-name" x="157" y="314" text-anchor="middle">Praxis Policy Engine</text>
+</g>
+<g data-focus="policy" data-layer="shield" transform="translate(10 324)">
+<rect class="d-layer shield" width="294" height="46" rx="6"/>
+<use class="d-glyph shield" href="#path-i-shield" x="9" y="12" width="22" height="22"/>
+<text class="d-layer-title shield" x="40" y="19" text-anchor="start">Model access</text>
+<text class="d-layer-detail" x="40" y="35" text-anchor="start">Check the caller’s subscription</text>
+</g>
+<g data-focus="policy" data-layer="quota" transform="translate(10 377)">
+<rect class="d-layer quota" width="294" height="46" rx="6"/>
+<use class="d-glyph quota" href="#path-i-quota" x="9" y="12" width="22" height="22"/>
+<text class="d-layer-title quota" x="40" y="19" text-anchor="start">Token limit</text>
+<text class="d-layer-detail" x="40" y="35" text-anchor="start">Check balance and record usage</text>
+</g>
+<path class="d-arrow lookup " data-leg="select" d="M317 278L374 278" marker-end="url(#path-ah)"/>
+<path class="d-arrow lookup " data-leg="address" d="M374 294L317 294" marker-end="url(#path-ah)"/>
+<text class="d-path-note" x="345.5" y="266" text-anchor="middle">gRPC</text>
+<text class="d-path-note" x="345.5" y="313" text-anchor="middle">Address</text>
+<g transform="translate(423.0 286)" data-focus="picker">
+<rect class="d-node" x="-46.0" y="-18" width="92" height="36" rx="9"/>
+<g class="d-sequence next" data-sequence="3"><circle cx="-31.0" cy="0" r="9"/>
+<text class="d-sequence-n" x="-31.0" y="4" text-anchor="middle">3</text>
+</g>
+<text class="d-node-name" x="9" y="5" text-anchor="middle">EPP</text>
+</g>
+<path class="d-arrow request next" data-leg="dispatch" d="M147 437L147 460" marker-end="url(#path-ah-next)"/>
+<path class="d-arrow response " data-leg="reply" d="M167 460L167 437" marker-end="url(#path-ah)"/>
+<g transform="translate(157 481)" data-focus="worker">
+<rect class="d-node" x="-82.0" y="-18" width="164" height="36" rx="9"/>
+<g class="d-sequence next" data-sequence="4"><circle cx="-67.0" cy="0" r="9"/>
+<text class="d-sequence-n" x="-67.0" y="4" text-anchor="middle">4</text>
+</g>
+<text class="d-node-name" x="9" y="5" text-anchor="middle">KServe worker</text>
+</g>
+</g>
+</svg>

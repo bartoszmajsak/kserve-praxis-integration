@@ -1,0 +1,212 @@
+<title>Walkthrough</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose"><div class="eyebrow">Tenant migration  /  Proposed</div><h1>Moving MaaS traffic to Praxis</h1></header>
+<div class="prose"><p class="lede">The tenant keeps its Gateway and URL. The <a href="migration-adr.html#migration-goals">goal</a> is to move new requests to Praxis while active requests finish and the original routes remain available for rollback.</p></div>
+<div class="answers">
+<div><span class="q">Model owner</span><span class="a">Publish once</span><p>Keep the existing <a href="api.html#the-model-owner">model and publication</a>. Move clients using legacy model paths to the tenant URL with the model ID in the request body.</p></div>
+<div><span class="q">Tenant admin</span><span class="a">Select the data plane</span><p>Review publications and shared budgets, then request <code>PraxisStandalone</code> on <code>AITenant</code>.</p></div>
+<div><span class="q">Network operator</span><span class="a">Verify the switch</span><p>Verify the <a href="migration.html#listener-drain-decision">effective listener drain</a> on every Gateway replica. Check new requests and active streams during removal and rollback.</p></div>
+</div>
+
+<section class="summary-flow handoff">
+<div class="prose"><h2>Tenant migration</h2><p><strong>Switch first, retire later.</strong> Test a temporary forwarding match on <code>acme-gw/serve</code>. Keep the direct routes available for rollback. Retire them in a separately verified maintenance window. Removing a route can change <a href="cutover.html#policy-selection-on-one-listener">which quota applies</a> even when Praxis already serves the request.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: tenant-handoff -->
+</div>
+<figcaption>The temporary match and the final catch-all both point to Praxis. Check which route wins on every replica. A match for chat requests alone cannot switch the whole tenant.</figcaption>
+<div class="who">
+<div><h3>Access and quota</h3><ul>
+<li>MaaS defines access and quota. The target uses PPE for standalone inference. During the transition, prove that each request uses one <a href="migration.html#the-production-switch">accounting authority</a>.</li>
+</ul></div>
+<div><h3>Routing</h3><ul>
+<li>The AI Gateway Controller (AGC) writes the <code>Proxy</code>. Check <a href="migration.html#before-attaching-a-route">attachment safety</a> before changing routes. Automatic cutover also requires <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">runtime confirmation</a>.</li>
+</ul></div>
+</div>
+</figure>
+
+</section>
+
+<section class="review-stages">
+<div class="prose"><h2>Cutover and rollback</h2><p>A live cutover is the goal. The proposed <a href="migration.html#retirement-during-maintenance">retirement procedure</a> pauses tenant traffic to transfer accounting. The admin authorizes retirement <a href="migration-adr.html#when-does-the-admin-authorize-retirement">at cutover or in a later edit</a>.</p></div>
+<div class="tbl gates">
+<table>
+<thead><tr><th>Stage</th><th>Tenant admin</th><th>Network operator</th><th>What to verify</th></tr></thead>
+<tbody>
+<tr><td>Validation</td><td>Confirm publications and shared budgets, then request <code>PraxisStandalone</code>.</td><td>Keep direct HTTPRoutes attached. Test each Praxis Pod from inside the cluster.</td><td>Verify the loaded policy, quota, model selection and full responses on every replica.</td></tr>
+<tr><td>Cutover</td><td>Review errors, latency and charges while the original routes remain available.</td><td>Verify every model and API path with the original routes retained.</td><td>Test Limitador as the only counter for both paths. Verify access and stream completion. Resume publication after a verified switch.</td></tr>
+<tr><td>Retirement</td><td>Announce the window. Option B requires a <a href="api.html#retirement-authorization">second edit</a> to authorize retirement.</td><td>Verify isolation and drain both paths during maintenance. Keep traffic paused through verification.</td><td>MaaS settles usage and transfers balances to PPE. AGC coordinates batch removal. Verify the final catch-all, access and charges before reopening.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose"><p><strong>Rollback.</strong> The admin requests <code>EnvoyExtProc</code>. Verify retained routes, enforcement and balances before reversing the switch. Once accounting or routing changes during retirement, <a href="migration.html#recovery-after-retirement">isolate traffic during recovery</a>. MaaS needs the route before it can create its limit.</p></div>
+<div class="prose"><p class="warning"><strong>Open question for MaaS.</strong> Must a subscription keep its remaining tokens and original expiry when traffic moves to Praxis or rolls back? A <a href="migration.html#token-limits-during-a-tenant-switch">fresh window</a> can give even an exhausted subscription another full allowance. MaaS must decide the window behavior before cutover. The Redis and Limitador investigation is ongoing.</p></div>
+<div class="prose"><p><strong>Protect active streams.</strong> A route change can <a href="cutover.html#longer-drain-on-one-listener">interrupt requests for other models</a> on the same listener. Require a supported drain longer than the maximum request lifetime plus a safety margin. Otherwise isolate traffic or drain all affected paths during maintenance.</p></div>
+</section>
+
+<section class="binding">
+<div class="prose"><h2>Proposed API</h2><p>The tenant admin requests <a href="migration-adr.html#tenant-data-plane-modes"><code>PraxisStandalone</code></a> on <code>AITenant.spec.dataPlane.mode</code>. AGC coordinates <a href="flows.html#automatic-cutover">automatic cutover</a> once runtime, routing, policy, accounting and listener checks pass. During retirement, if all attachments move together and AGC has write permission, AGC sets a <a href="api.html#dedicated-gateway">Gateway annotation</a> for KServe.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: bindings -->
+</div>
+<figcaption>The model and the Praxis catch-all reference the same listener. Removing a more specific model route lets the catch-all serve new requests.</figcaption>
+<div class="who">
+<div><h3>Tenant scope</h3><ul><li>MaaS validates the Gateway claim and each publication. For mixed tenants, AGC must verify each KServe publication and external provider before moving traffic.</li></ul></div>
+<div><h3>Route ownership</h3><ul><li>KServe manages model routes, MaaS manages the API route and AGC manages the forwarding route. Each confirms its own changes.</li></ul></div>
+</div>
+</figure>
+<div class="prose"><h3>Follow the references</h3><p>Follow the existing references from <code>acme</code> to <code>acme-gw/serve</code>. These excerpts omit UIDs and other required fields.</p></div>
+<div class="intent-pair">
+<div class="intent binding-root">
+<div class="prose"><h3>Network operator · existing Gateway</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: Gateway
+metadata:
+  name: acme-gw
+  namespace: openshift-ingress
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: serve
+      protocol: HTTPS
+      port: 443
+      hostname: tenant.test</code></pre></div>
+<div class="prose"><p>The example uses <code>serve</code> on 443. Discover the customer’s actual listener and port. A <a href="migration.html#what-changes-at-the-edge">second listener</a> can serve test requests if the network operator restricts access to test clients.</p></div>
+</div>
+<div class="intent binding-part tenant">
+<div class="prose"><h3>Tenant admin · proposed migration request</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: AITenant
+metadata:
+  name: acme
+  namespace: ai-tenants
+spec:
+  gateway:
+    name: acme-gw
+  dataPlane:
+    mode: PraxisStandalone</code></pre></div>
+
+<div class="prose"><p><code>spec.gateway</code> identifies the claim. The platform supplies the namespace. The proposed <a href="api.html#tenant-decision">mode field</a> requests cutover. MaaS reports the active mode in status.</p></div>
+</div>
+<div class="intent binding-part publication">
+<div class="prose"><h3>Publication · Which tenant publishes llama?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: MaaSModelRef
+metadata:
+  name: llama
+  namespace: research
+spec:
+  tenantRef: acme
+  modelRef:
+    kind: LLMInferenceService
+    name: llama</code></pre></div>
+<div class="prose"><p><code>tenantRef</code> selects <code>ai-tenants/acme</code>. <code>modelRef</code> selects <code>research/llama</code> in the publication namespace.</p></div>
+</div>
+<div class="intent binding-part local">
+<div class="prose"><h3>KServe model · Which listener serves llama before cutover?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: LLMInferenceService
+metadata:
+  name: llama
+  namespace: research
+  labels:
+    team: blue
+spec:
+  router:
+    gateway:
+      refs:
+        - name: acme-gw
+          namespace: openshift-ingress
+          sectionName: serve</code></pre></div>
+<div class="prose"><p>KServe keeps the Gateway reference and any configured pool and picker after delegation.</p></div>
+</div>
+<div class="intent binding-output delegation">
+<div class="prose"><h3>AGC · proposed Gateway annotation</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: Gateway
+metadata:
+  name: acme-gw
+  namespace: openshift-ingress
+  annotations:
+    serving.kserve.io/inference-routing: delegated
+    serving.kserve.io/inference-routing-operation: "acme-8-02"</code></pre></div>
+<div class="prose"><p>AGC applies the <a href="flows.html#example-before-retirement">retirement operation ID</a> to the full Gateway only after isolation and accounting checks. KServe acknowledges the operation ID and applied direction per parent. Restoring parents requires an explicit <code>direct</code> instruction and a fresh ID. See <a href="api.html#dedicated-gateway">delegation options</a>.</p></div>
+</div>
+<div class="intent binding-part external">
+<div class="prose"><h3>External model · How does orca attach?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: ExternalModel
+metadata:
+  name: orca
+  namespace: research
+spec:
+  gatewayRefs:
+    - name: acme-gw
+      namespace: openshift-ingress</code></pre></div>
+<div class="prose"><p>AGC validates the provider’s Gateway and pins the direct route to <code>serve</code>. KServe has no role in provider routing.</p></div>
+</div>
+<div class="intent binding-output provider">
+<div class="prose"><h3>Provider route · Which listener does AGC select?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: HTTPRoute
+metadata:
+  name: orca-direct
+  namespace: research
+spec:
+  parentRefs:
+    - name: acme-gw
+      namespace: openshift-ingress
+      sectionName: serve</code></pre></div>
+<div class="prose"><p>AGC must verify the direct listener before creating the provider route.</p></div>
+</div>
+<div class="intent binding-part forward">
+<div class="prose"><h3>Forwarding route · What sends traffic to Praxis?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: HTTPRoute
+metadata:
+  name: acme-forward
+  namespace: acme-proxy
+spec:
+  parentRefs:
+    - name: acme-gw
+      namespace: openshift-ingress
+      sectionName: serve
+  hostnames: [tenant.test]
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: acme-proxy
+          port: 8080</code></pre></div>
+<div class="prose"><p>This is the final fallback for the exact <code>tenant.test</code> listener. The temporary match is a separate experiment. On a wildcard or hostless listener, this hostname can capture model and API traffic on attachment. <a href="migration.html#before-attaching-a-route">Verify hostname scope first</a>.</p></div>
+</div>
+<div class="intent binding-output service">
+<div class="prose"><h3>Proxy Service · Where does the route send requests?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: Service
+metadata:
+  name: acme-proxy
+  namespace: acme-proxy
+spec:
+  ports:
+    - port: 8080</code></pre></div>
+<div class="prose"><p>The Praxis Gateway Controller creates the ClusterIP Service. The HTTPRoute references its Service port in the same namespace.</p></div>
+</div>
+</div>
+
+</section>
+
+<section>
+<div class="prose"><h2>Design details</h2></div>
+
+<div class="prose"><p><strong>Open question.</strong> How will the platform prove which path serves new requests and when all earlier usage has settled? Until then, AGC must report missing evidence as <code>Unknown</code>.</p></div>
+<div class="reading-grid">
+<div class="prose"><h3><a href="external-models.html">External models</a></h3><p>Provider credentials, request translation and accounting for external models.</p></div>
+<div class="prose"><h3><a href="cutover.html">Measurements</a></h3><p>Single listener fallback, drain measurements and alternative topologies.</p></div>
+<div class="prose"><h3><a href="api.html">API contract</a></h3><p>Ownership, attachment validation and status conditions.</p></div>
+<div class="prose"><h3><a href="flows.html">Request and controller flows</a></h3><p>Publication, reconciliation and revocation.</p></div>
+<div class="prose"><h3><a href="migration.html">Migration and rollback</a></h3><p>Listener configuration, quota and recovery.</p></div>
+<div class="prose"><h3><a href="migration-adr.html">Migration ADR</a></h3><p>Decision, goals, migration flow, alternatives and open questions.</p></div>
+</div>
+<div class="prose"><p><a href="migration-edition.html">Short ADR without the YAML example</a></p></div>
+</section>
+
+</div>

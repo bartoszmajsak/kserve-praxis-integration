@@ -4,8 +4,12 @@ A page source is a fragment that a host wraps. Here the build wraps it itself: a
 document head, a reset that stands in for the host's, and a bar with the navigation in two rows,
 the theme control and a switch to the Markdown of the page. CSS and JavaScript are inline.
 """
+from pathlib import Path
 import html
 import re
+
+import themes
+from errors import require
 
 STORAGE_KEY = "kserve-praxis-integration:theme"
 INDEX = "index.html"
@@ -59,33 +63,48 @@ VIEW_CONTROL = """\
     var view = document.querySelector(".md-view");
     var source = view.querySelector(".md-source");
     var status = view.querySelector(".md-status");
-    function show(name) {
+    var draw = markdownFigures(page, view);
+    function show(name, updateUrl = true) {
       var markdown = name === "markdown";
       page.hidden = markdown;
       view.hidden = !markdown;
+      if (markdown && draw) draw();
       control.querySelectorAll("input").forEach(function (input) { input.checked = input.value === name; });
+      if (!updateUrl) return;
       try { history.replaceState(null, "", markdown ? "#markdown" : location.pathname + location.search); } catch (e) {}
     }
     control.querySelectorAll("input").forEach(function (input) {
       input.addEventListener("change", function () { show(input.value); });
     });
-    view.querySelector(".md-copy").addEventListener("click", function () {
-      function done(ok) { status.textContent = ok ? "Copied" : "Select the text and copy it"; }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(source.textContent).then(function () { done(true); }, function () { done(false); });
-        return;
+    async function copy(embedded) {
+      try {
+        const value = embedded ? withEmbeddedFigures(source) : source.textContent;
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const text = document.createElement("textarea");
+          text.value = value;
+          document.body.append(text);
+          text.select();
+          try {
+            if (!document.execCommand("copy")) throw new Error();
+          } finally {
+            text.remove();
+          }
+        }
+        status.textContent = embedded ? "Copied with embedded PNGs" : "Copied";
+      } catch {
+        status.textContent = "Could not copy. Try again or select the source text.";
       }
-      var range = document.createRange();
-      range.selectNodeContents(source);
-      var selection = getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      var ok = false;
-      try { ok = document.execCommand("copy"); } catch (e) {}
-      done(ok);
-    });
+    }
+    view.querySelector(".md-copy").addEventListener("click", () => copy(false));
+    view.querySelector(".md-embed")?.addEventListener("click", () => copy(true));
     control.hidden = false;
-    show(location.hash === "#markdown" ? "markdown" : "page");
+    function fromHash() {
+      show(location.hash === "#markdown" ? "markdown" : "page", false);
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
   })();
 """
 
@@ -113,27 +132,37 @@ CHROME = """\
   .switch span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
   .switch input:checked + span { background: var(--code-bg); color: var(--fg); }
   .site-bar a:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+  @media (max-width: 480px) {
+    .site-bar .groups { justify-content:space-between; width:100%; font-size:clamp(12px,3.4vw,14px); gap:4px 6px; }
+    .site-bar .controls { justify-content:space-between; gap:6px; width:100%; }
+    .site-bar .switch span { padding:5px clamp(5px,1.7vw,9px); }
+    .site-bar .switch { font-size:12px; }
+    .md-view .md-source { padding:12px; }
+  }
+  @media (max-width: 350px) {
+    .site-bar { padding-inline:max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+    .site-bar .groups { column-gap:4px; letter-spacing:-.01em; }
+    .site-bar .group { font-size:12px; column-gap:12px; }
+  }
   .md-view {
     max-width: 1080px; margin: 0 auto; padding-top: 28px; padding-bottom: 64px;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
     font-family: var(--sans);
   }
-  .md-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .md-copy { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
-  .md-copy:hover { background: var(--code-bg); }
-  .md-copy:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .md-images { display:flex; gap:6px; font-size:14px; align-items:center; cursor:pointer; }
+  .md-images input { accent-color:var(--gw); }
+  .md-figure, .md-view:has(.md-images input:not(:checked)) .md-embed { display:none; }
+  .md-view:has(.md-images input:checked) .md-ref { display:none; }
+  .md-view:has(.md-images input:checked) .md-figure { display:block; overflow-x:auto; background:var(--canvas); border:1px solid var(--line); border-radius:8px; }
+  .md-figure img { display:block; width:100%; min-width:820px; }
+  .md-tools { display: flex; flex-wrap:wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .md-copy, .md-embed { font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .md-copy:hover, .md-embed:hover { background: var(--code-bg); }
+  .md-copy:focus-visible, .md-embed:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
   .md-status { font-size: 13px; color: var(--muted); }
   .md-source { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-family: var(--mono); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .pages a { color: inherit; text-underline-offset: 3px; }
-  .pages h3 { font-size: 17px; }
-  .pages a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
 """
-
-
-def rich(text):
-    """Escape `text` for HTML and set its backticked identifiers as code."""
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text, quote=False))
 
 
 def switch(name, label, choices):
@@ -175,14 +204,22 @@ def bar(nav, current, markdown, group=None):
     )
 
 
-def markdown_view(markdown):
+def markdown_view(markdown, body):
+    images = re.compile(r"^!\[.*\]\(https://[^)]+/figs/png/([a-z0-9-]+)\.png\)$", re.M)
+    names = images.findall(markdown)
+    require(names == re.findall(r'<svg data-figure="([^"]+)"', body),
+            "Markdown images do not match the page figures")
+    source = images.sub(r'<span class="md-ref" data-image="\1">\g<0></span>', html.escape(markdown, quote=False))
+    toggle = (
+        '<button type="button" class="md-embed">Copy with images</button>'
+        '<label class="md-images"><input type="checkbox" checked>Show figures</label>'
+    ) if names else ""
     return (
         '<div class="md-view" hidden>\n'
         '  <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button>'
-        '<span class="md-status" role="status"></span></div>\n'
-        f'  <pre class="md-source" tabindex="0">{html.escape(markdown, quote=False)}</pre>\n'
+        f'{toggle}<span class="md-status" role="status"></span></div>\n'
+        f'  <pre class="md-source" tabindex="0">{source}</pre>\n'
         "</div>\n\n"
-        f"<script>\n{VIEW_CONTROL}</script>\n"
     )
 
 
@@ -190,6 +227,21 @@ def document(title, description, font_links, css, body, nav, current, markdown=N
     """A complete document. `css` is the stylesheet and `body` is everything from
     `<div class="page">` on. `markdown` is the same page as Markdown, for the view that
     shows it as text to copy. `nav`, `current` and `group` are passed to `bar`."""
+    source = Path(__file__).resolve().parents[1] / "src"
+    def asset(name):
+        return (source / name).read_text(encoding="utf-8")
+
+    if current == INDEX:
+        behavior = asset("playback.js") + asset("compare.js")
+    else:
+        behavior = asset("reading.js")
+        if 'class="binding"' in body:
+            behavior = behavior.replace("/* YAML connections */", asset("bindings.js"))
+    diagrams = themes.marks_css(css)
+    css = css.removesuffix(diagrams)
+    if current == INDEX:
+        css += asset("playback.css")
+    view_script = asset("markdown.js") + VIEW_CONTROL if markdown else ""
     fonts = "".join(link + "\n" for link in font_links)
     plain = html.escape(description.replace("`", ""))
     return (
@@ -204,48 +256,30 @@ def document(title, description, font_links, css, body, nav, current, markdown=N
         f"{fonts}"
         f"<style>\n{RESET}</style>\n"
         f"<style>\n{css}</style>\n"
+        f'<style id="diagram-styles">\n{diagrams}</style>\n'
         f"<style>\n{CHROME}</style>\n"
         "</head>\n"
         "<body>\n"
         f"{bar(nav, current, markdown is not None, group)}\n"
         f"{body.rstrip()}\n\n"
-        f"{markdown_view(markdown) if markdown is not None else ''}"
-        f"<script>\n{THEME_CONTROL}</script>\n"
+        f"{markdown_view(markdown, body) if markdown is not None else ''}"
+        f"<script>\n{THEME_CONTROL}\n{view_script}\n{behavior}</script>\n"
         "</body>\n"
         "</html>\n"
     )
 
 
-def index_body(title, lede, sections):
-    """The list of pages by group. `sections` are (group label, description, entries),
-    and the entries are (file name, title, description)."""
-    def section(label, description, entries):
-        items = "\n".join(
-            '  <div class="prose">\n'
-            f'    <h3><a href="{href}">{html.escape(name)}</a></h3>\n'
-            f"    <p>{rich(text)}</p>\n"
-            "  </div>"
-            for href, name, text in entries
+def index_body(sections):
+    """The overview and a collapsible directory with the same groups as the navigation."""
+    groups = []
+    for label, entries in sections:
+        links = "\n".join(
+            f'<li><a href="{href}">{html.escape(name)}</a></li>' for href, name in entries
         )
-        return (
-            '<section class="pages">\n'
-            '  <div class="prose">\n'
-            f"    <h2>{html.escape(label)}</h2>\n"
-            f"    <p>{rich(description)}</p>\n"
-            "  </div>\n"
-            f"{items}\n"
-            "</section>\n\n"
-        )
-
-    return (
-        '<div class="page">\n\n'
-        '<header class="prose">\n'
-        f"  <h1>{html.escape(title)}</h1>\n"
-        f'  <p class="lede">{rich(lede)}</p>\n'
-        "</header>\n\n"
-        + "".join(section(*entry) for entry in sections)
-        + "</div>\n"
-    )
+        groups.append(f'<div><h3>{html.escape(label)}</h3><ul>{links}</ul></div>')
+    directory = '<div class="directory">' + "\n".join(groups) + '</div>'
+    overview = Path(__file__).resolve().parents[1] / "src" / "index.html"
+    return overview.read_text(encoding="utf-8").replace("<!-- topics -->", directory)
 
 
 def redirect(href, title):

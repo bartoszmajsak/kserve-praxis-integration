@@ -1,0 +1,91 @@
+<title>Acceptance tests</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Testing · Proposed criteria</div>
+  <h1>Migration acceptance tests</h1>
+  <p class="lede">Rehearse <a href="migration.html#cutover-and-rollback">cutover and rollback</a> through the deployed tenant Gateway. Verify which backend served each request, whether the client received the full response and what the subscription was charged.</p>
+</header>
+
+<section>
+  <div class="prose">
+    <h2>Before cutover</h2>
+    <p>Check every publication against the <a href="migration-adr.html#migration-goals">minimum guarantees</a> for cutover and recovery. Rehearse the procedure on the target platform before moving tenant traffic.</p>
+  </div>
+  <div class="tbl criteria"><table>
+    <thead><tr><th>Exercise</th><th>Pass criterion</th></tr></thead>
+    <tbody>
+      <tr><td>Routing</td><td>The tenant URL accepts the same model IDs and aliases in the request body. Requests retain their priority. Ambiguous names and unpublished models cannot select a backend. All legacy per-model clients have moved to the tenant URL.</td></tr>
+      <tr><td>Access</td><td>Authorized calls succeed. Reject missing credentials, unknown keys and unauthorized requests before inference. Test revocation and access across tenant boundaries.</td></tr>
+      <tr><td>Praxis replicas</td><td>Every serving replica applies the expected routing and policy after a rollout, policy change or scale-up. Missing or stale <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">runtime confirmation</a> blocks automatic cutover.</td></tr>
+      <tr><td>Endpoint picker and TLS</td><td>Praxis uses the same pool and endpoint picker. Verify worker identity separately. Certificate rotation succeeds. An untrusted issuer, wrong server name or unavailable picker cannot trigger unintended fallback.</td></tr>
+      <tr><td>External models</td><td>Each provider passes the <a href="external-models.html#provider-checks-before-promotion">provider checks</a> for credentials, TLS, request translation, streaming and revocation.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Cutover and recovery</h2>
+    <p>Test both directions with new and reused connections. Rehearse a live switch where supported. Test retirement in a verified maintenance window. Recovery, authorization, stream completion and accounting apply to both.</p>
+  </div>
+  <div class="tbl criteria"><table>
+    <thead><tr><th>Exercise</th><th>Pass criterion</th></tr></thead>
+    <tbody>
+      <tr><td>Live switch</td><td>Remove and restore model and API attachments under load. Authorized requests within quota continue to succeed. With a <a href="migration.html#listener-drain-decision">supported listener drain</a>, the longest permitted streams and delayed responses finish on their original path, including for other models on the listener.</td></tr>
+      <tr><td>Retirement authorization</td><td>Test the selected <a href="api.html#retirement-authorization">API design</a>. Option A needs no further tenant edit. For option B, wait for a second edit and verify its generation. In both, keep routes intact outside a verified window. Confirm that rollback cancels a pending retirement.</td></tr>
+      <tr><td>Maintenance window</td><td>Pause new requests on every affected path. Show that existing connections admit no new work and all responses and final charges complete before route changes. Verify access, routing and accounting before reopening. Measure the interruption against the agreed limit.</td></tr>
+      <tr><td>Praxis pause</td><td>For the <a href="migration.html#pausing-new-requests">proposed pause</a>, new inference requests receive HTTP 503 with <code>Retry-After</code> and incur no charge. Admitted requests finish. Verify that no production request reaches a direct backend during route changes, including after a restart or scale-up.</td></tr>
+      <tr><td>Drain deadline</td><td>Keep a stream active past the agreed cutoff. Cancel retirement before transfer, verify original limits and resume traffic without replaying or terminating the stream. Verify that the controller waits for a new maintenance window before retrying.</td></tr>
+      <tr><td>Recovery</td><td>Simulate failures before transfer, after accounting changes and after removal. Follow the documented recovery steps. Confirm routing, subscription limits and access on every Gateway replica before returning traffic. No inference request is replayed.</td></tr>
+      <tr><td>Stream completion</td><td>Verify the full response, final usage, the stream terminator where applicable and HTTP completion. An HTTP 200 alone is insufficient.</td></tr>
+      <tr><td>Token accounting</td><td>Each billable request incurs one charge, including late usage. Compare balances and expiry with the <a href="migration.html#token-limits-during-a-tenant-switch">agreed quota rules</a>. Any unapproved reset fails the test.</td></tr>
+      <tr><td>Unrelated traffic</td><td>The direct API route stays on the intended listener when present. Other tenants and ordinary ODH traffic remain unaffected.</td></tr>
+      <tr><td>Controller restart</td><td>Preserve the effective parent set, including unrelated Gateway parents. Losing or replaying an annotation cannot reverse the switch. Check repeated reversals with a new operation ID, a workload failure and a failed scheduler reconcile.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose">
+    <p>Record model and Gateway UIDs, listener, backend mapping, routing and policy revisions, enforcement results, usage, latency and drain times. Exclude credentials and payloads.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Single listener rehearsal</h2>
+    <p>Run with the shipped AGC filters, MaaS Gateway authorization, zero-token default, model limits, KServe, Kuadrant and Praxis with PPE. Use real subscriptions. These are proposed tests.</p>
+    <ol>
+      <li>Repeat with an exact, wildcard and hostless listener. Compare hostless direct routes with a host-specific and a hostless catch-all. Probe both model and API paths before, during and after attachment. Check unrelated hosts, stopped publications and active streams. Record listener updates and enforcement on each replica.</li>
+      <li>Compare deletion with temporary POST matches. Exercise paths with and without a trailing slash, header-only matches and the API. Check the selected backend and Kuadrant policy separately. Share one allowance across two models and exhaust it.</li>
+      <li>Keep sending requests during the maintenance pause. Verify that new production calls stop on reused and fresh connections. Reconcile every admitted request on both paths against final usage, including delayed reports to Limitador. Verify opening balances and expiry in PPE.</li>
+      <li>After the last model route disappears, keep the Gateway default in place. Test inference before and after removing the temporary match. Valid calls within quota must succeed. Exhausted and revoked subscriptions must remain denied. Compare charges on both systems, including the test subscription.</li>
+      <li>In a separate isolated experiment, retire the route under continuous load without a pause. Compare completed usage with both counters. Record every missing or duplicate charge and unexpected denial. This experiment evaluates future live retirement.</li>
+      <li>Remove one tenant parent from a multi-parent route, including the trailing entry. Then remove the last tenant route. Verify subscription selection, key issuance, catalog visibility and request priority. Check provider and API traffic independently.</li>
+      <li>Restart controllers during partial retirement. Edit an unrelated tenant field, revoke access and retry a concurrent status update. Confirm the operation ID survives, subsequent checks use current inputs and a partial switch reports no single active mode. Keep completed work and recheck actual parents. With a missing annotation, a new or recreated service must respect enrollment, including after a write through <code>v1alpha1</code>.</li>
+      <li>Withhold capability reports, expire isolation evidence and simulate stale policy replicas. Confirm that removal stops and restrictions still apply. Verify that the publication hold ends after cutover and that expiry of the rollback window alone changes no routes.</li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Comparing the two paths</h2>
+    <p>Use the same workers, Gateway, policy, resource budget and request mix. Include models with and without a picker. Verify identical routing, charges and stream completion before comparing performance.</p>
+    <ul>
+      <li><strong>Request overhead.</strong> Trace forwarding hops and external calls separately. Compare median, p95 and p99 time to first token, inter-token latency and throughput under the same load.</li>
+      <li><strong>Operational cost.</strong> Add a model and change its quota. Record which routes, filters and policies change. Count components and resource use during coexistence and after retirement, including the tenant proxy and shared counters.</li>
+    </ul>
+    <p>The <a href="https://praxis.fast/policy/v0.4.0/benchmarks/">PPE benchmarks</a> measure policy evaluation. The end-to-end effect of retaining Envoy and forwarding to Praxis still needs a matched comparison.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Available evidence</h2>
+    <p>The <a href="cutover.html#longer-drain-on-one-listener">spike on kind</a> showed why completion and accounting need separate checks. All four streams finished with a longer drain, yet the original counter disappeared before final usage arrived.</p>
+    <p>The <a href="testing.html">coverage audit</a> maps scenarios to existing tests at the revisions reviewed. The <a href="migration-adr.html#open-questions">migration ADR</a> tracks unresolved requirements, including subscription balances and expiry.</p>
+  </div>
+</section>
+</div>

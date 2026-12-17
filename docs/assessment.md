@@ -1,6 +1,6 @@
 # Assessment of the architecture
 
-Component map, repositories read 2026-12-05.
+Analysis, repositories reviewed 2026-12-05.
 
 The integration works, and where it fails it mostly fails by denying requests. Its weakness is how the components are connected: by names, labels, headers and filter positions that no API declares. That makes each component hard to change without breaking another, and the failures with the highest cost are the ones no status reports.
 
