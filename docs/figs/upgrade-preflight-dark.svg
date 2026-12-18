@@ -1,0 +1,163 @@
+<svg viewBox="0 0 1040 256" role="img" aria-label="The RHOAI Operator checks every AITenant. If one is blocked or unverified, keep both control planes on 3.6 and report corrections. When all qualify, upgrade all tenants to standalone Praxis automatically. ODH KServe reads the tenant claim and routing assignment." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="pf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="pf-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+<filter id="pf-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+<symbol id="pf-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pf-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+<symbol id="pf-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+<symbol id="pf-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+<symbol id="pf-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+<symbol id="pf-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+<symbol id="pf-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+<symbol id="pf-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+<symbol id="pf-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+<symbol id="pf-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+</defs>
+<style>
+.d-tile { fill: #161d25; }
+.d-tile-b { fill: none; stroke: #6b7a8b; stroke-width: 1.2; }
+.d-tile-b.gw { stroke: #78aef0; stroke-width: 1.6; }
+.d-tile-b.px { stroke: #4ecba6; stroke-width: 1.6; }
+.d-tile-b.warn { stroke: #ff8a80; stroke-width: 1.6; }
+.d-head { fill: #202a35; }
+.d-head.gw { fill: #23303f; }
+.d-head.px { fill: #1d3436; }
+.d-head.warn { fill: #342b31; }
+.d-kind { fill: #e5eaf0; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12.5px; font-weight: 600; }
+.d-kind.gw { fill: #78aef0; } .d-kind.px { fill: #4ecba6; } .d-kind.warn { fill: #ff8a80; }
+.d-own { fill: #9ba8b6; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; }
+.d-ico { color: #9ba8b6; }
+.d-ico.gw { color: #78aef0; } .d-ico.px { color: #4ecba6; } .d-ico.warn { color: #ff8a80; }
+.d-grp { fill: #1b232b; stroke: #6b7a8b; stroke-width: 1.2; stroke-dasharray: 7 4; }
+.d-grp.gw { fill: #1a2531; stroke: #78aef0; }
+.d-grp.px { fill: #17272b; stroke: #4ecba6; }
+.d-tab { fill: #6b7a8b; } .d-tab.gw { fill: #78aef0; } .d-tab.px { fill: #4ecba6; }
+.d-tabt { fill: #161d25; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; font-weight: 600; }
+.d-pill { fill: #161d25; stroke: #2a3541; stroke-width: 1; }
+.d-pill.warn { stroke: #ff8a80; } .d-pill.px { stroke: #4ecba6; }
+.d-pillt { fill: #9ba8b6; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 10.5px; font-weight: 500; }
+.d-pillt.warn { fill: #ff8a80; } .d-pillt.px { fill: #4ecba6; }
+.d-t { fill: #e5eaf0; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 13px; font-weight: 600; }
+.d-s { fill: #9ba8b6; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; }
+.d-moved { fill: #ff8a80; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11.5px; font-weight: 600; }
+.d-title { font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; }
+.d-title.gw { fill: #78aef0; } .d-title.px { fill: #4ecba6; } .d-title.warn { fill: #ff8a80; }
+.d-edge { stroke: #e5eaf0; stroke-width: 1.3; fill: none; }
+.d-edge.warn { stroke: #ff8a80; stroke-width: 2; }
+.d-edge.px { stroke: #4ecba6; stroke-width: 2; }
+.d-edge.dash { stroke-dasharray: 5 4; }
+.d-ah { fill: #e5eaf0; } .d-ah.warn { fill: #ff8a80; } .d-ah.px { fill: #4ecba6; }
+.d-rule { stroke: #2a3541; stroke-width: 1; }
+.d-legend { fill: #161d25; stroke: #2a3541; stroke-width: 1; }
+.d-lg { fill: #9ba8b6; font-family: 'Inter','Helvetica Neue',Arial,sans-serif; font-size: 11px; }
+.d-tile-b.ks { stroke: #78aef0; stroke-width: 1.6; }
+.d-tile-b.maas { stroke: #4ecba6; stroke-width: 1.6; }
+.d-tile-b.gc { stroke: #b79cf2; stroke-width: 1.6; }
+.d-tile-b.agc { stroke: #e0b040; stroke-width: 1.6; }
+.d-head.ks { fill: #23303f; }
+.d-head.maas { fill: #1d3436; }
+.d-head.gc { fill: #2b2e40; }
+.d-head.agc { fill: #343329; }
+.d-kind.ks { fill: #78aef0; } .d-kind.maas { fill: #4ecba6; }
+.d-kind.gc { fill: #b79cf2; } .d-kind.agc { fill: #e0b040; }
+.d-pill.maas { stroke: #4ecba6; }
+.d-pillt.maas { fill: #4ecba6; }
+.d-edge.maas { stroke: #4ecba6; stroke-width: 2; }
+.d-ah.maas { fill: #4ecba6; }
+.d-rail { stroke: #6b7a8b; stroke-width: 1.5; fill: none; }
+.d-rail.warn { stroke: #ff8a80; stroke-width: 2; }
+.d-title { fill: #e5eaf0; }
+.d-tile-b.now { stroke: #78aef0; stroke-width: 1.6; }
+.d-head.now { fill: #23303f; }
+.d-kind.now, .d-title.now, .d-pillt.now, .d-tab.now, .d-ah.now { fill: #78aef0; }
+.d-ico.now { color: #78aef0; }
+.d-grp.now { fill: #1a2531; stroke: #78aef0; }
+.d-pill.now { stroke: #78aef0; }
+.d-edge.now, .d-rail.now { stroke: #78aef0; stroke-width: 2; }
+.d-tile-b.next { stroke: #4ecba6; stroke-width: 1.6; }
+.d-head.next { fill: #1d3436; }
+.d-kind.next, .d-title.next, .d-pillt.next, .d-tab.next, .d-ah.next { fill: #4ecba6; }
+.d-ico.next { color: #4ecba6; }
+.d-grp.next { fill: #17272b; stroke: #4ecba6; }
+.d-pill.next { stroke: #4ecba6; }
+.d-edge.next, .d-rail.next { stroke: #4ecba6; stroke-width: 2; }
+.d-tile-b.w1 { stroke: #78aef0; stroke-width: 1.6; }
+.d-head.w1 { fill: #23303f; }
+.d-kind.w1, .d-title.w1, .d-pillt.w1, .d-tab.w1, .d-ah.w1 { fill: #78aef0; }
+.d-ico.w1 { color: #78aef0; }
+.d-grp.w1 { fill: #1a2531; stroke: #78aef0; }
+.d-pill.w1 { stroke: #78aef0; }
+.d-edge.w1, .d-rail.w1 { stroke: #78aef0; stroke-width: 2; }
+.d-tile-b.w2 { stroke: #4ecba6; stroke-width: 1.6; }
+.d-head.w2 { fill: #1d3436; }
+.d-kind.w2, .d-title.w2, .d-pillt.w2, .d-tab.w2, .d-ah.w2 { fill: #4ecba6; }
+.d-ico.w2 { color: #4ecba6; }
+.d-grp.w2 { fill: #17272b; stroke: #4ecba6; }
+.d-pill.w2 { stroke: #4ecba6; }
+.d-edge.w2, .d-rail.w2 { stroke: #4ecba6; stroke-width: 2; }
+.d-tile-b.w3 { stroke: #e0b040; stroke-width: 1.6; }
+.d-head.w3 { fill: #303029; }
+.d-kind.w3, .d-title.w3, .d-pillt.w3, .d-tab.w3, .d-ah.w3 { fill: #e0b040; }
+.d-ico.w3 { color: #e0b040; }
+.d-grp.w3 { fill: #222523; stroke: #e0b040; }
+.d-pill.w3 { stroke: #e0b040; }
+.d-edge.w3, .d-rail.w3 { stroke: #e0b040; stroke-width: 2; }
+.d-tile-b.w4 { stroke: #b79cf2; stroke-width: 1.6; }
+.d-head.w4 { fill: #2e3044; }
+.d-kind.w4, .d-title.w4, .d-pillt.w4, .d-tab.w4, .d-ah.w4 { fill: #b79cf2; }
+.d-ico.w4 { color: #b79cf2; }
+.d-grp.w4 { fill: #1f2331; stroke: #b79cf2; }
+.d-pill.w4 { stroke: #b79cf2; }
+.d-edge.w4, .d-rail.w4 { stroke: #b79cf2; stroke-width: 2; }
+.d-track { fill:#2a3541; }
+</style>
+<rect width="1040" height="256" fill="#0d1117"/>
+<polyline class="d-edge warn" points="252,86 328.0,86 328.0,52.0 404,52.0" marker-end="url(#pf-ah-warn)"/>
+<polyline class="d-edge next" points="252,118 328.0,118 328.0,152.0 404,152.0" marker-end="url(#pf-ah-next)"/>
+<polyline class="d-edge warn" points="677,52.0 749,52.0" marker-end="url(#pf-ah-warn)"/>
+<polyline class="d-edge next" points="677,152.0 749,152.0" marker-end="url(#pf-ah-next)"/>
+<line class="d-rule" x1="16" y1="208" x2="1024" y2="208"/>
+<rect class="d-tile" x="16" y="66" width="236" height="72" rx="8" filter="url(#pf-sh)"/>
+<path class="d-head " d="M16.6 90V74Q16.6 66.6 24 66.6H244Q251.4 66.6 251.4 74V90Z"/>
+<rect class="d-tile-b " x="16" y="66" width="236" height="72" rx="8"/>
+<text class="d-kind " x="28" y="82.5">RHOAI Operator</text>
+<text class="d-s" x="28" y="108">Check every AITenant</text>
+<text class="d-s" x="28" y="124">before replacing controllers</text>
+<rect class="d-tile" x="404" y="16" width="273" height="72" rx="8" filter="url(#pf-sh)"/>
+<path class="d-head warn" d="M404.6 40V24Q404.6 16.6 412 16.6H669Q676.4 16.6 676.4 24V40Z"/>
+<rect class="d-tile-b warn" x="404" y="16" width="273" height="72" rx="8"/>
+<text class="d-kind warn" x="416" y="32.5">Stay on 3.6</text>
+<text class="d-s" x="416" y="58">Keep MaaS and AI Gateway running</text>
+<text class="d-s" x="416" y="74">Continue serving every tenant</text>
+<rect class="d-tile" x="749" y="16" width="275" height="72" rx="8" filter="url(#pf-sh)"/>
+<path class="d-head warn" d="M749.6 40V24Q749.6 16.6 757 16.6H1016Q1023.4 16.6 1023.4 24V40Z"/>
+<rect class="d-tile-b warn" x="749" y="16" width="275" height="72" rx="8"/>
+<text class="d-kind warn" x="761" y="32.5">Report blockers</text>
+<text class="d-s" x="761" y="58">Identify each tenant and resource</text>
+<text class="d-s" x="761" y="74">Recheck after corrections</text>
+<rect class="d-tile" x="404" y="116" width="273" height="72" rx="8" filter="url(#pf-sh)"/>
+<path class="d-head next" d="M404.6 140V124Q404.6 116.6 412 116.6H669Q676.4 116.6 676.4 124V140Z"/>
+<rect class="d-tile-b next" x="404" y="116" width="273" height="72" rx="8"/>
+<text class="d-kind next" x="416" y="132.5">Prepare all tenants</text>
+<text class="d-s" x="416" y="158">Upgrade MaaS and AI Gateway</text>
+<text class="d-s" x="416" y="174">Verify Praxis on every replica</text>
+<rect class="d-tile" x="749" y="116" width="275" height="72" rx="8" filter="url(#pf-sh)"/>
+<path class="d-head next" d="M749.6 140V124Q749.6 116.6 757 116.6H1016Q1023.4 116.6 1023.4 124V140Z"/>
+<rect class="d-tile-b next" x="749" y="116" width="275" height="72" rx="8"/>
+<text class="d-kind next" x="761" y="132.5">Switch traffic</text>
+<text class="d-s" x="761" y="158">Route new requests to Praxis</text>
+<text class="d-s" x="761" y="174">Drain 3.6 requests and record usage</text>
+<rect class="d-pill warn" x="288.0" y="60.0" width="80" height="18" rx="9"/>
+<text class="d-pillt warn" x="328.0" y="72.6" text-anchor="middle">Any blocked</text>
+<rect class="d-pill next" x="285.5" y="126.0" width="85" height="18" rx="9"/>
+<text class="d-pillt next" x="328.0" y="138.6" text-anchor="middle">All eligible</text>
+<text class="d-title w1" x="16" y="236">KSERVE   /   INDEPENDENT UPGRADE</text>
+<text class="d-s" x="404" y="236" text-anchor="start">ODH KServe keeps direct routes on a 3.6 hold and reads tenant status for delegation.</text>
+</svg>

@@ -265,7 +265,7 @@ Some tests of the MaaS e2e suite are described as excluded by the run script. Th
 
 ### Migration scenarios
 
-The original audit identified seven migration scenarios. Four had no test in the reviewed suites. The [proposed procedure](migration.md) also requires checking policy isolation and stream completion during both removal and restoration.
+The original audit identified seven migration scenarios, including rollback with both paths installed. Four had no test in the reviewed suites. The proposed 3.7 [acceptance tests](acceptance.md#upgrade-and-recovery) cover the cluster-wide hold, the automatic upgrade and recovery on Praxis. The [procedure](migration.md) also requires checking policy isolation and stream completion before removing routes.
 
 | Scenario | Expected behaviour | Test today |
 |---|---|---|
@@ -361,7 +361,7 @@ Most scenarios that `opendatahub-tests` tests are also tested by the MaaS e2e su
 
 ## Limitations at the audited revisions
 
-The table records dependencies at the time of the audit. The [later controller test](cutover.md#controller-rehearsal) exercised deployment and policy changes. It did not verify the full MaaS subscription lifecycle.
+The table records dependencies at the time of the audit. The [later controller test](cutover.md#controller-rehearsal) exercised deployment and policy changes. It did not verify the full MaaS subscription lifecycle. See the [updated policy assessment](policy-parity.md#token-accounting) for model limits, header matching and Redis support.
 
 | Limitation | Scenarios that cannot be tested | State |
 |---|---|---|

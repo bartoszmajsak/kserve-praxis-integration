@@ -10,6 +10,8 @@ A longer Envoy drain let 95-second streams finish during a route change. The dir
 | Route deletion · 120 s drain | 4 of 4 finished | Every stream delivered usage, `[DONE]` and a complete HTTP response. |
 | Rollback · both settings | New quota window | The direct counter restarted before the previous hour expired. |
 
+**Scope.** The rollback experiments kept both data planes available. The [3.7 upgrade proposal](migration-adr.md#decision) requires recovery on Praxis once the upgrade starts.
+
 ## Longer drain on one listener
 
 One Gateway served the same hostname and HTTPS port on two Envoys. Each had two streams open, one for `llama` and one for `orca`. Removing the direct `llama` route sent new calls to the Praxis catch-all. `orca` stayed direct.
@@ -30,6 +32,12 @@ Each removal or restoration changed the shared Kuadrant rule set. Both Envoys dr
 
 Upstream Istio 1.32.1 on kind ran shipped AGC filters, stock Kuadrant, standalone Praxis and the PPE token quota plugin. The test used HTTP/1.1, synthetic workers and separate route limits. It excluded shared subscriptions and Gateway authorization. [Choose a supported drain](migration.md#listener-drain-decision) from the enforced request lifetime. The 120-second setting was experimental.
 
+## Gateway-level Kuadrant policies
+
+With an `AuthPolicy` and a `TokenRateLimitPolicy` on the Gateway, attaching the forwarding route and detaching a model route each changed the Kuadrant Wasm configuration on both Envoy replicas. At the default 45-second drain, 0 of 4 active 65-second streams finished in each test. The tests used Istio 1.32.1, Kuadrant 1.5.5 and Service backends.
+
+With Kuadrant 1.6.2, adding a POST match interrupted all four streams with the Gateway policies in place. Without those policies, all four finished. Changing only the `backendRef` left the listener unchanged and all four streams finished in each direction.
+
 ## Single listener fallback
 
 In the earlier 65-second test at the default 45-second drain, the direct routes matched the exact chat path and model header. The Praxis route matched `PathPrefix /`. A separate, more specific POST match let the operator switch traffic before retiring the direct route.
@@ -43,7 +51,7 @@ In the earlier 65-second test at the default 45-second drain, the direct routes 
 
 **Switching first.** The POST match kept the listener intact, but Kuadrant still matched the path and model. Two six-token Praxis calls reduced the direct balance from 988 to 976. The longer-drain run reproduced this debit. Retiring the old route then changed the listener.
 
-**Optional rollback.** Withdrawing the POST match preserved all four streams. Recreating a deleted route interrupted all four at the 45-second drain.
+**Rollback experiment.** Withdrawing the POST match preserved all four streams. Recreating a deleted route interrupted all four at the 45-second drain.
 
 ## Policy selection on one listener
 
@@ -199,7 +207,7 @@ The Istio 1.32.1 control varied only picker placement. Each batch ran after list
 Responses traverse the filters in reverse. With the MaaS order, the picker processes the response before Kuadrant accounts for usage. Every group recorded 16 picker calls, 16 worker calls and 96 charged tokens. The precise cause of the earlier stall remains open.
 
 > [!WARNING]
-> **Preserve picker placement during rollback.** Verify filter order on every replica and check picker calls, charges and full HTTP completion under concurrency.
+> **Check picker placement on 3.6.** Verify filter order on every replica and check picker calls, charges and full HTTP completion under concurrency.
 
 ### Earlier single-replica test
 
@@ -270,7 +278,7 @@ These samples exclude the first second of each observation window and management
 An independent test used 8443 for the candidate on a fresh cluster. All eight 96-second streams completed without a change. All eight stopped about 45 seconds after detachment, missing the final event. Four active control streams on the original listener stopped too.
 
 > [!WARNING]
-> **Keep the retirement check separate.** Use a second listener for test traffic only if access is restricted to test clients. If the platform cannot keep the new path clear of the affected proxies, retain the protected direct routes until a safe window. Check management traffic and other tenants on those pods too.
+> **Check shared listeners.** Restrict the second listener to test clients. Identify all traffic on the affected proxies before changing filters or retiring routes.
 
 ### What the comparison covers
 
@@ -400,11 +408,11 @@ The last probe started at 4.197 s. Eight streams broke between 49.386 and 49.390
 
 ## What to validate before cutover
 
-Rehearse the [single listener fallback](#single-listener-fallback) on the target platform using its [supported drain bound](migration.md#listener-drain-decision). Include delayed first bytes, HTTP/2 streams on reused connections and the longest permitted requests. Test removal and rollback with real subscription balances.
+Rehearse the [upgrade sequence](migration.md#upgrade-sequence) with real subscription balances. Include delayed first bytes, HTTP/2 streams on reused connections and the longest permitted requests. Test a blocked preflight on 3.6 and recovery on Praxis after migration starts.
 
-- **Route ownership.** KServe emits separate exact paths with and without the trailing slash. AGC also matches trusted provider headers after translation. Inventory aliases, rewrites, publisher paths, methods and domains. Reject conflicting writes before activation and throughout the rollback window.
+- **Route ownership.** KServe emits separate exact paths with and without the trailing slash. AGC also matches trusted provider headers after translation. Inventory aliases, rewrites, publisher paths, methods and domains. Check for conflicting route writes during delegation and after cleanup.
 - **Policy.** Prove that the real request processor selects the intended route after rewriting. Check Kuadrant and Praxis authorization, rate limits and accounting on each path. Avoid a second picker call, duplicate charges and bypasses. Verify the management API, unrelated tenants and revoked models.
-- **Observation.** Treat a single route edit as a change applied independently by each replica. Check every replica, including new ones. Report a split until all agree. Keep both paths protected until the [retirement checks](migration.md) pass.
+- **Observation.** Each replica can apply the same edit at a different time. Check every replica, including new ones. Keep traffic isolated until the [final checks](migration.md#recovery-on-praxis) pass.
 
 ### Scope of the single-listener test
 
@@ -463,11 +471,11 @@ In a separate short-request run, fresh connections and the HTTP selector had rea
 The [drain walkthrough](migration.md) follows a single HTTP/2 connection through the switch. Before retiring the old path, prove it can receive no new work on either protocol. Then wait for outstanding calls and usage accounting to finish. A quiet moment, a changed Service and a fresh-connection probe can all coexist with a reusable old connection.
 
 - With an HTTP-aware selector, repeat the test across every serving replica, including parallel streams on the same connection. Verify error rates, latency, enforcement and billing against the tenant baseline.
-- With a transport-level selector, require verified graceful connection retirement that preserves long requests and prevents new work on old connections. Keep both paths protected while that is uncertain. A time limit alone cannot prove drain.
-- Repeat with production filter changes, real Praxis, EPP selection, external provider TLS, token accounting, scale-up and rollback. Test access withdrawal while both paths are live.
+- With a transport-level selector, verify graceful connection retirement. Preserve active responses and prevent new work on old connections. A time limit alone cannot prove drain.
+- Repeat with production filter changes, real Praxis, EPP selection, external provider TLS, token accounting, scale-up and recovery. Test access withdrawal during the upgrade.
 
 ### Scope of the earlier port switch test
 
 One kind node on Kubernetes 1.36.1, Istio 1.30.5, Gateway API 1.5.1 and one Envoy pod per Gateway. The client verified TLS and protocol, response identity, the entire expected byte sequence, stream terminator and first-byte timing. It recorded the socket on each request. Synthetic backends identify the path. There was no production load balancer, OpenShift router, policy engine, picker or real model.
 
-The spike demonstrates a viable listener transition under these conditions. It cannot establish zero downtime for an integrated rollout. See the [operator guide](migration.md) for the promotion and rollback checks.
+The spike demonstrates a viable listener transition under these conditions. It cannot establish zero downtime for an integrated rollout. See the [operator guide](migration.md) for the upgrade and recovery checks.

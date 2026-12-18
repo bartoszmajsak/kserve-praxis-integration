@@ -152,19 +152,19 @@
       output.className='stage-output';
       output.setAttribute('role','status');
       const states = [
-        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
-        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
-        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+        ['3.6 routes', 'Limitador', 'Serving', 'Model reference', 'direct-route'],
+        ['3.6 or Praxis by replica', 'Charge on the original path', 'Detaching', 'Delegation', 'delegation'],
+        ['Praxis', 'PPE with Redis', 'Removed', 'Forwarding route', 'forwarding-route']
       ];
       function report(stage){
         output.classList.toggle('stage-readout', stage>=0);
         output.replaceChildren();
         if (stage<0) {
-          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          output.textContent='Select a stage to see who routes new requests and charges for inference.';
           return;
         }
         const state=states[stage];
-        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+        ['New requests','Inference quota','Direct routes','Related YAML'].forEach((label,i)=>{
           const field=document.createElement('span');
           field.textContent=label;
           const value=document.createElement(i===3?'a':'strong');
@@ -177,7 +177,7 @@
       const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
       function selectStage(choice) {
         const stage = choice-1;
-        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        const active = stage===0 ? [0] : stage===2 ? [1] : [0,1];
         [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
         overview.querySelectorAll('[data-step]').forEach(box=>{
           box.classList.toggle('focused-step',+box.dataset.step===stage);
@@ -185,19 +185,11 @@
         });
         overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
           const current = Number(box.dataset.branch ?? box.dataset.path);
-          box.classList.toggle('offline-path',route>=0 && current!==route);
-          box.classList.toggle('public-path',route>=0 && current===route);
+          box.classList.toggle('offline-path',!active.includes(current));
+          box.classList.toggle('public-path',stage>=0 && active.includes(current));
         });
-        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
-          path.style.visibility=stage===2?'hidden':'';
-        });
-        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
-          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
-          const removed=['Retired','','Routes removed','Isolate to restore'];
-          labels.forEach((label,i)=>{
-            if(!label.dataset.original) label.dataset.original=label.textContent;
-            label.textContent=stage===2?removed[i]:label.dataset.original;
-          });
+        overview.querySelectorAll('[data-path]').forEach(path=>{
+          path.style.visibility=active.includes(Number(path.dataset.path)) ? '' : 'hidden';
         });
         cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
         report(stage);

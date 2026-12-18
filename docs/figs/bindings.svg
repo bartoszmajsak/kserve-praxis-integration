@@ -1,4 +1,4 @@
-<svg viewBox="0 0 1040 662" role="img" aria-label="Each MaaSModelRef names a local model and tenant acme. The tenant claims Gateway acme-gw. KServe selects serve, and AGC resolves the external model&#x27;s Gateway to the same direct listener. The forwarding HTTPRoute also selects serve. During maintenance AGC verifies isolation and accounting before KServe retires the direct attachments." xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1040 662" role="img" aria-label="Each MaaSModelRef names a local model and tenant acme. The tenant claims Gateway acme-gw. The service names the Gateway. AGC resolves the provider attachment on the same Gateway. MaaS reports the Gateway claim. After verification AGC sets dataPlane.mode to Praxis on AITenant. ODH KServe detaches matching parents." xmlns="http://www.w3.org/2000/svg">
 <defs>
 <marker id="binding-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
 <marker id="binding-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -142,7 +142,7 @@
 <polyline class="d-edge next" points="654,441.0 758,441.0" marker-end="url(#binding-ah-next)"/>
 </g>
 <line class="d-rule" x1="14" y1="500" x2="1026" y2="500"/>
-<g data-refs="tenant handoff">
+<g data-refs="handoff">
 <polyline class="d-edge w3 dash" points="282,562.0 386,562.0" marker-end="url(#binding-ah-w3)"/>
 </g>
 <g data-refs="handoff">
@@ -164,7 +164,7 @@
 <text class="d-kind " x="398" y="38.5">AITenant</text>
 <text class="d-own" x="644" y="38" text-anchor="end">Admin</text>
 <text class="d-s" x="398" y="64">ai-tenants/acme</text>
-<text class="d-s" x="398" y="80">Claims the tenant Gateway</text>
+<text class="d-s" x="398" y="80">Requests the tenant Gateway</text>
 </g>
 <g data-ref="gateway">
 <rect class="d-tile" x="758" y="22" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
@@ -179,7 +179,7 @@
 <text class="d-pillt " x="334.0" y="61.6" text-anchor="middle">tenantRef</text>
 <rect class="d-pill " x="677.5" y="49.0" width="57" height="18" rx="9"/>
 <text class="d-pillt " x="706.0" y="61.6" text-anchor="middle">gateway</text>
-<text class="d-title now" x="14" y="150">DIRECT ATTACHMENTS</text>
+<text class="d-title now" x="14" y="150">3.6   DIRECT ATTACHMENTS</text>
 <text class="d-title " x="758" y="150">ONE LISTENER ON ACME-GW</text>
 <g data-ref="local">
 <rect class="d-tile" x="14" y="167" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
@@ -188,7 +188,7 @@
 <text class="d-kind now" x="26" y="183.5">LLMInferenceService</text>
 <text class="d-own" x="272" y="183" text-anchor="end">Owner</text>
 <text class="d-s" x="26" y="209">research/llama</text>
-<text class="d-s" x="26" y="225">Names acme-gw and serve</text>
+<text class="d-s" x="26" y="225">References acme-gw</text>
 </g>
 <g data-ref="serve">
 <rect class="d-tile" x="758" y="167" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
@@ -199,8 +199,8 @@
 <text class="d-s" x="770" y="209">Specific model routes</text>
 <text class="d-s" x="770" y="225">Win over the catch-all</text>
 </g>
-<rect class="d-pill now" x="399.0" y="194.0" width="242" height="18" rx="9"/>
-<text class="d-pillt now" x="520.0" y="206.6" text-anchor="middle">router.gateway.refs · sectionName: serve</text>
+<rect class="d-pill now" x="430.0" y="194.0" width="180" height="18" rx="9"/>
+<text class="d-pillt now" x="520.0" y="206.6" text-anchor="middle">router.gateway.refs · acme-gw</text>
 <g data-ref="external">
 <rect class="d-tile" x="14" y="277" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
 <path class="d-head now" d="M14.6 301V285Q14.6 277.6 22 277.6H274Q281.4 277.6 281.4 285V301Z"/>
@@ -216,14 +216,14 @@
 <rect class="d-tile-b now" x="386" y="277" width="268" height="72" rx="8"/>
 <text class="d-kind now" x="398" y="293.5">Provider HTTPRoute</text>
 <text class="d-own" x="644" y="293" text-anchor="end">AGC</text>
-<text class="d-s" x="398" y="319">AGC verifies the listener</text>
-<text class="d-s" x="398" y="335">and pins its direct route</text>
+<text class="d-s" x="398" y="319">Direct route for orca</text>
+<text class="d-s" x="398" y="335">on the tenant Gateway</text>
 </g>
 <rect class="d-pill now" x="294.0" y="304.0" width="80" height="18" rx="9"/>
 <text class="d-pillt now" x="334.0" y="316.6" text-anchor="middle">gatewayRefs</text>
 <rect class="d-pill now" x="682.0" y="258.5" width="46" height="18" rx="9"/>
 <text class="d-pillt now" x="705" y="271.1" text-anchor="middle">serve</text>
-<text class="d-title next" x="14" y="388">PRAXIS FALLBACK</text>
+<text class="d-title next" x="14" y="388">3.7   PRAXIS CATCH-ALL</text>
 <g data-ref="forward">
 <rect class="d-tile" x="14" y="405" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
 <path class="d-head next" d="M14.6 429V413Q14.6 405.6 22 405.6H274Q281.4 405.6 281.4 413V429Z"/>
@@ -255,37 +255,36 @@
 <text class="d-pillt next" x="334.0" y="444.6" text-anchor="middle">backendRefs</text>
 <rect class="d-pill next" x="669.0" y="432.0" width="74" height="18" rx="9"/>
 <text class="d-pillt next" x="706.0" y="444.6" text-anchor="middle">parentRefs</text>
-<g data-ref="tenant">
+<g data-ref="handoff">
 <rect class="d-tile" x="14" y="526" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
 <path class="d-head w3" d="M14.6 550V534Q14.6 526.6 22 526.6H274Q281.4 526.6 281.4 534V550Z"/>
 <rect class="d-tile-b w3" x="14" y="526" width="268" height="72" rx="8"/>
-<text class="d-kind w3" x="26" y="542.5">AITenant</text>
-<text class="d-own" x="272" y="542" text-anchor="end">Admin</text>
-<text class="d-s" x="26" y="568">Set spec.dataPlane.mode</text>
-<text class="d-s" x="26" y="584">to PraxisStandalone</text>
+<text class="d-kind w3" x="26" y="542.5">Before delegation</text>
+<text class="d-own" x="272" y="542" text-anchor="end">AGC</text>
+<text class="d-s" x="26" y="568">Check the forwarding path,</text>
+<text class="d-s" x="26" y="584">loaded policy and isolation</text>
 </g>
 <g data-ref="handoff">
 <rect class="d-tile" x="386" y="526" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
 <path class="d-head w3" d="M386.6 550V534Q386.6 526.6 394 526.6H646Q653.4 526.6 653.4 534V550Z"/>
 <rect class="d-tile-b w3" x="386" y="526" width="268" height="72" rx="8"/>
-<text class="d-kind w3" x="398" y="542.5">Annotate Gateway</text>
-<text class="d-own" x="644" y="542" text-anchor="end">AGC</text>
-<text class="d-s" x="398" y="568">During verified maintenance</text>
-<text class="d-s" x="398" y="584">After accounting transfer</text>
+<text class="d-kind w3" x="398" y="542.5">AITenant status</text>
+<text class="d-s" x="398" y="568">MaaS · GatewayClaimed is true</text>
+<text class="d-s" x="398" y="584">AGC · dataPlane.mode: Praxis</text>
 </g>
 <g data-ref="handoff">
 <rect class="d-tile" x="758" y="526" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
 <path class="d-head w3" d="M758.6 550V534Q758.6 526.6 766 526.6H1018Q1025.4 526.6 1025.4 534V550Z"/>
 <rect class="d-tile-b w3" x="758" y="526" width="268" height="72" rx="8"/>
-<text class="d-kind w3" x="770" y="542.5">Delegate routing</text>
-<text class="d-own" x="1016" y="542" text-anchor="end">KServe</text>
-<text class="d-s" x="770" y="568">Stop creating the direct route</text>
+<text class="d-kind w3" x="770" y="542.5">Model route</text>
+<text class="d-own" x="1016" y="542" text-anchor="end">ODH KServe</text>
+<text class="d-s" x="770" y="568">Detach the matching parent</text>
 <text class="d-s" x="770" y="584">Keep the pool and picker</text>
 </g>
-<rect class="d-pill w3" x="314.0" y="553.0" width="40" height="18" rx="9"/>
-<text class="d-pillt w3" x="334.0" y="565.6" text-anchor="middle">mode</text>
-<rect class="d-pill w3" x="672.0" y="553.0" width="68" height="18" rx="9"/>
-<text class="d-pillt w3" x="706.0" y="565.6" text-anchor="middle">delegated</text>
+<rect class="d-pill w3" x="294.0" y="553.0" width="80" height="18" rx="9"/>
+<text class="d-pillt w3" x="334.0" y="565.6" text-anchor="middle">checks pass</text>
+<rect class="d-pill w3" x="669.0" y="553.0" width="74" height="18" rx="9"/>
+<text class="d-pillt w3" x="706.0" y="565.6" text-anchor="middle">assignment</text>
 <rect class="d-legend" x="16" y="618" width="1008" height="32" rx="8"/>
 <rect class="d-tile" x="32" y="628.0" width="18" height="12" rx="3"/>
 <rect class="d-tile-b now" x="32" y="628.0" width="18" height="12" rx="3"/>

@@ -64,20 +64,21 @@ class Page(NamedTuple):
 PAGES = (
     Page("decision", "The approved publication API, backend discovery and controller responsibilities.", DECISION),
     Page("alternatives", "Other integration options and the resources each controller would own.", DECISION),
-    Page("migration-adr", "Proposed decision, alternatives and unresolved production requirements.", MIGRATION),
-    Page("walkthrough", "Follow a tenant from its Gateway claim to the routing change. Explore the YAML references.", MIGRATION),
-    Page("api", "Tenant intent, Gateway delegation, status conditions and alternatives for shared Gateways.", MIGRATION),
+    Page("migration-adr", "Cluster preflight, automatic upgrade to 3.7 and recovery on Praxis.", MIGRATION),
+    Page("walkthrough", "Follow a tenant through preparation, route delegation and cleanup. Explore the YAML references.", MIGRATION),
+    Page("api", "Existing Gateway claims, proposed delegation and readiness evidence.", MIGRATION),
     Page("flows", "Model and API requests, controller reconciliation, watches and recovery.", MIGRATION),
-    Page("migration", "Rehearsal, listener drain, accounting and rollback for operators.", MIGRATION),
+    Page("migration", "Preflight, listener drain, quota transfer and recovery for operators.", MIGRATION),
     Page("external-models", "Provider routing, credentials, admission and checks for mixed tenants.", MIGRATION),
     Page("context", "Why standalone Praxis, how the request path changes and what the Gateway API Inference Extension still provides.", ANALYSIS),
+    Page("policy-parity", "What PPE supports, what Praxis still needs and how MaaS verifies access and token balances.", ANALYSIS),
     Page("modes", "How Gateway API, Envoy external processing and standalone Praxis route requests.", ANALYSIS),
     Page("components", "Controllers and servers, their installation and failure behaviour.", ANALYSIS),
     Page("resources", "Which controllers read, write and watch each resource.", ANALYSIS),
     Page("features", "Settings and limitations across KServe, MaaS and AGC.", ANALYSIS),
     Page("code-map", "Repository entry points and call sequences at the revisions reviewed.", ANALYSIS),
     Page("assessment", "Shared ownership, implicit dependencies and possible improvements.", ANALYSIS),
-    Page("acceptance", "Proposed checks for tenant cutover, route retirement and rollback on the target platform.", TESTING),
+    Page("acceptance", "Preflight blockers, version compatibility, upgrade and recovery on Praxis.", TESTING),
     Page("cutover", "Measured stream completion, policy reloads, counter changes and test limitations.", TESTING),
     Page("testing", "Historical audit of MaaS test scenarios and gaps in the end-to-end suites.", TESTING),
 )
@@ -191,17 +192,28 @@ def render():
         for group in groups
     ]
 
+    def build_figures(page_name, body, *, skip=()):
+        figs = {}
+        for _, name in PLACEHOLDER.findall(body):
+            if name in skip:
+                continue
+            require(name in FIGURES, f"{page_name}: no figure named {name} in tools/figures.py")
+            require(name not in placed, f"figure {name} is placed twice, the second time in {page_name}")
+            placed[name] = page_name
+            figs[name] = FIGURES[name].build()
+        prefixes = [fig.p for fig in figs.values()]
+        require(len(set(prefixes)) == len(prefixes), f"{page_name}: two figures share an id prefix: {prefixes}")
+        for name, fig in figs.items():
+            for theme in themes.THEMES:
+                suffix = "" if theme == "light" else f"-{theme}"
+                colors = standalone if isinstance(fig, FlowFig) else original
+                out[f"docs/figs/{name}{suffix}.svg"] = fig.standalone(colors[theme], themes.BACKGROUND[theme])
+        return figs
+
     for page in PAGES:
         src = sources[page.name]
 
-        figs = {}
-        for _, name in PLACEHOLDER.findall(src.body):
-            require(name in FIGURES, f"{page.name}: no figure named {name} in tools/figures.py")
-            require(name not in placed, f"figure {name} is placed twice, the second time in {page.name}")
-            placed[name] = page.name
-            figs[name] = FIGURES[name].build()
-        prefixes = [fig.p for fig in figs.values()]
-        require(len(set(prefixes)) == len(prefixes), f"{page.name}: two figures share an id prefix: {prefixes}")
+        figs = build_figures(page.name, src.body)
         check_classes(page, figs, css)
 
         body = inline_figures(src.body, figs)
@@ -226,14 +238,6 @@ def render():
             f"{src.title} - {SITE_TITLE}", page.description, src.font_links, css, body, nav, f"{page.name}.html",
             markdown=portable(markdown),
         )
-        for name, fig in figs.items():
-            for theme in themes.THEMES:
-                suffix = "" if theme == "light" else f"-{theme}"
-                colors = standalone if isinstance(fig, FlowFig) else original
-                out[f"docs/figs/{name}{suffix}.svg"] = fig.standalone(colors[theme], themes.BACKGROUND[theme])
-
-    unplaced = sorted(set(FIGURES) - set(placed))
-    require(not unplaced, f"figures without a placeholder in any page: {unplaced}")
 
     # Keep the full directory available without repeating the section descriptions.
     fonts = sources[PAGES[0].name].font_links
@@ -242,15 +246,18 @@ def render():
     listed[MIGRATION].append(("migration-edition.html", "Migration doc edition"))
     overview = site_html.index_body([(group.label, entries) for group, entries in listed.items()])
     chart = migration_figures.RequestComparison()
+    figures = build_figures("index", overview, skip=("overview",))
+    charts = {"overview": chart, **figures}
+    unplaced = sorted(set(FIGURES) - set(placed))
+    require(not unplaced, f"figures without a placeholder in any page: {unplaced}")
     overview_css = css + (ROOT / "src/overview.css").read_text(encoding="utf-8")
-    check_classes(Page("index", SITE_LEDE, DECISION), {"overview": chart}, overview_css)
+    check_classes(Page("index", SITE_LEDE, DECISION), charts, overview_css)
     for theme in themes.THEMES:
         suffix = "" if theme == "light" else f"-{theme}"
         out[f"docs/figs/overview{suffix}.svg"] = chart.standalone(
             themes.standalone_css(overview_css, theme), themes.BACKGROUND[theme],
         )
-    charts = {"overview": chart, "requests": FIGURES["requests"].build()}
-    intro = html2md.convert(overview, {"overview": chart.label, "requests": FIGURES["requests"].alt})
+    intro = html2md.convert(overview, {"overview": chart.label, **{name: FIGURES[name].alt for name in figures}})
     out["docs/index.md"] = intro
     out["site/index.html"] = site_html.document(
         SITE_TITLE, SITE_LEDE, fonts, overview_css,

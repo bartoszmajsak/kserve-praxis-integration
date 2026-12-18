@@ -1,6 +1,6 @@
 # Data plane modes
 
-Analysis, repositories reviewed 2026-12-04.
+Analysis, Baseline reviewed 4 December 2026, PPE update 18 December 2026.
 
 Praxis can run as an external processor that Envoy calls or as a proxy that connects to the backend. The [approved integration](decision.md) puts the proxy behind the tenant Gateway.
 
@@ -12,15 +12,14 @@ Praxis can run as an external processor that Envoy calls or as a proxy that conn
 
 ## The modes
 
-The first three modes exist in code. A tenant Gateway is in the second or the third, selected by an annotation, and a service that is not published through MaaS is in the first. The fourth is the arrangement of [Decision](decision.md). The last two are proposals from drafts and are outside the decision. One keeps Envoy and replaces Kuadrant, and the other removes Envoy.
+The first three rows describe the 3.6 baseline. The [approved integration](decision.md) puts a standalone Praxis proxy behind the tenant Gateway. In the [migration proposal](migration-adr.md#policy-enforcement), the Praxis Policy Engine (PPE) runs inside that proxy.
 
 | Mode | State | What Praxis is | Connects to the pod | Selected by |
 |---|---|---|---|---|
 | Gateway API on Istio, without MaaS | In use | Not present | Envoy | A service whose Gateway is not a tenant Gateway |
 | MaaS tenant Gateway with the payload processor | In use | Not present. The two `ext_proc` servers are the payload processor of MaaS. | Envoy | `maas.opendatahub.io/payload-processing-type: ipp` on the `MaasTenantConfig` |
 | MaaS tenant Gateway with Praxis as `ext_proc` server | In use, the default | Two `ext_proc` servers per tenant | Envoy | The same annotation, absent or with any other value |
-| Praxis as the proxy behind the tenant Gateway | Decided, not built | The proxy of the tenant | Praxis | A property of the tenant Gateway, to be confirmed |
-| Praxis policy engine in place of Kuadrant | Alternative proposal, draft | One `ext_proc` deployment per tenant that also authenticates and limits | Envoy | An annotation on the `AITenant`, in the draft |
+| Standalone Praxis behind the tenant Gateway | Approved integration, proposed migration | One tenant proxy with PPE | Praxis | After verification, AGC sets [`AITenant.status.dataPlane.mode`](api.md#delegation-signal) to `Praxis`. |
 | Praxis in place of the Gateway | Drafts | The entry point itself | Praxis | Not defined |
 
 ## Gateway API on Istio, without MaaS
@@ -71,38 +70,26 @@ The payload processor and Praxis use the same resource names in the namespace of
 
 ## Praxis as the proxy behind the tenant Gateway
 
-In the decided arrangement the tenant Gateway stays the entry point, and its Envoy forwards every model request of the tenant to a Praxis proxy with one route. Every step that depends on the model moves into the proxy: authentication and token limits, the choice of the backend, the call to the EPP and the connection to the pod. Istio still terminates the connection of the client and no longer knows which model a request is for.
+The tenant Gateway keeps its public listener. Envoy forwards inference requests to a single Praxis deployment. Praxis extracts the model ID before PPE checks access and quota. For admitted requests, Praxis prepares the payload, selects the backend and opens the upstream connection.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="figs/mode-proxy-dark.svg"><img src="figs/mode-proxy.svg" alt="Request path with Praxis as the proxy behind the tenant Gateway"></picture>
 
-The path of the decision. The Envoy of the tenant Gateway has one route, and the Praxis proxy of the tenant runs its filter chain and connects to the pod. The EPP and the pods are the ones KServe creates today.
+For a KServe model with an endpoint picker, Praxis calls the existing picker and connects to the selected worker.
 
 ### Who does what, and why
 
-- The tenant Gateway keeps the hostname and the listener, so clients keep the URL they use. `ai-gateway-controller` writes one forwarding route to the Service of the proxy. The route does not exist yet.
-- `ai-gateway-controller` writes the `Proxy` of the tenant with the routing of each published model, and `maas-controller` writes the `Policy`. The split is described in [Decision](decision.md).
-- `gateway-controller` creates a ConfigMap, a Deployment and a Service from the `Proxy`. The Service is a `ClusterIP` unless the `Proxy` names another type ([`proxy_controller.go:947-952`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L947-L952)). It renders a referenced `Policy` into the policy filter and does not mount the policy document into the proxy yet ([`README.md:19-29`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L19-L29)).
-- KServe creates the pool, the EPP and the pods as today. It creates no HTTPRoute for the tenant Gateway, and it publishes the backend, the port, the model names and the request paths that go through the EPP in the service status.
-- The EPP is called by a filter of Praxis over `ext_proc`. That client rejects the EPP's list of fallback endpoints ([`praxis#1588`](https://github.com/praxis-proxy/praxis/issues/1588)), does not send response bodies to the EPP ([`ai#2111`](https://github.com/praxis-proxy/ai/issues/2111)) and is off in published builds ([`ai#2112`](https://github.com/praxis-proxy/ai/issues/2112)). The three issues are open and have no milestone.
-- Nothing writes the status of a route or of the pool, so KServe cannot derive `Ready` from it.
+- `ai-gateway-controller` owns the forwarding HTTPRoute to the tenant proxy. Clients keep the same hostname and port.
+- AGC writes the `Proxy` with each model’s routing rules. `maas-controller` writes the referenced `Policy` from MaaS access rules and subscriptions.
+- The Praxis Gateway Controller creates the Deployment and Service and [mounts the proxy and policy documents](policy-parity.md#policy-ownership). Each serving process must confirm the configuration it loaded.
+- KServe publishes model names, backends and endpoint picker details in the service status. It retains the pool and picker when the Gateway delegates routing.
+- Praxis uses `ext_proc` to call the endpoint picker. Verify [TLS, priority and worker selection](acceptance.md#preflight-and-deployment-checks) on the release build.
+- In the [3.7 proposal](api.md#readiness-and-acknowledgement), ODH KServe checks pool acceptance only for Gateways that still route directly to the pool. The endpoint picker must remain healthy.
 
-## Alternative proposal: Praxis policy engine in place of Kuadrant
+## Policy enforcement in the tenant proxy
 
-A draft decision record proposes a different step. It replaces Kuadrant on the inference path with the policy engine of Praxis and keeps Envoy as the listener ([`architecture-decision-records#192`](https://github.com/opendatahub-io/architecture-decision-records/pull/192), read at `7a3b3d4e48`). The three steps around authentication become one Praxis deployment per tenant, which reads the model name, runs the policy engine and then the payload filters. The HTTPRoutes, the filter of the pool and the connection to the pod are not part of the draft.
+In 3.6, running Praxis as an external processor leaves authentication and limits with RHCL. In the [proposed 3.7 configuration](policy-parity.md#policy-ownership), one standalone proxy handles model selection, PPE checks and payload processing. Envoy keeps the public listener. The portal retains RHCL.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="figs/mode-policy-engine-dark.svg"><img src="figs/mode-policy-engine.svg" alt="Request path in the draft that replaces Kuadrant with the Praxis policy engine"></picture>
-
-The path of the alternative proposal. One Praxis deployment takes the place of the two servers and of Kuadrant, and it asks `maas-api` for the key and the subscription. Envoy still matches the HTTPRoute of the model, asks the EPP and connects to the pod.
-
-### Who does what, and why
-
-- `maas-controller` renders the policy document of a tenant, first into a ConfigMap that is mounted into the Praxis deployment and later through a `Policy`. `maas-api` stays the place where keys and subscriptions are looked up at first.
-- `ai-gateway-controller` renders the data plane of a tenant according to an annotation on the `AITenant` that selects Kuadrant or the policy engine. The annotation is independent of the one that selects the payload processor.
-- Kuadrant stays installed while tenants move. The Kuadrant policies of a tenant are removed after the policy engine is confirmed to enforce.
-- The per-model token limit has no equivalent yet. It is attached to the HTTPRoute of the model today, and route matching in the policy engine cannot use headers ([`policy#352`](https://github.com/praxis-proxy/policy/issues/352), open, milestone 0.9.0).
-- The draft does not say how Envoy calls the single deployment, or where the filter of the pool runs relative to it. Today that position is set by the `EnvoyFilter` relative to the two payload filters and the Kuadrant filter.
-
-This alternative replaces Kuadrant while Envoy still handles model routing. In the [proposed tenant migration](migration-adr.md), MaaS verifies policy isolation and accounting before a more specific route is removed. Kuadrant must continue to protect requests that still use the original path.
+The cluster upgrade moves enforcement and routing together. ODH KServe reads the [routing assignment](api.md#delegation-signal) from tenant status. The status field and writer remain open.
 
 ## Praxis in place of the Gateway
 
@@ -111,22 +98,21 @@ Two drafts remove Envoy from the inference path altogether. Neither is part of t
 - The design document of `ai-gateway-controller` has a "standard mode" in which Praxis is the tenant-facing gateway, "without Envoy or Istio on the inference path", and the controller compiles the HTTPRoute that KServe generates into Praxis configuration ([`praxis-dataplane-evolution.md:131-139`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/docs/praxis-dataplane-evolution.md?plain=1#L131-L139)). The document calls it a draft, and leaves the pool and the EPP out of its first cut ([`:170-172`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/docs/praxis-dataplane-evolution.md?plain=1#L170-L172)). The decision takes the routing from the service status and not from an HTTPRoute.
 - `gateway-controller` has an epic that makes it an implementation of Gateway API with `InferencePool` backends ([`#97`](https://github.com/praxis-proxy/gateway-controller/issues/97), with a spike for a KServe model in [`#99`](https://github.com/praxis-proxy/gateway-controller/issues/99)). Both are open and have no milestone.
 - Since 2026-12-03 `gateway-controller` also has an `AIGateway` kind with a listener port and a certificate of its own. Its controller validates the object and sets `Ready`, and creates nothing yet ([`aigateway_controller.go:63-68`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/aigateway/aigateway_controller.go#L63-L68)).
-- The draft that replaces Kuadrant lists removing Envoy as a non-goal, because the URL of the Gateway is not under the control of MaaS.
+- Keeping the existing tenant Gateway preserves the public URL and customer-managed listener settings.
 
 ## Istio and Praxis across the stack
 
-Envoy does the same work in all modes that are in use, and Praxis does it in the decided one. The first table follows a request and names the component that handles each step. The second lists the objects that exist to configure Istio's Envoy, with what becomes of each when Praxis is the proxy.
+The table follows an inference request for a KServe model with a configured endpoint picker. Policy enforcement and worker selection move into the tenant proxy together.
 
-| Step of a request | Without MaaS | MaaS tenant Gateway | Praxis as the proxy | Policy engine, alternative proposal |
-|---|---|---|---|---|
-| Terminates the connection of the client | Envoy | Envoy | Envoy, which forwards to the proxy | Envoy |
-| Reads the model name from the body | Not read. The route matches on the path, or on a header the client sends. | The `ipp-pre` server | The Praxis proxy | The Praxis `ext_proc` deployment |
-| Authenticates and authorizes | Kuadrant, in the ODH build | Kuadrant, with `maas-api` | The Praxis policy engine | The Praxis policy engine, with `maas-api` |
-| Limits tokens | Nothing | Limitador, per HTTPRoute | The Praxis policy engine or a Praxis filter, which is open | The Praxis policy engine |
-| Selects the backend of the model | Envoy, from the HTTPRoute | Envoy, from the HTTPRoute | Praxis, from the routing in the `Proxy` | Envoy, from the HTTPRoute |
-| Asks the EPP for a pod | Envoy, with the filter Istio adds | Envoy, with the filter the `EnvoyFilter` re-inserts | A Praxis filter | Envoy |
-| Connects to the pod | Envoy | Envoy | Praxis | Envoy |
-| Reports back to KServe | Istio, in route and pool status | Istio, in route and pool status | Nothing | Istio, in route and pool status |
+| Step | Without MaaS | 3.6 MaaS Gateway | Standalone Praxis |
+|---|---|---|---|
+| Terminate the client connection | Envoy | Envoy | Envoy forwards to the proxy |
+| Identify the model | Route path or header | Payload preprocessor | Praxis reads the request body |
+| Authenticate and authorize | Kuadrant on ODH | Kuadrant and `maas-api` | PPE and `maas-api` |
+| Apply inference token limits | No MaaS limits | Limitador service | PPE with shared Redis counters |
+| Select the backend | Envoy matches an HTTPRoute | Envoy matches a model route | Praxis resolves the route in `Proxy` |
+| Call the EPP and connect to the worker | Envoy | Envoy | Praxis |
+| Report the model route and pool attachment | Istio | Istio | No direct attachment on the delegated Gateway |
 
 ### Objects that configure Envoy
 
@@ -140,12 +126,12 @@ Each object below is written by one component and read by Istio or by Kuadrant, 
 | `EnvoyFilter` `payload-processing` | `ai-gateway-controller`, or `maas-controller` for the payload processor | Inserts the two payload filters, adds their clusters, moves the filter of the pool and turns the payload filters off on the routes of `maas-api`, which it addresses by the name Istio gives a route ([`envoy-filter.yaml:331-336`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L331-L336)). | The order of the steps is the filter chain of the `Proxy`. Unless the payload filters are removed from the Gateway or turned off on the forwarding route, AFAICT they process each request before the proxy does. |
 | `DestinationRule` for the EPP, the workload Service and the pool | KServe, ODH build | Gives Envoy the TLS settings for its connections to the EPP and to the pods. | Envoy no longer makes these connections. Praxis needs TLS settings and a trust anchor of its own for them. On today's code KServe keeps writing the rules while the service spec has a route, because it checks the route it would create ([`router_platform_networking_odh.go:112-135`](https://github.com/opendatahub-io/kserve/blob/2b03e46a6e0da008742b6805a6a6049d631fcd0b/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L112-L135)). |
 | `ServiceEntry` and `DestinationRule` per provider | `ai-gateway-controller` | Let Envoy connect to the provider of an external model. | An upstream cluster in the `Proxy`, as described in [External models](external-models.md). |
-| `AuthPolicy` and `TokenRateLimitPolicy` | `maas-controller`, and `odh-model-controller` without MaaS | Kuadrant adds its filter to the Envoy of the Gateway and applies a rule by the Gateway or the HTTPRoute it targets. | A `Policy` that the proxy evaluates. A limit per model needs a scope other than the route ([`policy#352`](https://github.com/praxis-proxy/policy/issues/352)). |
+| `AuthPolicy` and `TokenRateLimitPolicy` | `maas-controller` for MaaS inference | RHCL applies the policy to its target Gateway or HTTPRoute. | The tenant `Policy` scopes access and quota to the published model. Portal authentication remains on RHCL. |
 
 ### Differences between the two proxies
 
 - Istio sends configuration to Envoy over xDS. The original test with Service backends preserved in-flight requests during route changes. With Kuadrant installed, the same type of edit changed the listener’s filter chain. Both removal and restoration could then interrupt streams at the end of the drain period. See the [measured results](cutover.md#longer-drain-on-one-listener).
-- Praxis reads its configuration from a ConfigMap that is mounted into the pod. A change of a filter chain is reloaded without replacing pods, and it arrives when the kubelet has updated the mounted file. A change of a listener replaces the pods ([`README.md:5-17`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/README.md?plain=1#L5-L17)), and a pod that is replaced has 30 s to finish its requests ([`proxy_controller.go:38`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/pkg/controller/praxis/proxy_controller.go#L38)).
+- The [Praxis reload rules](https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/docs/operations.md?plain=1#L51-L71) distinguish policy content from the files a Pod mounts. Editing an existing policy document updates its ConfigMap in place. Praxis must reload it. Changing the mount layout or a listener triggers a rollout.
 - The `EnvoyFilter` depends on details of Istio. It anchors on filter names that changed between releases, it carries a copy of the pool filter that Istio generates and has to follow a change to it ([`envoy-filter.yaml:275-284`](https://github.com/opendatahub-io/ai-gateway-controller/blob/06dbfa374583ef11c633882aa66ae15618bdd619/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L275-L284)), and it names routes the way Istio does. A `Proxy` states the order of its filters directly.
 - Envoy connects to any pod address. A `Proxy` does not route to private addresses unless `insecureOptions.allowPrivateEndpoints` is set ([`proxy_types.go:174-178`](https://github.com/praxis-proxy/gateway-controller/blob/ce372ecabfef53e07b868aa2cfe40ffad037a965/api/praxis/v1alpha1/proxy_types.go#L174-L178)). Pods have private addresses, so AFAICT the `Proxy` of a tenant needs it.
 - The connection from the Envoy of the Gateway to the proxy is new. Its TLS and the TLS from the proxy to the EPP and to the pods are open questions in [Decision](decision.md).
@@ -155,7 +141,7 @@ Each object below is written by one component and read by Istio or by Kuadrant, 
 The modes are described from code, manifests and drafts at the commits that are linked. The following was not verified.
 
 - The mode comparison records the pinned implementation reviews. The [migration experiments](cutover.md) cover specific configurations on kind.
-- The mode with the policy engine and the two arrangements without Envoy are read from drafts that can change.
+- The [PPE integration](policy-parity.md#release-qualification) requires verification on the target build. The designs without Envoy remain separate proposals.
 - Which Kuadrant version places its filter where is read from the comments in the `EnvoyFilter`.
 - Whether the two payload filters stay on a tenant Gateway after its requests are forwarded to the proxy.
 - Whether the connection from the Envoy of the Gateway to the Praxis proxy is affected by Istio's metadata exchange, as the connection to the Praxis `ext_proc` servers is.

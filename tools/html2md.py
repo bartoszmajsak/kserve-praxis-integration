@@ -177,9 +177,15 @@ def fenced(node):
     if len(parts) != 1 or not isinstance(parts[0], Node) or parts[0].tag != "code":
         raise unknown(node, "a <pre> that is not one <code> element")
     code_node = parts[0]
-    if any(isinstance(part, Node) for part in code_node.children):
-        raise unknown(code_node, "markup inside <pre><code>")
-    text = "".join(code_node.children).strip("\n")
+    content = []
+    for part in code_node.children:
+        if isinstance(part, str):
+            content.append(part)
+        elif part.tag == "mark" and all(isinstance(child, str) for child in part.children):
+            content.extend(part.children)
+        else:
+            raise unknown(part, "markup inside <pre><code>")
+    text = "".join(content).strip("\n")
     language = next((c[len("language-"):] for c in sorted(code_node.classes) if c.startswith("language-")), "")
     fence = "```"
     while fence in text:

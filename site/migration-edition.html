@@ -241,6 +241,11 @@
   .intent .prose:last-child pre { flex:1; background:var(--bg); }
   .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
   .intent .prose:first-child { min-height:116px; }
+  .page .record { border-top:0; padding-top:0; margin-top:-12px; }
+  .record .intent .prose:first-child { min-height:0; }
+  @media (min-width:901px) { .record .intent .prose:first-child { min-height:84px; } }
+  .record .intent pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .record pre mark { max-width:100%; box-sizing:border-box; padding-left:4ch; text-indent:-4ch; }
   .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
   .page .reading-grid .prose h3 { margin:0; }
   .reading-grid a::after { content:""; position:absolute; inset:0; }
@@ -260,6 +265,7 @@
     .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
     .intent .prose:first-child { min-height:0; }
     .intent { padding:14px; }
+    .page .record .intent pre { font-size:clamp(11px,3vw,14px); }
   }
 
   .drain-example { display:grid; min-width:0; gap:15px; }
@@ -356,8 +362,6 @@
   .field-key,.field-comment { color:var(--muted); }
   .field-comment { font-style:italic; }
   .field-value { color:var(--fg); }
-  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
-  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
   .field-row:first-child .field-value { font-weight:600; }
   .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
   .field-board .ref-model { color:var(--gc); }
@@ -748,408 +752,451 @@
 
 <div class="page">
 
-<header class="prose"><div class="eyebrow">Architecture decision  /  Proposed  /  16 December 2026</div><h1>Moving a MaaS tenant to standalone Praxis</h1></header>
-<div class="prose"><p class="lede">How can a MaaS tenant move from Envoy + ExtProc to standalone Praxis and safely roll back?</p></div>
+<header class="prose"><div class="eyebrow">Architecture decision  /  Proposed  /  18 December 2026</div><h1>Upgrading MaaS to standalone Praxis</h1></header>
+<div class="prose"><p class="lede">The upgrade to standalone Praxis is forward-only. All MaaS tenants on a cluster move together. If any tenant cannot migrate, MaaS and AI Gateway stay on 3.6 while other components can upgrade independently.</p></div>
 
 <section>
 <div class="prose"><h2>Problem</h2>
-<p>In Red Hat OpenShift AI (RHOAI) 3.6, Envoy uses a model’s HTTPRoute to select a backend. MaaS attaches the model’s token limit to that same route. With standalone Praxis, the proxy selects the backend and enforces the limit.</p>
-<p>Removing a model route can interrupt streams, discard the counter before final usage arrives and invalidate a subscription. Restoring the route can send requests to it before its limit takes effect.</p></div>
+<p>Red Hat OpenShift AI (RHOAI) 3.6 uses Envoy external processors and Red Hat Connectivity Link (RHCL) for inference. Model limits attach to individual routes. Replacing those routes with a single forwarding route requires another way to enforce each model’s access rules and quota.</p>
+<p>RHOAI 3.7 excludes both the legacy Inference Payload Processor (IPP) and <a href="context.html#why-standalone-praxis">Praxis as an Envoy external processor</a>. Restoring the 3.6 routes alone cannot restore the previous data plane.</p></div>
+</section>
+
+<section class="summary-flow">
+<div class="prose"><h2>Decision</h2>
+<p>The RHOAI Operator runs preflight against every <code>AITenant</code>, including the default tenant. A failed or incomplete check keeps MaaS and AI Gateway on 3.6. When all tenants pass preflight, the Operator upgrades both components automatically. Once the upgrade starts, recovery proceeds on Praxis. There is no per-tenant opt-in or rollback.</p>
+<p>Each tenant has one standalone Praxis deployment. The <strong>Praxis Policy Engine (PPE)</strong> runs inside the proxy and enforces access and quota for the requested model. The Istio Gateway keeps the public URL and forwards inference and the public MaaS API to Praxis. The API retains its own permissions and incurs no inference charge.</p></div>
+<figure>
+<div class="scroll">
+<svg data-figure="upgrade-preflight" viewBox="0 0 1040 256" role="img" aria-label="The RHOAI Operator checks every AITenant. If one is blocked or unverified, keep both control planes on 3.6 and report corrections. When all qualify, upgrade all tenants to standalone Praxis automatically. ODH KServe reads the tenant claim and routing assignment.">
+  <defs>
+  <marker id="pf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pf-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="pf-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="pf-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pf-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="pf-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="pf-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="pf-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="pf-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="pf-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="pf-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="pf-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="pf-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <polyline class="d-edge warn" points="252,86 328.0,86 328.0,52.0 404,52.0" marker-end="url(#pf-ah-warn)"/>
+  <polyline class="d-edge next" points="252,118 328.0,118 328.0,152.0 404,152.0" marker-end="url(#pf-ah-next)"/>
+  <polyline class="d-edge warn" points="677,52.0 749,52.0" marker-end="url(#pf-ah-warn)"/>
+  <polyline class="d-edge next" points="677,152.0 749,152.0" marker-end="url(#pf-ah-next)"/>
+  <line class="d-rule" x1="16" y1="208" x2="1024" y2="208"/>
+  <rect class="d-tile" x="16" y="66" width="236" height="72" rx="8" filter="url(#pf-sh)"/>
+  <path class="d-head " d="M16.6 90V74Q16.6 66.6 24 66.6H244Q251.4 66.6 251.4 74V90Z"/>
+  <rect class="d-tile-b " x="16" y="66" width="236" height="72" rx="8"/>
+  <text class="d-kind " x="28" y="82.5">RHOAI Operator</text>
+  <text class="d-s" x="28" y="108">Check every AITenant</text>
+  <text class="d-s" x="28" y="124">before replacing controllers</text>
+  <rect class="d-tile" x="404" y="16" width="273" height="72" rx="8" filter="url(#pf-sh)"/>
+  <path class="d-head warn" d="M404.6 40V24Q404.6 16.6 412 16.6H669Q676.4 16.6 676.4 24V40Z"/>
+  <rect class="d-tile-b warn" x="404" y="16" width="273" height="72" rx="8"/>
+  <text class="d-kind warn" x="416" y="32.5">Stay on 3.6</text>
+  <text class="d-s" x="416" y="58">Keep MaaS and AI Gateway running</text>
+  <text class="d-s" x="416" y="74">Continue serving every tenant</text>
+  <rect class="d-tile" x="749" y="16" width="275" height="72" rx="8" filter="url(#pf-sh)"/>
+  <path class="d-head warn" d="M749.6 40V24Q749.6 16.6 757 16.6H1016Q1023.4 16.6 1023.4 24V40Z"/>
+  <rect class="d-tile-b warn" x="749" y="16" width="275" height="72" rx="8"/>
+  <text class="d-kind warn" x="761" y="32.5">Report blockers</text>
+  <text class="d-s" x="761" y="58">Identify each tenant and resource</text>
+  <text class="d-s" x="761" y="74">Recheck after corrections</text>
+  <rect class="d-tile" x="404" y="116" width="273" height="72" rx="8" filter="url(#pf-sh)"/>
+  <path class="d-head next" d="M404.6 140V124Q404.6 116.6 412 116.6H669Q676.4 116.6 676.4 124V140Z"/>
+  <rect class="d-tile-b next" x="404" y="116" width="273" height="72" rx="8"/>
+  <text class="d-kind next" x="416" y="132.5">Prepare all tenants</text>
+  <text class="d-s" x="416" y="158">Upgrade MaaS and AI Gateway</text>
+  <text class="d-s" x="416" y="174">Verify Praxis on every replica</text>
+  <rect class="d-tile" x="749" y="116" width="275" height="72" rx="8" filter="url(#pf-sh)"/>
+  <path class="d-head next" d="M749.6 140V124Q749.6 116.6 757 116.6H1016Q1023.4 116.6 1023.4 124V140Z"/>
+  <rect class="d-tile-b next" x="749" y="116" width="275" height="72" rx="8"/>
+  <text class="d-kind next" x="761" y="132.5">Switch traffic</text>
+  <text class="d-s" x="761" y="158">Route new requests to Praxis</text>
+  <text class="d-s" x="761" y="174">Drain 3.6 requests and record usage</text>
+  <rect class="d-pill warn" x="288.0" y="60.0" width="80" height="18" rx="9"/>
+  <text class="d-pillt warn" x="328.0" y="72.6" text-anchor="middle">Any blocked</text>
+  <rect class="d-pill next" x="285.5" y="126.0" width="85" height="18" rx="9"/>
+  <text class="d-pillt next" x="328.0" y="138.6" text-anchor="middle">All eligible</text>
+  <text class="d-title w1" x="16" y="236">KSERVE   /   INDEPENDENT UPGRADE</text>
+  <text class="d-s" x="404" y="236" text-anchor="start">ODH KServe keeps direct routes on a 3.6 hold and reads tenant status for delegation.</text>
+</svg>
+<svg viewBox="0 0 360 402" role="img" aria-label="The RHOAI Operator checks every AITenant. If one is blocked or unverified, keep both control planes on 3.6 and report corrections. When all qualify, upgrade all tenants to standalone Praxis automatically. ODH KServe reads the tenant claim and routing assignment.">
+  <defs>
+  <marker id="pfsm-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
+  <marker id="pfsm-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
+  <filter id="pfsm-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
+  <symbol id="pfsm-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pfsm-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
+  <symbol id="pfsm-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
+  <symbol id="pfsm-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
+  <symbol id="pfsm-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
+  <symbol id="pfsm-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
+  <symbol id="pfsm-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
+  <symbol id="pfsm-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
+  <symbol id="pfsm-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
+  <symbol id="pfsm-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
+  </defs>
+  <line class="d-rule" x1="12" y1="296" x2="348" y2="296"/>
+  <rect class="d-tile" x="12" y="12" width="336" height="54" rx="8" filter="url(#pfsm-sh)"/>
+  <path class="d-head " d="M12.6 36V20Q12.6 12.6 20 12.6H340Q347.4 12.6 347.4 20V36Z"/>
+  <rect class="d-tile-b " x="12" y="12" width="336" height="54" rx="8"/>
+  <text class="d-kind " x="24" y="28.5">RHOAI Operator</text>
+  <text class="d-s" x="24" y="54">Check every AITenant on the cluster.</text>
+  <rect class="d-tile" x="12" y="88" width="336" height="88" rx="8" filter="url(#pfsm-sh)"/>
+  <path class="d-head warn" d="M12.6 112V96Q12.6 88.6 20 88.6H340Q347.4 88.6 347.4 96V112Z"/>
+  <rect class="d-tile-b warn" x="12" y="88" width="336" height="88" rx="8"/>
+  <text class="d-kind warn" x="24" y="104.5">Any tenant blocked or unverified</text>
+  <text class="d-s" x="24" y="130">Keep MaaS and AI Gateway on 3.6.</text>
+  <text class="d-s" x="24" y="146">Continue serving. Report blockers</text>
+  <text class="d-s" x="24" y="162">and check again after corrections.</text>
+  <rect class="d-tile" x="12" y="190" width="336" height="88" rx="8" filter="url(#pfsm-sh)"/>
+  <path class="d-head next" d="M12.6 214V198Q12.6 190.6 20 190.6H340Q347.4 190.6 347.4 198V214Z"/>
+  <rect class="d-tile-b next" x="12" y="190" width="336" height="88" rx="8"/>
+  <text class="d-kind next" x="24" y="206.5">All tenants eligible</text>
+  <text class="d-s" x="24" y="232">Verify Praxis for every tenant.</text>
+  <text class="d-s" x="24" y="248">Route new requests to Praxis.</text>
+  <text class="d-s" x="24" y="264">Drain 3.6 requests and record usage.</text>
+  <rect class="d-tile" x="12" y="314" width="336" height="72" rx="8" filter="url(#pfsm-sh)"/>
+  <path class="d-head w1" d="M12.6 338V322Q12.6 314.6 20 314.6H340Q347.4 314.6 347.4 322V338Z"/>
+  <rect class="d-tile-b w1" x="12" y="314" width="336" height="72" rx="8"/>
+  <text class="d-kind w1" x="24" y="330.5">KServe can upgrade independently</text>
+  <text class="d-s" x="24" y="356">Keep direct routes on a 3.6 hold.</text>
+  <text class="d-s" x="24" y="372">Read tenant status for delegation.</text>
+</svg>
+</div>
+<figcaption>The proposed hold keeps both 3.6 controllers reconciling while KServe upgrades. The Operator’s ability to hold both components and their compatibility with KServe 3.7 still need verification.</figcaption>
+</figure>
+<div class="prose"><h3>Fresh installs and upgrades</h3>
+<p>New tenants on the 3.7 stack start on Praxis. For upgrades, the Operator checks every existing tenant while 3.6 still serves requests.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Upgrade eligibility</h2>
+<p>Preflight checks whether 3.7 can serve each tenant’s models with the same access rules and configured limits. The RHOAI Operator compares the installation and tenant configuration with the <a href="acceptance.html#release-qualification">configurations qualified for the release</a>.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Preflight finding</th><th>Effect on the upgrade</th></tr></thead>
+<tbody>
+<tr><td>Known blocker</td><td>A custom <code>EnvoyFilter</code> on a tenant Gateway blocks the upgrade for the cluster. The administrator must remove the custom filter before retrying. This check excludes filters installed by platform controllers.</td></tr>
+<tr><td>Under review</td><td><a href="migration.html#candidate-checks">Candidate checks</a> cover unmanaged resources, tenants still using IPP, dashboards that depend on subscription labels, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open.</td></tr>
+<tr><td>Advance notice</td><td>If a <a href="migration.html#when-balances-cannot-transfer">one-time usage reset</a> is necessary, preflight warns admins which subscriptions could receive extra tokens in the current window.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The Operator reports all blockers together. Each entry names the tenant and resource, explains the incompatibility and gives the <a href="migration.html#blocked-preflight">corrective action</a>.</p>
+<p>Until traffic moves, the platform must recheck affected configurations or prevent conflicting changes. Stops and access revocations take effect immediately. Once the upgrade starts, resolve new blockers on 3.7 and repeat the affected <a href="#praxis-readiness-for-automatic-cutover">readiness checks</a> before delegating routing.</p>
+<p>The <a href="https://github.com/opendatahub-io/architecture-decision-records/pull/191">external model ADR</a> covers who configures provider routes. A provider spike will test how MaaS verifies each attachment once its direct route is gone.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Policy enforcement</h2>
+<p>KServe publishes backend and scheduler details. <code>maas-controller</code> writes the tenant <code>Policy</code> from MaaS access rules and subscriptions. The AI Gateway Controller (AGC) writes the tenant <code>Proxy</code> that references the policy. The Praxis Gateway Controller (embedded in AIGW for 3.7) renders both into the <a href="policy-parity.html#policy-ownership">runtime configuration</a>.</p>
+<p>Praxis resolves the requested model, verifies identity and applies the subscription rules before contacting a backend. <code>maas-api</code> continues to issue keys and select subscriptions. Only trusted callers may use its <a href="policy-parity.html#identity-and-trust">internal endpoints</a>. Praxis rejects the request if authentication, authorization or the quota check fails.</p>
+<p>Keep the 3.6 policies and counters until every billable request admitted on that path has a confirmed final charge.</p>
+<h3>Policy requirements</h3>
+<ul>
+<li><strong>Identity.</strong> Honor the scope and revocation of existing MaaS API keys. Enforce OpenID Connect client binding and validate Kubernetes tokens.</li>
+<li><strong>Quota.</strong> PPE must enforce each subscription’s model limits across all replicas using shared Redis counters. Charge final usage once per billable request, including streamed responses.</li>
+<li><strong>Policy reloads.</strong> Every serving replica must apply access revocations and limit changes without a Pod restart.</li>
+<li><strong>Shared listener.</strong> MaaS and AI Gateway must <a href="acceptance.html#shared-listener-qualification">verify isolation</a> before sharing a listener. Requests to Praxis must bypass Authorino and the Limitador service. The portal and other protected routes must retain enforcement.</li>
+</ul>
+<p>See the <a href="policy-parity.html">detailed assessment</a> of PPE capabilities and the remaining verification steps.</p></div>
 </section>
 
 <section>
 <div class="prose"><h2>Migration goals</h2>
-<p><strong>Target experience.</strong> The tenant admin selects the data plane. Controllers switch traffic in either direction without downtime or manual routing changes. Active requests finish on their original path. Each subscription retains its remaining tokens and expiry.</p>
-<p><strong>Minimum guarantees.</strong> Preserve the tenant URL, model IDs, scheduling priority, tenant isolation and authorization rules in both directions. Charge each billable request exactly once, including late usage. Any quota reset requires explicit product approval and documentation.</p>
-<p><strong>Initial procedure.</strong> Aim for live cutover. Require a verified maintenance window for retirement. Document the expected interruption and recovery steps for each operation.</p></div>
-<div class="prose"><p><strong>Non-goals.</strong> Replacing Istio, changing ordinary ODH Gateways and supporting legacy per-model paths are outside this proposal.</p></div>
-<div class="prose"><p><strong>Client prerequisite.</strong> Before cutover, identify clients using <code>/&lt;namespace&gt;/&lt;name&gt;/v1/...</code> and move them to the tenant URL with the model ID in the request body.</p></div>
+<p>Preserve the tenant URL, model IDs, credentials, permissions, scheduling priority and configured limits. Finish admitted requests and charge each billable request once.</p>
+<p>Preserve each subscription’s remaining token allowance and original expiry where possible. <a href="policy-parity.html#reusing-limitador-counters">Reusing Limitador’s Redis counters</a> is under investigation. If balances cannot carry over, a one-time usage reset on upgrade is acceptable with <a href="#upgrade-eligibility">advance notice</a>.</p>
+<p>Move clients using <code>/&lt;namespace&gt;/&lt;name&gt;/v1/...</code> to the tenant URL with the model ID in the request body before migration.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>Tenant data plane modes</h2>
-<p>Under the <a href="decision.html">approved integration ADR</a>, KServe reports backends, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. This proposal keeps the customer’s Istio Gateway and HTTPS listener. The tenant admin selects one data plane for all publications.</p>
-<p>For a <a href="external-models.html">mixed tenant</a>, every active publication must qualify. One unsupported provider or KServe service holds the tenant. Resolve it or withdraw it through the normal publication process before retrying.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Proposed mode</th><th>Request path</th></tr></thead>
-<tbody>
-<tr><td><code>EnvoyExtProc</code></td><td>In the RHOAI 3.6 data plane, Envoy routes requests and calls external processors. Kuadrant enforces MaaS policy.</td></tr>
-<tr><td><code>PraxisStandalone</code></td><td>Praxis enforces policy through the Praxis Policy Engine (PPE), routes inference to workers and sends API calls to <code>maas-api</code>.</td></tr>
-</tbody></table></div>
-<figure>
-<div class="scroll">
-<svg data-figure="requests" viewBox="0 0 1040 582" role="img" aria-label="In RHOAI 3.6, Envoy uses external processing and Kuadrant policies, calls the endpoint picker and contacts a worker. In the proposed data plane, Envoy forwards to standalone Praxis, which checks policy, calls the same picker and sends the request to the chosen worker.">
-  <defs>
-  <marker id="rq-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-next" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah next" d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-w1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w1" d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-w2" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w2" d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-w3" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w3" d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-w4" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah w4" d="M0 0 L10 5 L0 10 z"/></marker>
-  <marker id="rq-ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah warn" d="M0 0 L10 5 L0 10 z"/></marker>
-  <filter id="rq-sh" x="-5%" y="-15%" width="110%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.09"/></filter>
-  <symbol id="rq-i-hex" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l6 3.5v7L9 16l-6-3.5v-7z"/><circle cx="9" cy="9" r="1.8" fill="currentColor" stroke="none"/></symbol>
-  <symbol id="rq-i-shield" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.6c0 3.3-2.3 5.9-5.5 7.4-3.2-1.5-5.5-4.1-5.5-7.4V4z"/><path d="M6.6 9l1.7 1.7 3.2-3.4"/></symbol>
-  <symbol id="rq-i-route" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="13.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 11.5V10c0-2 1.3-3 3.3-3h2.4c1.4 0 2.3-.4 2.9-1.1"/></symbol>
-  <symbol id="rq-i-pool" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8.5" height="8.5" rx="1.5"/><path d="M6.5 6V4.5A1.5 1.5 0 0 1 8 3h5.5A1.5 1.5 0 0 1 15 4.5V10a1.5 1.5 0 0 1-1.5 1.5h-2"/></symbol>
-  <symbol id="rq-i-cr" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="2.5"/><text x="9" y="11.6" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none" font-family="sans-serif">CR</text></symbol>
-  <symbol id="rq-i-ext" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h10.5M11 4l2.5 2.5L11 9"/><path d="M15 11.5H4.5M7 9l-2.5 2.5L7 14"/></symbol>
-  <symbol id="rq-i-ctrl" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a5 5 0 1 1-1.7-3.75"/><path d="M12.6 2.6v2.9H9.7"/></symbol>
-  <symbol id="rq-i-db" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="4.8" rx="5.5" ry="2.2"/><path d="M3.5 4.8v8.4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2V4.8"/><path d="M3.5 9c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2"/></symbol>
-  <symbol id="rq-i-queue" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="8" rx="1.5"/><path d="M6.8 5v8M11.2 5v8"/></symbol>
-  <symbol id="rq-i-user" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="2.8"/><path d="M3.5 15.2c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/></symbol>
-  </defs>
-  <rect class="d-grp next" x="548" y="250" width="476" height="154" rx="12"/>
-  <rect class="d-grp next" x="548" y="126" width="476" height="92" rx="12"/>
-  <rect class="d-grp now" x="16" y="126" width="476" height="216" rx="12"/>
-  <polyline class="d-edge " points="254.0,72 254.0,126" marker-end="url(#rq-ah)"/>
-  <polyline class="d-edge " points="786.0,72 786.0,126" marker-end="url(#rq-ah)"/>
-  <polyline class="d-edge " points="786.0,218 786.0,250" marker-end="url(#rq-ah)"/>
-  <polyline class="d-edge warn dash" points="480,301.0 520.0,301.0 520.0,363.0 560,363.0" marker-end="url(#rq-ah-warn)"/>
-  <polyline class="d-edge " points="126.5,342 126.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
-  <polyline class="d-edge " points="379.5,342 379.5,464" marker-end="url(#rq-ah)"/>
-  <polyline class="d-edge " points="658.5,404 658.5,464" marker-start="url(#rq-ah)" marker-end="url(#rq-ah)"/>
-  <polyline class="d-edge " points="911.5,404 911.5,464" marker-end="url(#rq-ah)"/>
-  <text class="d-title now" x="16" y="20">RHOAI 3.6 DATA PLANE    /    ENVOY + EXTPROC</text>
-  <text class="d-title next" x="548" y="20">PROPOSED DATA PLANE    /    STANDALONE PRAXIS</text>
-  <rect class="d-tile" x="132.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
-  <rect class="d-tile-b" x="132.0" y="36" width="244" height="36" rx="8"/>
-  <text class="d-t" x="254.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
-  <rect class="d-pill " x="203.0" y="90.0" width="102" height="18" rx="9"/>
-  <text class="d-pillt " x="254.0" y="102.6" text-anchor="middle">same public URL</text>
-  <rect class="d-tile" x="664.0" y="36" width="244" height="36" rx="8" filter="url(#rq-sh)"/>
-  <rect class="d-tile-b" x="664.0" y="36" width="244" height="36" rx="8"/>
-  <text class="d-t" x="786.0" y="58.5" text-anchor="middle">Client    /    model = llama</text>
-  <rect class="d-pill " x="735.0" y="90.0" width="102" height="18" rx="9"/>
-  <text class="d-pillt " x="786.0" y="102.6" text-anchor="middle">same public URL</text>
-  <rect class="d-tile" x="28" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M28.6 174V158Q28.6 150.6 36 150.6H472Q479.4 150.6 479.4 158V174Z"/>
-  <rect class="d-tile-b " x="28" y="150" width="452" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-route" x="36" y="153" width="18" height="18"/>
-  <text class="d-kind " x="60" y="166.5">Model HTTPRoute</text>
-  <text class="d-own" x="470" y="166" text-anchor="end">KServe</text>
-  <text class="d-s" x="40" y="192">matches the request and names the pool</text>
-  <rect class="d-tile" x="28" y="212" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M28.6 236V220Q28.6 212.6 36 212.6H472Q479.4 212.6 479.4 220V236Z"/>
-  <rect class="d-tile-b " x="28" y="212" width="452" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-shield" x="36" y="215" width="18" height="18"/>
-  <text class="d-kind " x="60" y="228.5">Authorization and limits</text>
-  <text class="d-own" x="470" y="228" text-anchor="end">MaaS</text>
-  <text class="d-s" x="40" y="254">Kuadrant applies Gateway and route policies</text>
-  <rect class="d-tile" x="28" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head warn" d="M28.6 298V282Q28.6 274.6 36 274.6H472Q479.4 274.6 479.4 282V298Z"/>
-  <rect class="d-tile-b warn" x="28" y="274" width="452" height="54" rx="8"/>
-  <use class="d-ico warn" href="#rq-i-ext" x="36" y="277" width="18" height="18"/>
-  <text class="d-kind warn" x="60" y="290.5">Endpoint selection</text>
-  <text class="d-own" x="470" y="290" text-anchor="end">Istio</text>
-  <text class="d-s" x="40" y="316">Envoy asks the picker for a worker</text>
-  <rect class="d-tab now" x="30" y="116" width="186" height="20" rx="5"/>
-  <text class="d-tabt" x="123.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
-  <rect class="d-tile" x="560" y="150" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M560.6 174V158Q560.6 150.6 568 150.6H1004Q1011.4 150.6 1011.4 158V174Z"/>
-  <rect class="d-tile-b " x="560" y="150" width="452" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-route" x="568" y="153" width="18" height="18"/>
-  <text class="d-kind " x="592" y="166.5">Forwarding HTTPRoute</text>
-  <text class="d-own" x="1002" y="166" text-anchor="end">AGC</text>
-  <text class="d-s" x="572" y="192">sends inference requests to the proxy Service</text>
-  <rect class="d-tab next" x="562" y="116" width="186" height="20" rx="5"/>
-  <text class="d-tabt" x="655.0" y="130" text-anchor="middle">Tenant Gateway   /   Envoy</text>
-  <rect class="d-tile" x="560" y="274" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M560.6 298V282Q560.6 274.6 568 274.6H1004Q1011.4 274.6 1011.4 282V298Z"/>
-  <rect class="d-tile-b " x="560" y="274" width="452" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-shield" x="568" y="277" width="18" height="18"/>
-  <text class="d-kind " x="592" y="290.5">Authorization and limits</text>
-  <text class="d-own" x="1002" y="290" text-anchor="end">MaaS</text>
-  <text class="d-s" x="572" y="316">PPE applies the tenant policy for this model</text>
-  <rect class="d-tile" x="560" y="336" width="452" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head warn" d="M560.6 360V344Q560.6 336.6 568 336.6H1004Q1011.4 336.6 1011.4 344V360Z"/>
-  <rect class="d-tile-b warn" x="560" y="336" width="452" height="54" rx="8"/>
-  <use class="d-ico warn" href="#rq-i-ext" x="568" y="339" width="18" height="18"/>
-  <text class="d-kind warn" x="592" y="352.5">Endpoint selection</text>
-  <text class="d-own" x="1002" y="352" text-anchor="end">Praxis</text>
-  <text class="d-s" x="572" y="378">Praxis asks the picker for a worker</text>
-  <rect class="d-tab next" x="562" y="240" width="205" height="20" rx="5"/>
-  <text class="d-tabt" x="664.5" y="254" text-anchor="middle">Praxis   /   standalone proxy</text>
-  <rect class="d-pill warn" x="497.0" y="323.0" width="46" height="18" rx="9"/>
-  <text class="d-pillt warn" x="520.0" y="335.6" text-anchor="middle">moves</text>
-  <rect class="d-pill " x="95.0" y="394.0" width="63" height="18" rx="9"/>
-  <text class="d-pillt " x="126.5" y="406.6" text-anchor="middle">1   gRPC</text>
-  <rect class="d-tile" x="16" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M16.6 488V472Q16.6 464.6 24 464.6H229Q236.4 464.6 236.4 472V488Z"/>
-  <rect class="d-tile-b " x="16" y="464" width="221" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-ext" x="24" y="467" width="18" height="18"/>
-  <text class="d-kind " x="48" y="480.5">EPP</text>
-  <text class="d-own" x="227" y="480" text-anchor="end">KServe</text>
-  <text class="d-s" x="28" y="506">selects a pod from the pool</text>
-  <rect class="d-pill " x="325.5" y="394.0" width="108" height="18" rx="9"/>
-  <text class="d-pillt " x="379.5" y="406.6" text-anchor="middle">2   HTTP request</text>
-  <rect class="d-tile" x="267" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M267.6 488V472Q267.6 464.6 275 464.6H484Q491.4 464.6 491.4 472V488Z"/>
-  <rect class="d-tile-b " x="267" y="464" width="225" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-pool" x="275" y="467" width="18" height="18"/>
-  <text class="d-kind " x="299" y="480.5">Worker</text>
-  <text class="d-own" x="482" y="480" text-anchor="end">KServe</text>
-  <text class="d-s" x="279" y="506">serves the model</text>
-  <rect class="d-pill " x="627.0" y="425.0" width="63" height="18" rx="9"/>
-  <text class="d-pillt " x="658.5" y="437.6" text-anchor="middle">1   gRPC</text>
-  <rect class="d-tile" x="548" y="464" width="221" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M548.6 488V472Q548.6 464.6 556 464.6H761Q768.4 464.6 768.4 472V488Z"/>
-  <rect class="d-tile-b " x="548" y="464" width="221" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-ext" x="556" y="467" width="18" height="18"/>
-  <text class="d-kind " x="580" y="480.5">EPP</text>
-  <text class="d-own" x="759" y="480" text-anchor="end">KServe</text>
-  <text class="d-s" x="560" y="506">selects a pod from the pool</text>
-  <rect class="d-pill " x="857.5" y="425.0" width="108" height="18" rx="9"/>
-  <text class="d-pillt " x="911.5" y="437.6" text-anchor="middle">2   HTTP request</text>
-  <rect class="d-tile" x="799" y="464" width="225" height="54" rx="8" filter="url(#rq-sh)"/>
-  <path class="d-head " d="M799.6 488V472Q799.6 464.6 807 464.6H1016Q1023.4 464.6 1023.4 472V488Z"/>
-  <rect class="d-tile-b " x="799" y="464" width="225" height="54" rx="8"/>
-  <use class="d-ico " href="#rq-i-pool" x="807" y="467" width="18" height="18"/>
-  <text class="d-kind " x="831" y="480.5">Worker</text>
-  <text class="d-own" x="1014" y="480" text-anchor="end">KServe</text>
-  <text class="d-s" x="811" y="506">serves the model</text>
-  <rect class="d-legend" x="16" y="538" width="1008" height="32" rx="8"/>
-  <rect class="d-tile" x="32" y="548.0" width="18" height="12" rx="3"/>
-  <rect class="d-tile-b warn" x="32" y="548.0" width="18" height="12" rx="3"/>
-  <text class="d-lg" x="58" y="557.8">caller of the picker</text>
-  <line class="d-edge " x1="202.0" y1="554.0" x2="232.0" y2="554.0" marker-end="url(#rq-ah)"/>
-  <text class="d-lg" x="240.0" y="557.8">request or picker call</text>
-  <rect class="d-grp " x="395.8" y="548.0" width="18" height="12" rx="3"/>
-  <text class="d-lg" x="421.8" y="557.8">one proxy</text>
-  <text class="d-lg" x="500.9" y="557.8">right label identifies the controller</text>
-</svg>
-</div>
-<figcaption>For models with an endpoint picker (EPP), the caller changes from Envoy to Praxis.</figcaption>
-<div class="who">
-<div><h3>Model owner and KServe</h3><ul>
-<li>Keep the existing <code>MaaSModelRef</code>. KServe manages the workload and any configured pool and picker.</li>
+<div class="prose"><h2>Non-goals</h2><ul>
+<li>MaaS Gateways do not currently support Batch. Batch workloads stay on their existing Gateway API path.</li>
+<li><code>/maas-portal</code> stays on RHCL. AGC retains its routes and authentication policies. Migration leaves RHCL installed for any remaining consumers.</li>
+<li>Non-MaaS Gateways, including the default ODH Gateway <code>openshift-ai-inference</code>, keep their existing routes.</li>
 </ul></div>
-<div><h3>Platform controllers</h3><ul>
-<li>MaaS writes the tenant <code>Policy</code>. AGC owns the <code>Proxy</code> configuration and forwarding route.</li>
-</ul></div>
-</div>
-</figure>
-<div class="prose"><p><strong>New tenants</strong> would default to <code>PraxisStandalone</code> on a verified unused Gateway. They can skip direct routes. Later authorized publications inherit the tenant mode.</p></div>
-<div class="prose"><p><strong>Existing tenants</strong> keep <code>EnvoyExtProc</code> on upgrade. Moving to Praxis requires explicit opt-in. The same rule applies to new tenants claiming a Gateway that already serves traffic.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>When does the admin authorize retirement?</h2>
-<p>Both options start when the admin sets <code>AITenant.spec.dataPlane.mode</code> to <code>PraxisStandalone</code>. Cutover ends after verification. The original routes stay available for rollback.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Option</th><th>Admin decision</th><th>Trade-off</th></tr></thead>
+<div class="prose"><h2>Upgrade and recovery</h2>
+<p>Once every tenant passes preflight, the RHOAI Operator automatically upgrades MaaS and AI Gateway to 3.7. The existing routes continue serving requests while the controllers prepare Praxis. Traffic moves only after all tenants pass the <a href="#praxis-readiness-for-automatic-cutover">readiness checks</a>.</p>
+<p>Before AGC attaches the forwarding route under load, the platform team must verify that the <a href="migration.html#listener-drain-decision">effective listener drain</a> exceeds the enforced maximum request lifetime by a safety margin or that active requests are isolated from the listener change.</p></div>
+<div class="tbl criteria"><table>
+<thead><tr><th>Stage</th><th>Required action</th><th>If a check fails</th></tr></thead>
 <tbody>
-<tr><td>A · One edit</td><td>The mode change authorizes both operations. The platform schedules retirement after the agreed rollback period.</td><td>Fits a platform-managed maintenance schedule. The admin commits before seeing Praxis in production.</td></tr>
-<tr><td>B · Two edits</td><td>The mode change authorizes cutover only. The admin reviews errors, latency and charges, then sets <code>directRoutes: Retired</code> when ready.</td><td>The admin controls the observation period. Both paths must stay operational until the second edit, potentially for weeks.</td></tr>
+<tr><td>Preflight</td><td>Confirm <a href="migration.html#final-preflight">eligibility</a> for every tenant against the current inventory.</td><td>Keep MaaS and AI Gateway on 3.6. Report all blockers together.</td></tr>
+<tr><td>Prepare Praxis</td><td><code>maas-controller</code> creates the tenant’s <code>Policy</code>. AGC creates the <code>Proxy</code> that references it. The Praxis Gateway Controller creates the proxy <code>Deployment</code> and <code>Service</code>. AGC creates the forwarding <code>HTTPRoute</code> to that Service. Each <code>NetworkPolicy</code> owner allows the proxy to reach the required services. Verify routing, access, endpoint selection, charges and portal isolation on every serving replica.</td><td>Keep the direct routes in place. Correct the 3.7 configuration and repeat the checks.</td></tr>
+<tr><td>Delegate routing</td><td>AGC records delegation in each tenant’s status. ODH KServe detaches the matching Gateway parent from each managed model route. AGC removes direct provider routes and MaaS removes its direct API route.</td><td>Retry incomplete changes on 3.7. Preserve completed assignments and never repeat a quota reset.</td></tr>
+<tr><td>Switch and drain</td><td>Each Gateway replica sends new requests to Praxis as it applies the change. Monitor active requests on every route that shares the listener.</td><td>Identify replicas still using direct routes. Reconcile the affected routes and keep the 3.6 processors and counters available.</td></tr>
+<tr><td>Verify completion</td><td>Verify that every Gateway replica sends new requests to Praxis, all 3.6 requests have finished and each billable request has exactly one final charge.</td><td>Retain the resources needed to finish requests and record usage. Retry verification on 3.7.</td></tr>
 </tbody></table></div>
-<div class="prose"><p>Both options require a <a href="migration.html#retirement-during-maintenance">verified maintenance window</a>. The <a href="api.html#retirement-authorization">API sketches</a> show how the same first edit would work under each design.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Cleanup of obsolete resources</h2>
+<p>The tenant and Gateway remain in place, so replacing the controllers can leave <a href="migration.html#orphaned-resources">orphaned 3.6 resources</a>. After <a href="migration.html#cleanup-criteria">verifying forwarding, request completion and final charges</a>, each 3.7 controller removes the obsolete resources it owns. They must stay absent on subsequent reconciliations.</p>
+<p>Examples include the payload processors’ <code>EnvoyFilter</code> and <code>DestinationRule</code> resources and the Gateway’s <code>Telemetry</code> for <a href="policy-parity.html#usage-metrics-and-logs">per-subscription latency metrics</a>. Retain resources used by <code>/maas-portal</code> or other consumers. Report objects with uncertain ownership for review and leave them in place.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Tenant status and route delegation</h2>
+<p>The Open Data Hub (ODH) build of KServe watches <code>AITenant</code> status to determine which direct routes to manage. Model owners and Gateway administrators keep their existing configuration. Upstream KServe stays independent of MaaS.</p>
+<h3>Route delegation</h3>
+<ol>
+<li><strong>Verify the claim.</strong> <code>maas-controller</code> reports which tenant holds the exclusive claim on a Gateway. ODH KServe matches the Gateway namespace and name and checks <code>GatewayClaimed=True</code> for the current tenant generation. The claim alone never authorizes detachment.</li>
+<li><strong>Delegate routing.</strong> After all tenants pass the <a href="#praxis-readiness-for-automatic-cutover">readiness checks</a>, AGC verifies forwarding and sets <a href="api.html#delegation-signal"><code>AITenant.status.dataPlane.mode: Praxis</code></a>. This authorizes detachment. Gateway replicas can still be serving 3.6 traffic.</li>
+<li><strong>Detach and verify.</strong> ODH KServe reads tenant status and omits the matching parent on every reconciliation. AGC verifies the live routes and traffic on each Gateway replica.</li>
+</ol>
+<p>KServe keeps the other parents and deletes its route only when none remain. It retains the pool and endpoint picker. Only Gateways that still use the pool directly must <a href="api.html#readiness-and-acknowledgement">accept it</a>.</p></div>
 </section>
 
 
 
 <section>
-<div class="prose"><h2>Praxis readiness for automatic cutover</h2><p><strong>Before automatic cutover, every serving Praxis process must confirm that the intended routing and policy revisions are active.</strong> A replica running an older configuration could still serve a withdrawn model or allow access that MaaS has revoked.</p>
-<p>The <a href="https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims">reviewed conditions</a> report rollout and publication. Ready replicas can enforce different rules during a <a href="cutover.html#policy-changes-during-scale-up">policy update</a>.</p>
-<p><a href="https://github.com/praxis-proxy/enhancements/issues/46">Praxis enhancements #46</a> proposes reporting the active configuration revision of each instance, including referenced policies. This ADR proposes how to combine those reports on the <code>Proxy</code>.</p></div>
+<div class="prose"><h3>Missing status and recovery</h3>
+<p><strong>Missing tenant status must never cause ODH KServe to recreate a direct route.</strong> If KServe cannot verify the Gateway claim or determine whether the upgrade has started, it leaves the route’s Gateway parent unchanged.</p>
+<p>After a restore, keep routes isolated until the platform verifies the upgrade state and live attachments. A replacement Gateway requires <a href="api.html#dedicated-gateway">fresh verification</a> even under the same name.</p></div>
+<div class="prose"><h3>Delegation options</h3></div>
 <div class="tbl"><table>
-<thead><tr><th>Scope</th><th>Proposed requirement</th></tr></thead>
+<thead><tr><th>Delegation signal</th><th>Trade-off</th></tr></thead>
 <tbody>
-<tr><td>Acceptance tests</td><td>Test each Praxis Pod after a fresh rollout with fixed inputs. Repeat after any policy, configuration or membership change.</td></tr>
-<tr><td>Automatic cutover</td><td>AGC waits for the proposed <a href="api.html#where-the-revisions-come-from"><code>ConfigurationApplied=True</code></a> condition on the Proxy. The Praxis Gateway Controller aggregates fresh reports from all serving processes.</td></tr>
-<tr><td>After cutover</td><td>Recheck after edits, restarts and scaling. Compatible updates can use the last verified configuration. For restrictions, the platform must independently <a href="flows.html#withdrawal-and-recovery">stop affected traffic</a> until every serving replica enforces the change.</td></tr>
+<tr><td>Tenant status <strong>(proposed)</strong></td><td>Reuses the exclusive claim. ODH KServe needs a read-only watch and a way to verify whether the 3.6 controllers still govern MaaS.</td></tr>
+<tr><td>Gateway annotation</td><td>AGC would need permission to patch customer Gateways. If an editor removes the annotation, KServe could mistake its absence for a 3.6 hold and restore a direct route before AGC reapplies the annotation.</td></tr>
+<tr><td>Annotation with admission checks</td><td>An admission policy can prevent removal on update. A replacement Gateway can still be created without the annotation. The platform would also need to check creation against a separate record of delegation before KServe attaches any routes.</td></tr>
+<tr><td>Operator-managed Gateway list</td><td>Duplicates tenant claims. Every new or moved tenant would require a synchronized KServe configuration change.</td></tr>
+<tr><td>Dedicated delegation object</td><td>Supports <a href="api.html#optional-routing-policy">finer selection</a> but introduces another API and lifecycle for a decision that covers the whole Gateway.</td></tr>
+<tr><td>Restrict routes on the listener with <code>allowedRoutes</code></td><td>KServe still creates a direct <code>HTTPRoute</code> for the model. The Gateway accepts the forwarding route to Praxis and rejects the direct route. Model owners see a rejected route even when inference succeeds through Praxis.</td></tr>
 </tbody></table></div>
-<div class="prose"><p>Missing, stale or conflicting reports block automatic cutover. AGC checks Gateway routing, accounting and listener drain separately.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>Migration and rollback</h2>
-<p>The target is one Gateway listener with a forwarding HTTPRoute to Praxis. <strong>Test switching traffic before removing any direct routes.</strong> A temporary forwarding match could preserve the original routes and counters for rollback. <a href="cutover.html#single-listener-fallback">Kuadrant still charged forwarded traffic</a> in the experiment. The test must establish which system enforces each limit.</p>
-<p>The <a href="walkthrough.html#tenant-migration">catch-all alone</a> makes each detachment a switch when direct matches take precedence. It cannot preserve the direct counter for late usage today. More specific matches win only within the applicable hostname scope.</p></div>
-<div class="prose"><p>AGC records <a href="api.html#operation-status">separate operation IDs</a> for cutover and retirement. After a verified switch, publication resumes for models supported on both paths. Elapsed time alone never triggers removal.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Stage</th><th>Action and reason</th></tr></thead>
-<tbody>
-<tr><td>Rehearse</td><td>Before moving production traffic, simulate a failed switch in an isolated deployment. Reverse the temporary match. Then test recovery after retirement by restoring routes, limits and balances. Verify access, stream completion and charges before reopening traffic.</td></tr>
-<tr><td>Before attachment</td><td>Treat the first forwarding route as a traffic change. Verify <a href="migration.html#before-attaching-a-route">hostname scope, policy isolation, listener drain and rollback</a> before applying it. Confirm that <a href="flows.html#changes-in-maas">subscriptions, keys and scheduling</a> work without direct routes. Stopped and revoked models must stay unavailable.</td></tr>
-<tr><td>Switch</td><td>Move new requests to Praxis. Retain the original routes and test Limitador as the only counter for both paths. Verify every model and API path on every Gateway replica. A <a href="migration.html#failure-during-the-switch">partial switch</a> blocks retirement.</td></tr>
-<tr><td>Retire</td><td>In a verified <a href="migration.html#retirement-during-maintenance">maintenance window</a>, pause new requests, drain both paths and settle all usage. Transfer balances and verify PPE enforcement. Retire the direct routes as a batch. Test the catch-all with the Gateway default in place before resuming traffic.</td></tr>
-
-<tr><td>Roll back</td><td>The admin requests <code>EnvoyExtProc</code>. While the original routes and accounting remain intact, verify both and withdraw the temporary match. Once either changes, <a href="migration.html#recovery-after-retirement">isolate traffic</a> and restore accounting and routes together.</td></tr>
-</tbody></table></div>
-<div class="prose"><p><strong>Why retirement needs a pause.</strong> Praxis requests can still debit Limitador after the last direct request finishes. Removing the route can erase that counter and expose forwarded requests to the <a href="cutover.html#policy-selection-on-one-listener">Gateway’s zero-token default</a>. Keep automatic retirement disabled. The platform must verify isolation, settlement and enforcement for each maintenance window.</p></div>
+<div class="prose"><h2>Praxis readiness for automatic cutover</h2>
+<p><strong>Production cutover requires a current report from every serving Praxis process confirming the intended routes and policy.</strong> A stale or missing report blocks delegation. Use probes for rehearsal only. Neither probes nor <a href="https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims">rollout conditions</a> establish what every process has loaded.</p>
+<p><a href="https://github.com/praxis-proxy/enhancements/issues/46">Praxis enhancements #46</a> proposes per-instance reports. AGC would verify <a href="api.html#where-the-revisions-come-from">current revisions</a> alongside routing, access and accounting. Ordinary policy changes must take effect <a href="acceptance.html#preflight-and-deployment-checks">without restarting Pods</a>. Recheck after edits, restarts and scaling.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>Trade-offs</h2><p>Keeping both stacks for the migration release would allow operators to retain a tested rollback path. Supporting both requires product approval and testing for the full release. Recreating a deleted route still requires a safe recovery procedure.</p></div>
-<div class="prose"><p>Changing one model’s route can interrupt streams for other models on the same listener. Live listener updates require a <a href="migration.html#listener-drain-decision">supported drain</a> longer than the maximum enforced request lifetime plus a safety margin. Otherwise isolate live traffic or use a maintenance window.</p></div>
-<div class="prose"><p>In the <a href="cutover.html#longer-drain-on-one-listener">longer drain test</a>, all four streams finished but the direct counter disappeared before final usage arrived. The token policy requires the model route as its target. Removing the owner reference alone cannot preserve that policy.</p></div>
+<div class="prose"><h2>Trade-offs</h2>
+<p>Using PPE for MaaS inference avoids maintaining two implementations of access and quota enforcement in 3.7. The portal and Batch keep their Kuadrant policies. One incompatible tenant keeps MaaS and AI Gateway on 3.6 for the whole cluster.</p>
+<p>On a MaaS Gateway, attaching the forwarding route or detaching a model route changes the Kuadrant filter configuration. Envoy drains the listener’s old filter chain. With <a href="cutover.html#gateway-level-kuadrant-policies">Gateway-level Kuadrant policies</a> and the default 45-second drain, each change interrupted all four 65-second streams.</p>
+<p>In a <a href="cutover.html#longer-drain-on-one-listener">separate test without Gateway authorization</a>, an experimental 120-second drain let all four 95-second streams finish after route removal. The direct counter still disappeared before final usage arrived.</p></div>
 </section>
 
 <section>
 <div class="prose"><h2>Alternatives considered</h2></div>
 <div class="tbl"><table>
-<thead><tr><th>Alternative</th><th>When it helps</th><th>Cost or limitation</th></tr></thead>
+<thead><tr><th>Alternative</th><th>Why it was considered</th><th>Limitation</th></tr></thead>
 <tbody>
-<tr><td>Catch-all with route removal</td><td>Use the final forwarding route for the switch itself.</td><td>Each removal can split the tenant and discard the direct counter. Requires route-independent accounting and a protected way to restore routes.</td></tr>
-<tr><td>Second listener</td><td>Rehearse on the same Gateway.</td><td>Shared filters can <a href="cutover.html#kuadrant-on-the-direct-listener-only">drain both listeners</a>. Keeping the URL requires a separate switch.</td></tr>
-<tr><td>Independent proxies</td><td>Isolate live traffic during retirement.</td><td>Requires extra capacity and a <a href="migration.html#deferred-cleanup-or-independent-proxies">stable entry point</a> to switch backends.</td></tr>
-<tr><td>Weighted requests</td><td>Limit initial traffic through Praxis.</td><td>Splitting a subscription across independent counters can increase the caller’s allowance.</td></tr>
+<tr><td>Per-tenant migration with rollback</td><td>Let eligible tenants move independently.</td><td>RHOAI 3.7 omits the old processors. Both stacks would need to apply every access revocation and preserve the same subscription balance throughout a rollback.</td></tr>
+<tr><td>Second listener or independent proxies</td><td>Rehearse or isolate traffic while keeping the client URL.</td><td>Listeners can share filters. <a href="migration.html#deferred-cleanup-or-independent-proxies">Independent proxies</a> require capacity and a stable entry point.</td></tr>
+<tr><td><a href="migration.html#planned-pause">Planned pause</a></td><td>Consider an interruption if neither live approach preserves active requests.</td><td>The platform needs a tested way to stop new admissions, finish outstanding calls and confirm charges before making disruptive changes. The duration depends on the last active request.</td></tr>
 </tbody></table></div>
 </section>
 
 <section>
-<div class="prose"><h2>Open questions</h2><p>Validate the chosen procedure and its recovery steps on the target platform against the <a href="acceptance.html">acceptance tests</a>.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Owner</th><th>Decision needed</th></tr></thead>
+<div class="prose"><h2>Open questions</h2></div>
+<div class="tbl criteria"><table>
+<thead><tr><th>Area</th><th>Decision needed</th></tr></thead>
 <tbody>
-<tr><td>Product and platform operations</td><td>Can the platform schedule retirement under the original request, or must the admin opt in again? What retention period, notice and maximum interruption are acceptable?</td></tr>
-<tr><td>Praxis and networking</td><td>Can a <a href="migration.html#pausing-new-requests">Praxis pause</a> cover every affected request during route changes? What protects paths that still reach Envoy directly?</td></tr>
-<tr><td>Praxis and AGC</td><td>How should the Praxis Gateway Controller aggregate the instance reports proposed in <a href="https://github.com/praxis-proxy/enhancements/issues/46">Praxis enhancements #46</a>? When do reports expire? How will the platform enforce revocations and tighter limits while replicas disagree?</td></tr>
-<tr><td>Praxis, AGC and MaaS</td><td>Are a fresh rollout and per-replica tests sufficient for supervised cutover while <a href="#praxis-readiness-for-automatic-cutover">runtime confirmation</a> is unavailable?</td></tr>
-<tr><td>MaaS and AGC</td><td>Can Limitador charge every path exactly once during coexistence? Can a <a href="migration.html#policy-continuity">policy on the forwarding route</a> preserve valid traffic once PPE takes over?</td></tr>
-<tr><td>MaaS product and engineering</td><td>Can the Redis and Limitador migration preserve <a href="migration.html#token-limits-during-a-tenant-switch">remaining tokens and expiry</a> in both directions? The investigation is ongoing. If it cannot, would a documented reset be acceptable?</td></tr>
-<tr><td>Networking</td><td>What enforces an absolute request lifetime? How can AGC verify that bound, effective drain and active routes on every Gateway replica? The managed OpenShift controller does not support drain tuning through Gateway annotations.</td></tr>
-<tr><td>KServe and AGC</td><td>How can KServe recover <a href="api.html#dedicated-gateway">Gateway enrollment</a> if annotations disappear, report applied delegation and avoid <code>WaitingForGateway</code> for delegated parents? Which <a href="api.html#delegation-options">alternative</a> covers a Gateway AGC cannot modify?</td></tr>
-<tr><td>MaaS and platform</td><td>Who owns <a href="migration.html#cutover-and-rollback">migration and rollback</a>? Can product and engineering commit to supporting both stacks for the entire migration release?</td></tr>
+<tr><td>Eligibility</td><td>Which <a href="migration.html#candidate-checks">candidate findings</a> can the Operator detect? Which should block the upgrade, and what can an administrator do about each?</td></tr>
+<tr><td>Upgrade start</td><td>Can the Operator keep MaaS and AI Gateway on 3.6 while other components upgrade? How can it recheck or prevent conflicting changes between the final scan and upgrade start?</td></tr>
+<tr><td>Forwarding</td><td>How can AGC <a href="migration.html#verifying-the-candidate">verify forwarding through Envoy</a> while direct routes take precedence?</td></tr>
+<tr><td>Runtime confirmation</td><td>How will Praxis identify each serving process and expire reports after configuration or replica changes?</td></tr>
+<tr><td>Drain and cleanup</td><td>How will the platform retain the 3.6 processors and counters? Who verifies that all serving Envoy replicas forward to Praxis, earlier requests have finished and final usage is recorded?</td></tr>
+<tr><td>Recovery</td><td>After a restart or restore, how can ODH KServe distinguish a 3.6 hold from an upgrade in progress if tenant status is missing?</td></tr>
 </tbody></table></div>
-<div class="prose"><p>See the <a href="api.html">proposed API</a>, <a href="flows.html#controller-responsibilities">controller responsibilities</a>, <a href="migration.html">migration procedure</a> and <a href="cutover.html">test results</a>.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>References</h2>
+<ul>
+<li><a href="decision.html">Approved KServe integration</a></li>
+<li><a href="walkthrough.html">Migration walkthrough</a></li>
+<li><a href="flows.html#controller-responsibilities">Controller responsibilities</a></li>
+<li><a href="acceptance.html">Acceptance tests</a></li>
+</ul></div>
 </section>
 
 </div>
 
 <div class="md-view" hidden>
   <div class="md-tools"><button type="button" class="md-copy">Copy Markdown</button><button type="button" class="md-embed">Copy with images</button><label class="md-images"><input type="checkbox" checked>Show figures</label><span class="md-status" role="status"></span></div>
-  <pre class="md-source" tabindex="0"># Moving a MaaS tenant to standalone Praxis
+  <pre class="md-source" tabindex="0"># Upgrading MaaS to standalone Praxis
 
-Architecture decision / Proposed / 16 December 2026.
+Architecture decision / Proposed / 18 December 2026.
 
-How can a MaaS tenant move from Envoy + ExtProc to standalone Praxis and safely roll back?
+The upgrade to standalone Praxis is forward-only. All MaaS tenants on a cluster move together. If any tenant cannot migrate, MaaS and AI Gateway stay on 3.6 while other components can upgrade independently.
 
 ## Problem
 
-In Red Hat OpenShift AI (RHOAI) 3.6, Envoy uses a model’s HTTPRoute to select a backend. MaaS attaches the model’s token limit to that same route. With standalone Praxis, the proxy selects the backend and enforces the limit.
+Red Hat OpenShift AI (RHOAI) 3.6 uses Envoy external processors and Red Hat Connectivity Link (RHCL) for inference. Model limits attach to individual routes. Replacing those routes with a single forwarding route requires another way to enforce each model’s access rules and quota.
 
-Removing a model route can interrupt streams, discard the counter before final usage arrives and invalidate a subscription. Restoring the route can send requests to it before its limit takes effect.
+RHOAI 3.7 excludes both the legacy Inference Payload Processor (IPP) and [Praxis as an Envoy external processor](https://bartoszmajsak.github.io/kserve-praxis-integration/context.html#why-standalone-praxis). Restoring the 3.6 routes alone cannot restore the previous data plane.
+
+## Decision
+
+The RHOAI Operator runs preflight against every `AITenant`, including the default tenant. A failed or incomplete check keeps MaaS and AI Gateway on 3.6. When all tenants pass preflight, the Operator upgrades both components automatically. Once the upgrade starts, recovery proceeds on Praxis. There is no per-tenant opt-in or rollback.
+
+Each tenant has one standalone Praxis deployment. The **Praxis Policy Engine (PPE)** runs inside the proxy and enforces access and quota for the requested model. The Istio Gateway keeps the public URL and forwards inference and the public MaaS API to Praxis. The API retains its own permissions and incurs no inference charge.
+
+<span class="md-ref" data-image="upgrade-preflight">![One blocked tenant keeps MaaS and AI Gateway on 3.6. Once all tenants qualify, they move together. KServe upgrades independently.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/upgrade-preflight.png)</span>
+
+The proposed hold keeps both 3.6 controllers reconciling while KServe upgrades. The Operator’s ability to hold both components and their compatibility with KServe 3.7 still need verification.
+
+### Fresh installs and upgrades
+
+New tenants on the 3.7 stack start on Praxis. For upgrades, the Operator checks every existing tenant while 3.6 still serves requests.
+
+## Upgrade eligibility
+
+Preflight checks whether 3.7 can serve each tenant’s models with the same access rules and configured limits. The RHOAI Operator compares the installation and tenant configuration with the [configurations qualified for the release](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html#release-qualification).
+
+| Preflight finding | Effect on the upgrade |
+|---|---|
+| Known blocker | A custom `EnvoyFilter` on a tenant Gateway blocks the upgrade for the cluster. The administrator must remove the custom filter before retrying. This check excludes filters installed by platform controllers. |
+| Under review | [Candidate checks](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#candidate-checks) cover unmanaged resources, tenants still using IPP, dashboards that depend on subscription labels, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open. |
+| Advance notice | If a [one-time usage reset](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#when-balances-cannot-transfer) is necessary, preflight warns admins which subscriptions could receive extra tokens in the current window. |
+
+The Operator reports all blockers together. Each entry names the tenant and resource, explains the incompatibility and gives the [corrective action](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#blocked-preflight).
+
+Until traffic moves, the platform must recheck affected configurations or prevent conflicting changes. Stops and access revocations take effect immediately. Once the upgrade starts, resolve new blockers on 3.7 and repeat the affected [readiness checks](#praxis-readiness-for-automatic-cutover) before delegating routing.
+
+The [external model ADR](https://github.com/opendatahub-io/architecture-decision-records/pull/191) covers who configures provider routes. A provider spike will test how MaaS verifies each attachment once its direct route is gone.
+
+## Policy enforcement
+
+KServe publishes backend and scheduler details. `maas-controller` writes the tenant `Policy` from MaaS access rules and subscriptions. The AI Gateway Controller (AGC) writes the tenant `Proxy` that references the policy. The Praxis Gateway Controller (embedded in AIGW for 3.7) renders both into the [runtime configuration](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html#policy-ownership).
+
+Praxis resolves the requested model, verifies identity and applies the subscription rules before contacting a backend. `maas-api` continues to issue keys and select subscriptions. Only trusted callers may use its [internal endpoints](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html#identity-and-trust). Praxis rejects the request if authentication, authorization or the quota check fails.
+
+Keep the 3.6 policies and counters until every billable request admitted on that path has a confirmed final charge.
+
+### Policy requirements
+
+- **Identity.** Honor the scope and revocation of existing MaaS API keys. Enforce OpenID Connect client binding and validate Kubernetes tokens.
+- **Quota.** PPE must enforce each subscription’s model limits across all replicas using shared Redis counters. Charge final usage once per billable request, including streamed responses.
+- **Policy reloads.** Every serving replica must apply access revocations and limit changes without a Pod restart.
+- **Shared listener.** MaaS and AI Gateway must [verify isolation](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html#shared-listener-qualification) before sharing a listener. Requests to Praxis must bypass Authorino and the Limitador service. The portal and other protected routes must retain enforcement.
+
+See the [detailed assessment](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html) of PPE capabilities and the remaining verification steps.
 
 ## Migration goals
 
-**Target experience.** The tenant admin selects the data plane. Controllers switch traffic in either direction without downtime or manual routing changes. Active requests finish on their original path. Each subscription retains its remaining tokens and expiry.
+Preserve the tenant URL, model IDs, credentials, permissions, scheduling priority and configured limits. Finish admitted requests and charge each billable request once.
 
-**Minimum guarantees.** Preserve the tenant URL, model IDs, scheduling priority, tenant isolation and authorization rules in both directions. Charge each billable request exactly once, including late usage. Any quota reset requires explicit product approval and documentation.
+Preserve each subscription’s remaining token allowance and original expiry where possible. [Reusing Limitador’s Redis counters](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html#reusing-limitador-counters) is under investigation. If balances cannot carry over, a one-time usage reset on upgrade is acceptable with [advance notice](#upgrade-eligibility).
 
-**Initial procedure.** Aim for live cutover. Require a verified maintenance window for retirement. Document the expected interruption and recovery steps for each operation.
+Move clients using `/&lt;namespace&gt;/&lt;name&gt;/v1/...` to the tenant URL with the model ID in the request body before migration.
 
-**Non-goals.** Replacing Istio, changing ordinary ODH Gateways and supporting legacy per-model paths are outside this proposal.
+## Non-goals
 
-**Client prerequisite.** Before cutover, identify clients using `/&lt;namespace&gt;/&lt;name&gt;/v1/...` and move them to the tenant URL with the model ID in the request body.
+- MaaS Gateways do not currently support Batch. Batch workloads stay on their existing Gateway API path.
+- `/maas-portal` stays on RHCL. AGC retains its routes and authentication policies. Migration leaves RHCL installed for any remaining consumers.
+- Non-MaaS Gateways, including the default ODH Gateway `openshift-ai-inference`, keep their existing routes.
 
-## Tenant data plane modes
+## Upgrade and recovery
 
-Under the [approved integration ADR](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html), KServe reports backends, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. This proposal keeps the customer’s Istio Gateway and HTTPS listener. The tenant admin selects one data plane for all publications.
+Once every tenant passes preflight, the RHOAI Operator automatically upgrades MaaS and AI Gateway to 3.7. The existing routes continue serving requests while the controllers prepare Praxis. Traffic moves only after all tenants pass the [readiness checks](#praxis-readiness-for-automatic-cutover).
 
-For a [mixed tenant](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html), every active publication must qualify. One unsupported provider or KServe service holds the tenant. Resolve it or withdraw it through the normal publication process before retrying.
+Before AGC attaches the forwarding route under load, the platform team must verify that the [effective listener drain](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#listener-drain-decision) exceeds the enforced maximum request lifetime by a safety margin or that active requests are isolated from the listener change.
 
-| Proposed mode | Request path |
-|---|---|
-| `EnvoyExtProc` | In the RHOAI 3.6 data plane, Envoy routes requests and calls external processors. Kuadrant enforces MaaS policy. |
-| `PraxisStandalone` | Praxis enforces policy through the Praxis Policy Engine (PPE), routes inference to workers and sends API calls to `maas-api`. |
-
-<span class="md-ref" data-image="requests">![The RHOAI 3.6 and proposed MaaS data planes use the same Gateway, endpoint picker and workers.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/requests.png)</span>
-
-For models with an endpoint picker (EPP), the caller changes from Envoy to Praxis.
-
-### Model owner and KServe
-
-- Keep the existing `MaaSModelRef`. KServe manages the workload and any configured pool and picker.
-
-### Platform controllers
-
-- MaaS writes the tenant `Policy`. AGC owns the `Proxy` configuration and forwarding route.
-
-**New tenants** would default to `PraxisStandalone` on a verified unused Gateway. They can skip direct routes. Later authorized publications inherit the tenant mode.
-
-**Existing tenants** keep `EnvoyExtProc` on upgrade. Moving to Praxis requires explicit opt-in. The same rule applies to new tenants claiming a Gateway that already serves traffic.
-
-## When does the admin authorize retirement?
-
-Both options start when the admin sets `AITenant.spec.dataPlane.mode` to `PraxisStandalone`. Cutover ends after verification. The original routes stay available for rollback.
-
-| Option | Admin decision | Trade-off |
+| Stage | Required action | If a check fails |
 |---|---|---|
-| A · One edit | The mode change authorizes both operations. The platform schedules retirement after the agreed rollback period. | Fits a platform-managed maintenance schedule. The admin commits before seeing Praxis in production. |
-| B · Two edits | The mode change authorizes cutover only. The admin reviews errors, latency and charges, then sets `directRoutes: Retired` when ready. | The admin controls the observation period. Both paths must stay operational until the second edit, potentially for weeks. |
+| Preflight | Confirm [eligibility](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#final-preflight) for every tenant against the current inventory. | Keep MaaS and AI Gateway on 3.6. Report all blockers together. |
+| Prepare Praxis | `maas-controller` creates the tenant’s `Policy`. AGC creates the `Proxy` that references it. The Praxis Gateway Controller creates the proxy `Deployment` and `Service`. AGC creates the forwarding `HTTPRoute` to that Service. Each `NetworkPolicy` owner allows the proxy to reach the required services. Verify routing, access, endpoint selection, charges and portal isolation on every serving replica. | Keep the direct routes in place. Correct the 3.7 configuration and repeat the checks. |
+| Delegate routing | AGC records delegation in each tenant’s status. ODH KServe detaches the matching Gateway parent from each managed model route. AGC removes direct provider routes and MaaS removes its direct API route. | Retry incomplete changes on 3.7. Preserve completed assignments and never repeat a quota reset. |
+| Switch and drain | Each Gateway replica sends new requests to Praxis as it applies the change. Monitor active requests on every route that shares the listener. | Identify replicas still using direct routes. Reconcile the affected routes and keep the 3.6 processors and counters available. |
+| Verify completion | Verify that every Gateway replica sends new requests to Praxis, all 3.6 requests have finished and each billable request has exactly one final charge. | Retain the resources needed to finish requests and record usage. Retry verification on 3.7. |
 
-Both options require a [verified maintenance window](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#retirement-during-maintenance). The [API sketches](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization) show how the same first edit would work under each design.
+## Cleanup of obsolete resources
+
+The tenant and Gateway remain in place, so replacing the controllers can leave [orphaned 3.6 resources](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#orphaned-resources). After [verifying forwarding, request completion and final charges](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#cleanup-criteria), each 3.7 controller removes the obsolete resources it owns. They must stay absent on subsequent reconciliations.
+
+Examples include the payload processors’ `EnvoyFilter` and `DestinationRule` resources and the Gateway’s `Telemetry` for [per-subscription latency metrics](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html#usage-metrics-and-logs). Retain resources used by `/maas-portal` or other consumers. Report objects with uncertain ownership for review and leave them in place.
+
+## Tenant status and route delegation
+
+The Open Data Hub (ODH) build of KServe watches `AITenant` status to determine which direct routes to manage. Model owners and Gateway administrators keep their existing configuration. Upstream KServe stays independent of MaaS.
+
+### Route delegation
+
+1. **Verify the claim.** `maas-controller` reports which tenant holds the exclusive claim on a Gateway. ODH KServe matches the Gateway namespace and name and checks `GatewayClaimed=True` for the current tenant generation. The claim alone never authorizes detachment.
+2. **Delegate routing.** After all tenants pass the [readiness checks](#praxis-readiness-for-automatic-cutover), AGC verifies forwarding and sets [`AITenant.status.dataPlane.mode: Praxis`](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-signal). This authorizes detachment. Gateway replicas can still be serving 3.6 traffic.
+3. **Detach and verify.** ODH KServe reads tenant status and omits the matching parent on every reconciliation. AGC verifies the live routes and traffic on each Gateway replica.
+
+KServe keeps the other parents and deletes its route only when none remain. It retains the pool and endpoint picker. Only Gateways that still use the pool directly must [accept it](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#readiness-and-acknowledgement).
+
+### Missing status and recovery
+
+**Missing tenant status must never cause ODH KServe to recreate a direct route.** If KServe cannot verify the Gateway claim or determine whether the upgrade has started, it leaves the route’s Gateway parent unchanged.
+
+After a restore, keep routes isolated until the platform verifies the upgrade state and live attachments. A replacement Gateway requires [fresh verification](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway) even under the same name.
+
+### Delegation options
+
+| Delegation signal | Trade-off |
+|---|---|
+| Tenant status **(proposed)** | Reuses the exclusive claim. ODH KServe needs a read-only watch and a way to verify whether the 3.6 controllers still govern MaaS. |
+| Gateway annotation | AGC would need permission to patch customer Gateways. If an editor removes the annotation, KServe could mistake its absence for a 3.6 hold and restore a direct route before AGC reapplies the annotation. |
+| Annotation with admission checks | An admission policy can prevent removal on update. A replacement Gateway can still be created without the annotation. The platform would also need to check creation against a separate record of delegation before KServe attaches any routes. |
+| Operator-managed Gateway list | Duplicates tenant claims. Every new or moved tenant would require a synchronized KServe configuration change. |
+| Dedicated delegation object | Supports [finer selection](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#optional-routing-policy) but introduces another API and lifecycle for a decision that covers the whole Gateway. |
+| Restrict routes on the listener with `allowedRoutes` | KServe still creates a direct `HTTPRoute` for the model. The Gateway accepts the forwarding route to Praxis and rejects the direct route. Model owners see a rejected route even when inference succeeds through Praxis. |
 
 ## Praxis readiness for automatic cutover
 
-**Before automatic cutover, every serving Praxis process must confirm that the intended routing and policy revisions are active.** A replica running an older configuration could still serve a withdrawn model or allow access that MaaS has revoked.
+**Production cutover requires a current report from every serving Praxis process confirming the intended routes and policy.** A stale or missing report blocks delegation. Use probes for rehearsal only. Neither probes nor [rollout conditions](https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims) establish what every process has loaded.
 
-The [reviewed conditions](https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims) report rollout and publication. Ready replicas can enforce different rules during a [policy update](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-changes-during-scale-up).
-
-[Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46) proposes reporting the active configuration revision of each instance, including referenced policies. This ADR proposes how to combine those reports on the `Proxy`.
-
-| Scope | Proposed requirement |
-|---|---|
-| Acceptance tests | Test each Praxis Pod after a fresh rollout with fixed inputs. Repeat after any policy, configuration or membership change. |
-| Automatic cutover | AGC waits for the proposed [`ConfigurationApplied=True`](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) condition on the Proxy. The Praxis Gateway Controller aggregates fresh reports from all serving processes. |
-| After cutover | Recheck after edits, restarts and scaling. Compatible updates can use the last verified configuration. For restrictions, the platform must independently [stop affected traffic](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#withdrawal-and-recovery) until every serving replica enforces the change. |
-
-Missing, stale or conflicting reports block automatic cutover. AGC checks Gateway routing, accounting and listener drain separately.
-
-## Migration and rollback
-
-The target is one Gateway listener with a forwarding HTTPRoute to Praxis. **Test switching traffic before removing any direct routes.** A temporary forwarding match could preserve the original routes and counters for rollback. [Kuadrant still charged forwarded traffic](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#single-listener-fallback) in the experiment. The test must establish which system enforces each limit.
-
-The [catch-all alone](https://bartoszmajsak.github.io/kserve-praxis-integration/walkthrough.html#tenant-migration) makes each detachment a switch when direct matches take precedence. It cannot preserve the direct counter for late usage today. More specific matches win only within the applicable hostname scope.
-
-AGC records [separate operation IDs](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#operation-status) for cutover and retirement. After a verified switch, publication resumes for models supported on both paths. Elapsed time alone never triggers removal.
-
-| Stage | Action and reason |
-|---|---|
-| Rehearse | Before moving production traffic, simulate a failed switch in an isolated deployment. Reverse the temporary match. Then test recovery after retirement by restoring routes, limits and balances. Verify access, stream completion and charges before reopening traffic. |
-| Before attachment | Treat the first forwarding route as a traffic change. Verify [hostname scope, policy isolation, listener drain and rollback](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route) before applying it. Confirm that [subscriptions, keys and scheduling](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#changes-in-maas) work without direct routes. Stopped and revoked models must stay unavailable. |
-| Switch | Move new requests to Praxis. Retain the original routes and test Limitador as the only counter for both paths. Verify every model and API path on every Gateway replica. A [partial switch](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#failure-during-the-switch) blocks retirement. |
-| Retire | In a verified [maintenance window](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#retirement-during-maintenance), pause new requests, drain both paths and settle all usage. Transfer balances and verify PPE enforcement. Retire the direct routes as a batch. Test the catch-all with the Gateway default in place before resuming traffic. |
-| Roll back | The admin requests `EnvoyExtProc`. While the original routes and accounting remain intact, verify both and withdraw the temporary match. Once either changes, [isolate traffic](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#recovery-after-retirement) and restore accounting and routes together. |
-
-**Why retirement needs a pause.** Praxis requests can still debit Limitador after the last direct request finishes. Removing the route can erase that counter and expose forwarded requests to the [Gateway’s zero-token default](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-selection-on-one-listener). Keep automatic retirement disabled. The platform must verify isolation, settlement and enforcement for each maintenance window.
+[Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46) proposes per-instance reports. AGC would verify [current revisions](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) alongside routing, access and accounting. Ordinary policy changes must take effect [without restarting Pods](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html#preflight-and-deployment-checks). Recheck after edits, restarts and scaling.
 
 ## Trade-offs
 
-Keeping both stacks for the migration release would allow operators to retain a tested rollback path. Supporting both requires product approval and testing for the full release. Recreating a deleted route still requires a safe recovery procedure.
+Using PPE for MaaS inference avoids maintaining two implementations of access and quota enforcement in 3.7. The portal and Batch keep their Kuadrant policies. One incompatible tenant keeps MaaS and AI Gateway on 3.6 for the whole cluster.
 
-Changing one model’s route can interrupt streams for other models on the same listener. Live listener updates require a [supported drain](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#listener-drain-decision) longer than the maximum enforced request lifetime plus a safety margin. Otherwise isolate live traffic or use a maintenance window.
+On a MaaS Gateway, attaching the forwarding route or detaching a model route changes the Kuadrant filter configuration. Envoy drains the listener’s old filter chain. With [Gateway-level Kuadrant policies](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#gateway-level-kuadrant-policies) and the default 45-second drain, each change interrupted all four 65-second streams.
 
-In the [longer drain test](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#longer-drain-on-one-listener), all four streams finished but the direct counter disappeared before final usage arrived. The token policy requires the model route as its target. Removing the owner reference alone cannot preserve that policy.
+In a [separate test without Gateway authorization](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#longer-drain-on-one-listener), an experimental 120-second drain let all four 95-second streams finish after route removal. The direct counter still disappeared before final usage arrived.
 
 ## Alternatives considered
 
-| Alternative | When it helps | Cost or limitation |
+| Alternative | Why it was considered | Limitation |
 |---|---|---|
-| Catch-all with route removal | Use the final forwarding route for the switch itself. | Each removal can split the tenant and discard the direct counter. Requires route-independent accounting and a protected way to restore routes. |
-| Second listener | Rehearse on the same Gateway. | Shared filters can [drain both listeners](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#kuadrant-on-the-direct-listener-only). Keeping the URL requires a separate switch. |
-| Independent proxies | Isolate live traffic during retirement. | Requires extra capacity and a [stable entry point](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#deferred-cleanup-or-independent-proxies) to switch backends. |
-| Weighted requests | Limit initial traffic through Praxis. | Splitting a subscription across independent counters can increase the caller’s allowance. |
+| Per-tenant migration with rollback | Let eligible tenants move independently. | RHOAI 3.7 omits the old processors. Both stacks would need to apply every access revocation and preserve the same subscription balance throughout a rollback. |
+| Second listener or independent proxies | Rehearse or isolate traffic while keeping the client URL. | Listeners can share filters. [Independent proxies](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#deferred-cleanup-or-independent-proxies) require capacity and a stable entry point. |
+| [Planned pause](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#planned-pause) | Consider an interruption if neither live approach preserves active requests. | The platform needs a tested way to stop new admissions, finish outstanding calls and confirm charges before making disruptive changes. The duration depends on the last active request. |
 
 ## Open questions
 
-Validate the chosen procedure and its recovery steps on the target platform against the [acceptance tests](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html).
-
-| Owner | Decision needed |
+| Area | Decision needed |
 |---|---|
-| Product and platform operations | Can the platform schedule retirement under the original request, or must the admin opt in again? What retention period, notice and maximum interruption are acceptable? |
-| Praxis and networking | Can a [Praxis pause](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#pausing-new-requests) cover every affected request during route changes? What protects paths that still reach Envoy directly? |
-| Praxis and AGC | How should the Praxis Gateway Controller aggregate the instance reports proposed in [Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46)? When do reports expire? How will the platform enforce revocations and tighter limits while replicas disagree? |
-| Praxis, AGC and MaaS | Are a fresh rollout and per-replica tests sufficient for supervised cutover while [runtime confirmation](#praxis-readiness-for-automatic-cutover) is unavailable? |
-| MaaS and AGC | Can Limitador charge every path exactly once during coexistence? Can a [policy on the forwarding route](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#policy-continuity) preserve valid traffic once PPE takes over? |
-| MaaS product and engineering | Can the Redis and Limitador migration preserve [remaining tokens and expiry](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) in both directions? The investigation is ongoing. If it cannot, would a documented reset be acceptable? |
-| Networking | What enforces an absolute request lifetime? How can AGC verify that bound, effective drain and active routes on every Gateway replica? The managed OpenShift controller does not support drain tuning through Gateway annotations. |
-| KServe and AGC | How can KServe recover [Gateway enrollment](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway) if annotations disappear, report applied delegation and avoid `WaitingForGateway` for delegated parents? Which [alternative](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-options) covers a Gateway AGC cannot modify? |
-| MaaS and platform | Who owns [migration and rollback](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#cutover-and-rollback)? Can product and engineering commit to supporting both stacks for the entire migration release? |
+| Eligibility | Which [candidate findings](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#candidate-checks) can the Operator detect? Which should block the upgrade, and what can an administrator do about each? |
+| Upgrade start | Can the Operator keep MaaS and AI Gateway on 3.6 while other components upgrade? How can it recheck or prevent conflicting changes between the final scan and upgrade start? |
+| Forwarding | How can AGC [verify forwarding through Envoy](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#verifying-the-candidate) while direct routes take precedence? |
+| Runtime confirmation | How will Praxis identify each serving process and expire reports after configuration or replica changes? |
+| Drain and cleanup | How will the platform retain the 3.6 processors and counters? Who verifies that all serving Envoy replicas forward to Praxis, earlier requests have finished and final usage is recorded? |
+| Recovery | After a restart or restore, how can ODH KServe distinguish a 3.6 hold from an upgrade in progress if tenant status is missing? |
 
-See the [proposed API](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html), [controller responsibilities](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#controller-responsibilities), [migration procedure](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) and [test results](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html).
+## References
+
+- [Approved KServe integration](https://bartoszmajsak.github.io/kserve-praxis-integration/decision.html)
+- [Migration walkthrough](https://bartoszmajsak.github.io/kserve-praxis-integration/walkthrough.html)
+- [Controller responsibilities](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#controller-responsibilities)
+- [Acceptance tests](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html)
 </pre>
 </div>
 
@@ -1431,19 +1478,19 @@ function withEmbeddedFigures(source) {
       output.className='stage-output';
       output.setAttribute('role','status');
       const states = [
-        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
-        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
-        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+        ['3.6 routes', 'Limitador', 'Serving', 'Model reference', 'direct-route'],
+        ['3.6 or Praxis by replica', 'Charge on the original path', 'Detaching', 'Delegation', 'delegation'],
+        ['Praxis', 'PPE with Redis', 'Removed', 'Forwarding route', 'forwarding-route']
       ];
       function report(stage){
         output.classList.toggle('stage-readout', stage>=0);
         output.replaceChildren();
         if (stage<0) {
-          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          output.textContent='Select a stage to see who routes new requests and charges for inference.';
           return;
         }
         const state=states[stage];
-        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+        ['New requests','Inference quota','Direct routes','Related YAML'].forEach((label,i)=>{
           const field=document.createElement('span');
           field.textContent=label;
           const value=document.createElement(i===3?'a':'strong');
@@ -1456,7 +1503,7 @@ function withEmbeddedFigures(source) {
       const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
       function selectStage(choice) {
         const stage = choice-1;
-        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        const active = stage===0 ? [0] : stage===2 ? [1] : [0,1];
         [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
         overview.querySelectorAll('[data-step]').forEach(box=>{
           box.classList.toggle('focused-step',+box.dataset.step===stage);
@@ -1464,19 +1511,11 @@ function withEmbeddedFigures(source) {
         });
         overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
           const current = Number(box.dataset.branch ?? box.dataset.path);
-          box.classList.toggle('offline-path',route>=0 && current!==route);
-          box.classList.toggle('public-path',route>=0 && current===route);
+          box.classList.toggle('offline-path',!active.includes(current));
+          box.classList.toggle('public-path',stage>=0 && active.includes(current));
         });
-        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
-          path.style.visibility=stage===2?'hidden':'';
-        });
-        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
-          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
-          const removed=['Retired','','Routes removed','Isolate to restore'];
-          labels.forEach((label,i)=>{
-            if(!label.dataset.original) label.dataset.original=label.textContent;
-            label.textContent=stage===2?removed[i]:label.dataset.original;
-          });
+        overview.querySelectorAll('[data-path]').forEach(path=>{
+          path.style.visibility=active.includes(Number(path.dataset.path)) ? '' : 'hidden';
         });
         cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
         report(stage);

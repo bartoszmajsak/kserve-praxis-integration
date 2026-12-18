@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Walkthrough - KServe, MaaS and Praxis integration</title>
-<meta name="description" content="Follow a tenant from its Gateway claim to the routing change. Explore the YAML references.">
+<meta name="description" content="Follow a tenant through preparation, route delegation and cleanup. Explore the YAML references.">
 <script>
   (function () {
     try {
@@ -241,6 +241,11 @@
   .intent .prose:last-child pre { flex:1; background:var(--bg); }
   .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
   .intent .prose:first-child { min-height:116px; }
+  .page .record { border-top:0; padding-top:0; margin-top:-12px; }
+  .record .intent .prose:first-child { min-height:0; }
+  @media (min-width:901px) { .record .intent .prose:first-child { min-height:84px; } }
+  .record .intent pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .record pre mark { max-width:100%; box-sizing:border-box; padding-left:4ch; text-indent:-4ch; }
   .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
   .page .reading-grid .prose h3 { margin:0; }
   .reading-grid a::after { content:""; position:absolute; inset:0; }
@@ -260,6 +265,7 @@
     .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
     .intent .prose:first-child { min-height:0; }
     .intent { padding:14px; }
+    .page .record .intent pre { font-size:clamp(11px,3vw,14px); }
   }
 
   .drain-example { display:grid; min-width:0; gap:15px; }
@@ -356,8 +362,6 @@
   .field-key,.field-comment { color:var(--muted); }
   .field-comment { font-style:italic; }
   .field-value { color:var(--fg); }
-  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
-  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
   .field-row:first-child .field-value { font-weight:600; }
   .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
   .field-board .ref-model { color:var(--gc); }
@@ -749,18 +753,18 @@
 <div class="page">
 
 <header class="prose"><div class="eyebrow">Tenant migration  /  Proposed</div><h1>Moving MaaS traffic to Praxis</h1></header>
-<div class="prose"><p class="lede">The tenant keeps its Gateway and URL. The <a href="migration-adr.html#migration-goals">goal</a> is to move new requests to Praxis while active requests finish and the original routes remain available for rollback.</p></div>
+<div class="prose"><p class="lede">Clients keep their URL and model IDs. Once every tenant qualifies, the platform prepares Praxis while the 3.6 routes serve traffic. Each Gateway replica starts forwarding new requests to Praxis as it applies the route changes.</p></div>
 <div class="answers">
 <div><span class="q">Model owner</span><span class="a">Publish once</span><p>Keep the existing <a href="api.html#the-model-owner">model and publication</a>. Move clients using legacy model paths to the tenant URL with the model ID in the request body.</p></div>
-<div><span class="q">Tenant admin</span><span class="a">Select the data plane</span><p>Review publications and shared budgets, then request <code>PraxisStandalone</code> on <code>AITenant</code>.</p></div>
-<div><span class="q">Network operator</span><span class="a">Verify the switch</span><p>Verify the <a href="migration.html#listener-drain-decision">effective listener drain</a> on every Gateway replica. Check new requests and active streams during removal and rollback.</p></div>
+<div><span class="q">Tenant admin</span><span class="a">Review the impact</span><p>Check publications, shared budgets and any reset warning. Resolve the blockers reported for the tenant.</p></div>
+<div><span class="q">Platform operator</span><span class="a">Test the upgrade</span><p>Rehearse the switch, including long streams and late charges. Confirm the recovery procedure with MaaS and AI Gateway.</p></div>
 </div>
 
 <section class="summary-flow handoff">
-<div class="prose"><h2>Tenant migration</h2><p><strong>Switch first, retire later.</strong> Test a temporary forwarding match on <code>acme-gw/serve</code>. Keep the direct routes available for rollback. Retire them in a separately verified maintenance window. Removing a route can change <a href="cutover.html#policy-selection-on-one-listener">which quota applies</a> even when Praxis already serves the request.</p></div>
+<div class="prose"><h2>Tenant migration</h2><p>The tenant <code>acme</code> uses one Gateway listener. In 3.6, Envoy routes requests to each model and the public MaaS API. In 3.7, one forwarding <code>HTTPRoute</code> sends those requests to Praxis. <code>/maas-portal</code> stays on RHCL. <a href="migration-adr.html#fresh-installs-and-upgrades">New tenants on 3.7</a> start on Praxis.</p></div>
 <figure>
 <div class="scroll">
-<svg data-figure="tenant-handoff" viewBox="0 0 1040 589" role="img" aria-label="The owner publishes a KServe model. The admin confirms which models share a budget. KServe reports backend status. AGC writes a Proxy referencing the Policy that MaaS manages. Test a temporary match to switch new requests to Praxis while retaining direct routes for rollback. During a separate maintenance window, pause traffic, drain both paths and transfer accounting to PPE. AGC then requests delegation. Verify the final catch-all before resuming traffic. Both paths use the same public URL and model ID.">
+<svg data-figure="tenant-handoff" viewBox="0 0 1040 589" role="img" aria-label="The owner publishes a KServe model. The admin confirms which models share a budget. When all tenants qualify, the RHOAI Operator upgrades MaaS and AI Gateway automatically. The 3.6 path serves while Praxis is verified. New requests move as each direct route is detached. Cleanup waits for all 3.6 responses and charges. Both paths use the same public URL and model ID.">
   <defs>
   <marker id="handoff-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
   <marker id="handoff-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -800,8 +804,8 @@
   <polyline class="d-edge next" points="432,464 452.5,464 452.5,489.0 473,489.0" marker-end="url(#handoff-ah-next)"/>
   <polyline class="d-edge next" points="719,489.0 757.0,489.0 757.0,464 795,464" marker-end="url(#handoff-ah-next)"/>
   </g>
-  <text class="d-title " x="18" y="25">01   PREPARATION</text>
-  <text class="d-s" x="1020" y="25" text-anchor="end">AITenant · the admin requests PraxisStandalone.</text>
+  <text class="d-title " x="18" y="25">01   CONTROLLER INPUTS</text>
+  <text class="d-s" x="1020" y="25" text-anchor="end">The tenant keeps its Gateway claim.</text>
   <rect class="d-tile" x="18" y="42" width="221" height="72" rx="8" filter="url(#handoff-sh)"/>
   <path class="d-head " d="M18.6 66V50Q18.6 42.6 26 42.6H231Q238.4 42.6 238.4 50V66Z"/>
   <rect class="d-tile-b " x="18" y="42" width="221" height="72" rx="8"/>
@@ -829,47 +833,47 @@
   <text class="d-kind " x="813" y="58.5">Proxy</text>
   <text class="d-own" x="1012" y="58" text-anchor="end">AGC</text>
   <text class="d-s" x="813" y="84">References the tenant Policy</text>
-  <text class="d-s" x="813" y="100">Verify each serving process</text>
+  <text class="d-s" x="813" y="100">Configures model routing</text>
   <rect class="d-pill " x="347.0" y="131" width="85" height="18" rx="9"/>
   <text class="d-pillt " x="389.5" y="143.6" text-anchor="middle">MaaSModelRef</text>
-  <text class="d-title " x="18" y="189">02   MIGRATION</text>
-  <text class="d-s" x="1020" y="189" text-anchor="end">Both approval options require a verified maintenance window for retirement.</text>
+  <text class="d-title " x="18" y="189">02   UPGRADE</text>
+  <text class="d-s" x="1020" y="189" text-anchor="end">One ineligible tenant keeps MaaS and AI Gateway on 3.6.</text>
   <g data-step="0">
   <rect class="d-tile" x="18" y="208" width="254" height="88" rx="8" filter="url(#handoff-sh)"/>
   <path class="d-head now" d="M18.6 232V216Q18.6 208.6 26 208.6H264Q271.4 208.6 271.4 216V232Z"/>
   <rect class="d-tile-b now" x="18" y="208" width="254" height="88" rx="8"/>
-  <text class="d-kind now" x="30" y="224.5">Validation</text>
-  <text class="d-own" x="262" y="224" text-anchor="end">Operator</text>
-  <text class="d-s" x="30" y="250">Confirm the model set</text>
-  <text class="d-s" x="30" y="266">Test each Praxis Pod</text>
-  <text class="d-s" x="30" y="282">Check attachment safety</text>
+  <text class="d-kind now" x="30" y="224.5">Prepare</text>
+  <text class="d-own" x="262" y="224" text-anchor="end">All tenants</text>
+  <text class="d-s" x="30" y="250">Check eligibility on 3.6</text>
+  <text class="d-s" x="30" y="266">Verify Praxis on every replica</text>
+  <text class="d-s" x="30" y="282">Keep serving on 3.6</text>
   </g>
   <g data-step="1">
   <rect class="d-tile" x="393" y="208" width="254" height="88" rx="8" filter="url(#handoff-sh)"/>
-  <path class="d-head next" d="M393.6 232V216Q393.6 208.6 401 208.6H639Q646.4 208.6 646.4 216V232Z"/>
-  <rect class="d-tile-b next" x="393" y="208" width="254" height="88" rx="8"/>
-  <text class="d-kind next" x="405" y="224.5">Cutover</text>
-  <text class="d-own" x="637" y="224" text-anchor="end">Controllers</text>
-  <text class="d-s" x="405" y="250">Test a temporary match</text>
-  <text class="d-s" x="405" y="266">Retain the direct routes</text>
-  <text class="d-s" x="405" y="282">Verify charges and rollback</text>
+  <path class="d-head warn" d="M393.6 232V216Q393.6 208.6 401 208.6H639Q646.4 208.6 646.4 216V232Z"/>
+  <rect class="d-tile-b warn" x="393" y="208" width="254" height="88" rx="8"/>
+  <text class="d-kind warn" x="405" y="224.5">Switch</text>
+  <text class="d-own" x="637" y="224" text-anchor="end">Route owners</text>
+  <text class="d-s" x="405" y="250">Detach direct routes</text>
+  <text class="d-s" x="405" y="266">New calls move to Praxis</text>
+  <text class="d-s" x="405" y="282">Let earlier calls finish on 3.6</text>
   </g>
   <g data-step="2">
   <rect class="d-tile" x="768" y="208" width="254" height="88" rx="8" filter="url(#handoff-sh)"/>
   <path class="d-head next" d="M768.6 232V216Q768.6 208.6 776 208.6H1014Q1021.4 208.6 1021.4 216V232Z"/>
   <rect class="d-tile-b next" x="768" y="208" width="254" height="88" rx="8"/>
-  <text class="d-kind next" x="780" y="224.5">Retirement</text>
+  <text class="d-kind next" x="780" y="224.5">Clean up</text>
   <text class="d-own" x="1012" y="224" text-anchor="end">Controllers</text>
-  <text class="d-s" x="780" y="250">Pause and drain both paths</text>
-  <text class="d-s" x="780" y="266">Transfer accounting to PPE</text>
-  <text class="d-s" x="780" y="282">Remove routes and verify</text>
+  <text class="d-s" x="780" y="250">Check all Gateway replicas</text>
+  <text class="d-s" x="780" y="266">Confirm the last 3.6 charge</text>
+  <text class="d-s" x="780" y="282">Remove obsolete resources</text>
   </g>
-  <rect class="d-pill " x="301.0" y="243.0" width="63" height="18" rx="9"/>
-  <text class="d-pillt " x="332.5" y="255.6" text-anchor="middle">Verified</text>
-  <rect class="d-pill " x="667.5" y="243.0" width="80" height="18" rx="9"/>
-  <text class="d-pillt " x="707.5" y="255.6" text-anchor="middle">Maintenance</text>
+  <rect class="d-pill " x="298.5" y="243.0" width="68" height="18" rx="9"/>
+  <text class="d-pillt " x="332.5" y="255.6" text-anchor="middle">All ready</text>
+  <rect class="d-pill " x="679.0" y="243.0" width="57" height="18" rx="9"/>
+  <text class="d-pillt " x="707.5" y="255.6" text-anchor="middle">Settled</text>
   <text class="d-title " x="18" y="346">03   ONE PUBLIC URL</text>
-  <text class="d-s" x="1020" y="346" text-anchor="end">Verify model and API matches in the same hostname scope.</text>
+  <text class="d-s" x="1020" y="346" text-anchor="end">Each request must finish on the path that accepted it.</text>
   <rect class="d-tile" x="18" y="418" width="92" height="54" rx="8" filter="url(#handoff-sh)"/>
   <path class="d-head " d="M18.6 442V426Q18.6 418.6 26 418.6H102Q109.4 418.6 109.4 426V442Z"/>
   <rect class="d-tile-b " x="18" y="418" width="92" height="54" rx="8"/>
@@ -893,7 +897,7 @@
   <rect class="d-tile" x="473" y="365" width="246" height="72" rx="8" filter="url(#handoff-sh)"/>
   <path class="d-head now" d="M473.6 389V373Q473.6 365.6 481 365.6H711Q718.4 365.6 718.4 373V389Z"/>
   <rect class="d-tile-b now" x="473" y="365" width="246" height="72" rx="8"/>
-  <text class="d-kind now" x="485" y="381.5">Direct match</text>
+  <text class="d-kind now" x="485" y="381.5">3.6 · Model routes</text>
   <text class="d-own" x="709" y="381" text-anchor="end">Envoy</text>
   <text class="d-s" x="485" y="407">Kuadrant enforces MaaS policy</text>
   <text class="d-s" x="485" y="423">Envoy selects model or API</text>
@@ -901,9 +905,9 @@
   <rect class="d-tile" x="473" y="453" width="246" height="72" rx="8" filter="url(#handoff-sh)"/>
   <path class="d-head next" d="M473.6 477V461Q473.6 453.6 481 453.6H711Q718.4 453.6 718.4 461V477Z"/>
   <rect class="d-tile-b next" x="473" y="453" width="246" height="72" rx="8"/>
-  <text class="d-kind next" x="485" y="469.5">Forwarding</text>
+  <text class="d-kind next" x="485" y="469.5">3.7 · Catch-all</text>
   <text class="d-own" x="709" y="469" text-anchor="end">Praxis</text>
-  <text class="d-s" x="485" y="495">Verify one accounting path</text>
+  <text class="d-s" x="485" y="495">PPE enforces MaaS policy</text>
   <text class="d-s" x="485" y="511">Praxis selects model or API</text>
   </g>
   <rect class="d-tile" x="795" y="401" width="227" height="88" rx="8" filter="url(#handoff-sh)"/>
@@ -917,15 +921,18 @@
   <rect class="d-legend" x="16" y="545" width="1008" height="32" rx="8"/>
   <rect class="d-tile" x="32" y="555.0" width="18" height="12" rx="3"/>
   <rect class="d-tile-b now" x="32" y="555.0" width="18" height="12" rx="3"/>
-  <text class="d-lg" x="58" y="564.8">direct traffic</text>
-  <rect class="d-tile" x="166.60000000000002" y="555.0" width="18" height="12" rx="3"/>
-  <rect class="d-tile-b next" x="166.60000000000002" y="555.0" width="18" height="12" rx="3"/>
-  <text class="d-lg" x="192.60000000000002" y="564.8">Praxis traffic</text>
-  <line class="d-edge  dash" x1="301.20000000000005" y1="561.0" x2="331.20000000000005" y2="561.0" marker-end="url(#handoff-ah)"/>
-  <text class="d-lg" x="339.20000000000005" y="564.8">configuration inputs</text>
-  <text class="d-lg" x="483.20000000000005" y="564.8">the right label names the responsible actor</text>
+  <text class="d-lg" x="58" y="564.8">3.6 path</text>
+  <rect class="d-tile" x="131.2" y="555.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b warn" x="131.2" y="555.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="157.2" y="564.8">both paths active</text>
+  <rect class="d-tile" x="283.5" y="555.0" width="18" height="12" rx="3"/>
+  <rect class="d-tile-b next" x="283.5" y="555.0" width="18" height="12" rx="3"/>
+  <text class="d-lg" x="309.5" y="564.8">Praxis path</text>
+  <line class="d-edge  dash" x1="400.4" y1="561.0" x2="430.4" y2="561.0" marker-end="url(#handoff-ah)"/>
+  <text class="d-lg" x="438.4" y="564.8">configuration inputs</text>
+  <text class="d-lg" x="582.4" y="564.8">the right label names the responsible actor</text>
 </svg>
-<svg viewBox="0 0 360 1226" role="img" aria-label="The owner publishes a KServe model. The admin confirms which models share a budget. KServe reports backend status. AGC writes a Proxy referencing the Policy that MaaS manages. Test a temporary match to switch new requests to Praxis while retaining direct routes for rollback. During a separate maintenance window, pause traffic, drain both paths and transfer accounting to PPE. AGC then requests delegation. Verify the final catch-all before resuming traffic. Both paths use the same public URL and model ID.">
+<svg viewBox="0 0 360 1226" role="img" aria-label="The owner publishes a KServe model. The admin confirms which models share a budget. When all tenants qualify, the RHOAI Operator upgrades MaaS and AI Gateway automatically. The 3.6 path serves while Praxis is verified. New requests move as each direct route is detached. Cleanup waits for all 3.6 responses and charges. Both paths use the same public URL and model ID.">
   <defs>
   <marker id="thin-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
   <marker id="thin-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -958,7 +965,7 @@
   <polyline class="d-edge " points="266.5,998 266.5,1032" marker-end="url(#thin-ah)"/>
   <polyline class="d-edge " points="266.5,1104 266.5,1138" marker-end="url(#thin-ah)"/>
   </g>
-  <text class="d-title " x="14" y="23">01   PREPARATION</text>
+  <text class="d-title " x="14" y="23">01   CONTROLLER INPUTS</text>
   <rect class="d-tile" x="14" y="38" width="332" height="54" rx="8" filter="url(#thin-sh)"/>
   <path class="d-head " d="M14.6 62V46Q14.6 38.6 22 38.6H338Q345.4 38.6 345.4 46V62Z"/>
   <rect class="d-tile-b " x="14" y="38" width="332" height="54" rx="8"/>
@@ -992,42 +999,42 @@
   <text class="d-kind " x="26" y="350.5">Proxy</text>
   <text class="d-own" x="336" y="350" text-anchor="end">AGC</text>
   <text class="d-s" x="26" y="376">References the tenant Policy</text>
-  <text class="d-s" x="26" y="392">Verify each serving process</text>
-  <text class="d-title " x="14" y="440">02   MIGRATION</text>
+  <text class="d-s" x="26" y="392">Configures model routing</text>
+  <text class="d-title " x="14" y="440">02   UPGRADE</text>
   <g data-step="0">
   <rect class="d-tile" x="14" y="454" width="332" height="88" rx="8" filter="url(#thin-sh)"/>
   <path class="d-head now" d="M14.6 478V462Q14.6 454.6 22 454.6H338Q345.4 454.6 345.4 462V478Z"/>
   <rect class="d-tile-b now" x="14" y="454" width="332" height="88" rx="8"/>
-  <text class="d-kind now" x="26" y="470.5">Validation</text>
-  <text class="d-own" x="336" y="470" text-anchor="end">Operator</text>
-  <text class="d-s" x="26" y="496">Confirm the model set</text>
-  <text class="d-s" x="26" y="512">Test each Praxis Pod</text>
-  <text class="d-s" x="26" y="528">Check attachment safety</text>
+  <text class="d-kind now" x="26" y="470.5">Prepare</text>
+  <text class="d-own" x="336" y="470" text-anchor="end">All tenants</text>
+  <text class="d-s" x="26" y="496">Check eligibility on 3.6</text>
+  <text class="d-s" x="26" y="512">Verify Praxis on every replica</text>
+  <text class="d-s" x="26" y="528">Keep serving on 3.6</text>
   </g>
   <g data-step="1">
   <rect class="d-tile" x="14" y="588" width="332" height="88" rx="8" filter="url(#thin-sh)"/>
-  <path class="d-head next" d="M14.6 612V596Q14.6 588.6 22 588.6H338Q345.4 588.6 345.4 596V612Z"/>
-  <rect class="d-tile-b next" x="14" y="588" width="332" height="88" rx="8"/>
-  <text class="d-kind next" x="26" y="604.5">Cutover</text>
-  <text class="d-own" x="336" y="604" text-anchor="end">Controllers</text>
-  <text class="d-s" x="26" y="630">Test a temporary match</text>
-  <text class="d-s" x="26" y="646">Retain the direct routes</text>
-  <text class="d-s" x="26" y="662">Verify charges and rollback</text>
+  <path class="d-head warn" d="M14.6 612V596Q14.6 588.6 22 588.6H338Q345.4 588.6 345.4 596V612Z"/>
+  <rect class="d-tile-b warn" x="14" y="588" width="332" height="88" rx="8"/>
+  <text class="d-kind warn" x="26" y="604.5">Switch</text>
+  <text class="d-own" x="336" y="604" text-anchor="end">Route owners</text>
+  <text class="d-s" x="26" y="630">Detach direct routes</text>
+  <text class="d-s" x="26" y="646">New calls move to Praxis</text>
+  <text class="d-s" x="26" y="662">Let earlier calls finish on 3.6</text>
   </g>
   <g data-step="2">
   <rect class="d-tile" x="14" y="722" width="332" height="88" rx="8" filter="url(#thin-sh)"/>
   <path class="d-head next" d="M14.6 746V730Q14.6 722.6 22 722.6H338Q345.4 722.6 345.4 730V746Z"/>
   <rect class="d-tile-b next" x="14" y="722" width="332" height="88" rx="8"/>
-  <text class="d-kind next" x="26" y="738.5">Retirement</text>
+  <text class="d-kind next" x="26" y="738.5">Clean up</text>
   <text class="d-own" x="336" y="738" text-anchor="end">Controllers</text>
-  <text class="d-s" x="26" y="764">Pause and drain both paths</text>
-  <text class="d-s" x="26" y="780">Transfer accounting to PPE</text>
-  <text class="d-s" x="26" y="796">Remove routes and verify</text>
+  <text class="d-s" x="26" y="764">Check all Gateway replicas</text>
+  <text class="d-s" x="26" y="780">Confirm the last 3.6 charge</text>
+  <text class="d-s" x="26" y="796">Remove obsolete resources</text>
   </g>
-  <rect class="d-pill " x="148.5" y="556.0" width="63" height="18" rx="9"/>
-  <text class="d-pillt " x="180.0" y="568.6" text-anchor="middle">Verified</text>
-  <rect class="d-pill " x="140.0" y="690.0" width="80" height="18" rx="9"/>
-  <text class="d-pillt " x="180.0" y="702.6" text-anchor="middle">Maintenance</text>
+  <rect class="d-pill " x="146.0" y="556.0" width="68" height="18" rx="9"/>
+  <text class="d-pillt " x="180.0" y="568.6" text-anchor="middle">All ready</text>
+  <rect class="d-pill " x="151.5" y="690.0" width="57" height="18" rx="9"/>
+  <text class="d-pillt " x="180.0" y="702.6" text-anchor="middle">Settled</text>
   <text class="d-title " x="14" y="848">03   ONE PUBLIC URL</text>
   <rect class="d-tile" x="14" y="862" width="332" height="54" rx="8" filter="url(#thin-sh)"/>
   <path class="d-head " d="M14.6 886V870Q14.6 862.6 22 862.6H338Q345.4 862.6 345.4 870V886Z"/>
@@ -1044,7 +1051,7 @@
   <rect class="d-tile" x="14" y="1032" width="159" height="72" rx="8" filter="url(#thin-sh)"/>
   <path class="d-head now" d="M14.6 1056V1040Q14.6 1032.6 22 1032.6H165Q172.4 1032.6 172.4 1040V1056Z"/>
   <rect class="d-tile-b now" x="14" y="1032" width="159" height="72" rx="8"/>
-  <text class="d-kind now" x="26" y="1048.5">Direct</text>
+  <text class="d-kind now" x="26" y="1048.5">3.6</text>
   <text class="d-own" x="163" y="1048" text-anchor="end">Envoy</text>
   <text class="d-s" x="26" y="1074">Kuadrant checks</text>
   <text class="d-s" x="26" y="1090">Model or API</text>
@@ -1052,9 +1059,9 @@
   <rect class="d-tile" x="187" y="1032" width="159" height="72" rx="8" filter="url(#thin-sh)"/>
   <path class="d-head next" d="M187.6 1056V1040Q187.6 1032.6 195 1032.6H338Q345.4 1032.6 345.4 1040V1056Z"/>
   <rect class="d-tile-b next" x="187" y="1032" width="159" height="72" rx="8"/>
-  <text class="d-kind next" x="199" y="1048.5">Forward</text>
+  <text class="d-kind next" x="199" y="1048.5">3.7</text>
   <text class="d-own" x="336" y="1048" text-anchor="end">Praxis</text>
-  <text class="d-s" x="199" y="1074">Verify quota</text>
+  <text class="d-s" x="199" y="1074">PPE checks</text>
   <text class="d-s" x="199" y="1090">Model or API</text>
   </g>
   <rect class="d-tile" x="14" y="1138" width="332" height="72" rx="8" filter="url(#thin-sh)"/>
@@ -1065,13 +1072,13 @@
   <text class="d-s" x="26" y="1196">Public API · maas-api Service</text>
 </svg>
 </div>
-<figcaption>The temporary match and the final catch-all both point to Praxis. Check which route wins on every replica. A match for chat requests alone cannot switch the whole tenant.</figcaption>
+<figcaption>Gateway replicas can apply the route change at different times. The switch must preserve requests already in progress on either path.</figcaption>
 <div class="who">
 <div><h3>Access and quota</h3><ul>
-<li>MaaS defines access and quota. The target uses PPE for standalone inference. During the transition, prove that each request uses one <a href="migration.html#the-production-switch">accounting authority</a>.</li>
+<li>MaaS owns the subscription on both paths. A late charge for a 3.6 stream must count once, even when the next request already uses the Praxis Policy Engine (PPE).</li>
 </ul></div>
 <div><h3>Routing</h3><ul>
-<li>The AI Gateway Controller (AGC) writes the <code>Proxy</code>. Check <a href="migration.html#before-attaching-a-route">attachment safety</a> before changing routes. Automatic cutover also requires <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">runtime confirmation</a>.</li>
+<li>The AI Gateway Controller (AGC) prepares the proxy and forwarding route. Once all tenants pass the <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">readiness checks</a>, KServe, AGC and MaaS detach their respective direct routes.</li>
 </ul></div>
 </div>
 </figure>
@@ -1079,27 +1086,26 @@
 </section>
 
 <section class="review-stages">
-<div class="prose"><h2>Cutover and rollback</h2><p>A live cutover is the goal. The proposed <a href="migration.html#retirement-during-maintenance">retirement procedure</a> pauses tenant traffic to transfer accounting. The admin authorizes retirement <a href="migration-adr.html#when-does-the-admin-authorize-retirement">at cutover or in a later edit</a>.</p></div>
+<div class="prose"><h2>Upgrade and recovery</h2><p>The RHOAI Operator starts the upgrade automatically once <a href="migration-adr.html#upgrade-eligibility">every tenant qualifies</a>. The first direct route removal can switch traffic immediately.</p></div>
 <div class="tbl gates">
 <table>
-<thead><tr><th>Stage</th><th>Tenant admin</th><th>Network operator</th><th>What to verify</th></tr></thead>
+<thead><tr><th>Stage</th><th>New requests</th><th>Earlier requests</th><th>What permits progress</th></tr></thead>
 <tbody>
-<tr><td>Validation</td><td>Confirm publications and shared budgets, then request <code>PraxisStandalone</code>.</td><td>Keep direct HTTPRoutes attached. Test each Praxis Pod from inside the cluster.</td><td>Verify the loaded policy, quota, model selection and full responses on every replica.</td></tr>
-<tr><td>Cutover</td><td>Review errors, latency and charges while the original routes remain available.</td><td>Verify every model and API path with the original routes retained.</td><td>Test Limitador as the only counter for both paths. Verify access and stream completion. Resume publication after a verified switch.</td></tr>
-<tr><td>Retirement</td><td>Announce the window. Option B requires a <a href="api.html#retirement-authorization">second edit</a> to authorize retirement.</td><td>Verify isolation and drain both paths during maintenance. Keep traffic paused through verification.</td><td>MaaS settles usage and transfers balances to PPE. AGC coordinates batch removal. Verify the final catch-all, access and charges before reopening.</td></tr>
+<tr><td>Prepare</td><td>3.6 serves production traffic. AGC verifies Praxis separately.</td><td>Continue on 3.6.</td><td>Every serving process <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">confirms its routes and policy</a>. All tenants pass accounting and <a href="acceptance.html#shared-listener-qualification">isolation</a> checks.</td></tr>
+<tr><td>Switch</td><td>Each replica forwards to Praxis when the direct match disappears.</td><td>Keep the 3.6 processors and counters available until streams finish and charges settle.</td><td>Verify the new path on all replicas. Account for every request accepted on 3.6.</td></tr>
+<tr><td>Clean up</td><td>Praxis serves inference and the public API.</td><td>No outstanding requests or charges remain on 3.6.</td><td>Remove <a href="migration-adr.html#cleanup-of-obsolete-resources">obsolete resources</a>. Verify balances, access and portal protection again.</td></tr>
 </tbody>
 </table>
 </div>
-<div class="prose"><p><strong>Rollback.</strong> The admin requests <code>EnvoyExtProc</code>. Verify retained routes, enforcement and balances before reversing the switch. Once accounting or routing changes during retirement, <a href="migration.html#recovery-after-retirement">isolate traffic during recovery</a>. MaaS needs the route before it can create its limit.</p></div>
-<div class="prose"><p class="warning"><strong>Open question for MaaS.</strong> Must a subscription keep its remaining tokens and original expiry when traffic moves to Praxis or rolls back? A <a href="migration.html#token-limits-during-a-tenant-switch">fresh window</a> can give even an exhausted subscription another full allowance. MaaS must decide the window behavior before cutover. The Redis and Limitador investigation is ongoing.</p></div>
-<div class="prose"><p><strong>Protect active streams.</strong> A route change can <a href="cutover.html#longer-drain-on-one-listener">interrupt requests for other models</a> on the same listener. Require a supported drain longer than the maximum request lifetime plus a safety margin. Otherwise isolate traffic or drain all affected paths during maintenance.</p></div>
+<div class="prose"><p><strong>If preflight fails,</strong> the RHOAI Operator <a href="migration.html#blocked-preflight">reports the blockers</a>. Other components, including KServe, can upgrade independently. Once migration starts, <a href="migration.html#recovery-on-praxis">recover only on Praxis</a>.</p></div>
+<div class="prose"><p class="warning"><strong>Risks during the switch.</strong> A listener change can <a href="cutover.html#longer-drain-on-one-listener">interrupt an active stream</a>. A completed stream can still lose its final charge. Verify <a href="migration.html#token-limits-during-a-tenant-switch">accounting</a> separately. If neither a shared Gateway nor independent proxies preserve streams, evaluate a <a href="migration.html#planned-pause">planned pause</a>.</p></div>
 </section>
 
 <section class="binding">
-<div class="prose"><h2>Proposed API</h2><p>The tenant admin requests <a href="migration-adr.html#tenant-data-plane-modes"><code>PraxisStandalone</code></a> on <code>AITenant.spec.dataPlane.mode</code>. AGC coordinates <a href="flows.html#automatic-cutover">automatic cutover</a> once runtime, routing, policy, accounting and listener checks pass. During retirement, if all attachments move together and AGC has write permission, AGC sets a <a href="api.html#dedicated-gateway">Gateway annotation</a> for KServe.</p></div>
+<div class="prose"><h2>Proposed API</h2><p>Model owners keep their Gateway references. On <code>AITenant</code>, MaaS identifies the tenant’s Gateway and AGC <a href="api.html#delegation-signal">delegates routing</a> once all tenants pass verification. ODH KServe reads both signals.</p></div>
 <figure>
 <div class="scroll">
-<svg data-figure="bindings" viewBox="0 0 1040 662" role="img" aria-label="Each MaaSModelRef names a local model and tenant acme. The tenant claims Gateway acme-gw. KServe selects serve, and AGC resolves the external model&#x27;s Gateway to the same direct listener. The forwarding HTTPRoute also selects serve. During maintenance AGC verifies isolation and accounting before KServe retires the direct attachments.">
+<svg data-figure="bindings" viewBox="0 0 1040 662" role="img" aria-label="Each MaaSModelRef names a local model and tenant acme. The tenant claims Gateway acme-gw. The service names the Gateway. AGC resolves the provider attachment on the same Gateway. MaaS reports the Gateway claim. After verification AGC sets dataPlane.mode to Praxis on AITenant. ODH KServe detaches matching parents.">
   <defs>
   <marker id="binding-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
   <marker id="binding-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -1144,7 +1150,7 @@
   <polyline class="d-edge next" points="654,441.0 758,441.0" marker-end="url(#binding-ah-next)"/>
   </g>
   <line class="d-rule" x1="14" y1="500" x2="1026" y2="500"/>
-  <g data-refs="tenant handoff">
+  <g data-refs="handoff">
   <polyline class="d-edge w3 dash" points="282,562.0 386,562.0" marker-end="url(#binding-ah-w3)"/>
   </g>
   <g data-refs="handoff">
@@ -1166,7 +1172,7 @@
   <text class="d-kind " x="398" y="38.5">AITenant</text>
   <text class="d-own" x="644" y="38" text-anchor="end">Admin</text>
   <text class="d-s" x="398" y="64">ai-tenants/acme</text>
-  <text class="d-s" x="398" y="80">Claims the tenant Gateway</text>
+  <text class="d-s" x="398" y="80">Requests the tenant Gateway</text>
   </g>
   <g data-ref="gateway">
   <rect class="d-tile" x="758" y="22" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
@@ -1181,7 +1187,7 @@
   <text class="d-pillt " x="334.0" y="61.6" text-anchor="middle">tenantRef</text>
   <rect class="d-pill " x="677.5" y="49.0" width="57" height="18" rx="9"/>
   <text class="d-pillt " x="706.0" y="61.6" text-anchor="middle">gateway</text>
-  <text class="d-title now" x="14" y="150">DIRECT ATTACHMENTS</text>
+  <text class="d-title now" x="14" y="150">3.6   DIRECT ATTACHMENTS</text>
   <text class="d-title " x="758" y="150">ONE LISTENER ON ACME-GW</text>
   <g data-ref="local">
   <rect class="d-tile" x="14" y="167" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
@@ -1190,7 +1196,7 @@
   <text class="d-kind now" x="26" y="183.5">LLMInferenceService</text>
   <text class="d-own" x="272" y="183" text-anchor="end">Owner</text>
   <text class="d-s" x="26" y="209">research/llama</text>
-  <text class="d-s" x="26" y="225">Names acme-gw and serve</text>
+  <text class="d-s" x="26" y="225">References acme-gw</text>
   </g>
   <g data-ref="serve">
   <rect class="d-tile" x="758" y="167" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
@@ -1201,8 +1207,8 @@
   <text class="d-s" x="770" y="209">Specific model routes</text>
   <text class="d-s" x="770" y="225">Win over the catch-all</text>
   </g>
-  <rect class="d-pill now" x="399.0" y="194.0" width="242" height="18" rx="9"/>
-  <text class="d-pillt now" x="520.0" y="206.6" text-anchor="middle">router.gateway.refs · sectionName: serve</text>
+  <rect class="d-pill now" x="430.0" y="194.0" width="180" height="18" rx="9"/>
+  <text class="d-pillt now" x="520.0" y="206.6" text-anchor="middle">router.gateway.refs · acme-gw</text>
   <g data-ref="external">
   <rect class="d-tile" x="14" y="277" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
   <path class="d-head now" d="M14.6 301V285Q14.6 277.6 22 277.6H274Q281.4 277.6 281.4 285V301Z"/>
@@ -1218,14 +1224,14 @@
   <rect class="d-tile-b now" x="386" y="277" width="268" height="72" rx="8"/>
   <text class="d-kind now" x="398" y="293.5">Provider HTTPRoute</text>
   <text class="d-own" x="644" y="293" text-anchor="end">AGC</text>
-  <text class="d-s" x="398" y="319">AGC verifies the listener</text>
-  <text class="d-s" x="398" y="335">and pins its direct route</text>
+  <text class="d-s" x="398" y="319">Direct route for orca</text>
+  <text class="d-s" x="398" y="335">on the tenant Gateway</text>
   </g>
   <rect class="d-pill now" x="294.0" y="304.0" width="80" height="18" rx="9"/>
   <text class="d-pillt now" x="334.0" y="316.6" text-anchor="middle">gatewayRefs</text>
   <rect class="d-pill now" x="682.0" y="258.5" width="46" height="18" rx="9"/>
   <text class="d-pillt now" x="705" y="271.1" text-anchor="middle">serve</text>
-  <text class="d-title next" x="14" y="388">PRAXIS FALLBACK</text>
+  <text class="d-title next" x="14" y="388">3.7   PRAXIS CATCH-ALL</text>
   <g data-ref="forward">
   <rect class="d-tile" x="14" y="405" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
   <path class="d-head next" d="M14.6 429V413Q14.6 405.6 22 405.6H274Q281.4 405.6 281.4 413V429Z"/>
@@ -1257,37 +1263,36 @@
   <text class="d-pillt next" x="334.0" y="444.6" text-anchor="middle">backendRefs</text>
   <rect class="d-pill next" x="669.0" y="432.0" width="74" height="18" rx="9"/>
   <text class="d-pillt next" x="706.0" y="444.6" text-anchor="middle">parentRefs</text>
-  <g data-ref="tenant">
+  <g data-ref="handoff">
   <rect class="d-tile" x="14" y="526" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
   <path class="d-head w3" d="M14.6 550V534Q14.6 526.6 22 526.6H274Q281.4 526.6 281.4 534V550Z"/>
   <rect class="d-tile-b w3" x="14" y="526" width="268" height="72" rx="8"/>
-  <text class="d-kind w3" x="26" y="542.5">AITenant</text>
-  <text class="d-own" x="272" y="542" text-anchor="end">Admin</text>
-  <text class="d-s" x="26" y="568">Set spec.dataPlane.mode</text>
-  <text class="d-s" x="26" y="584">to PraxisStandalone</text>
+  <text class="d-kind w3" x="26" y="542.5">Before delegation</text>
+  <text class="d-own" x="272" y="542" text-anchor="end">AGC</text>
+  <text class="d-s" x="26" y="568">Check the forwarding path,</text>
+  <text class="d-s" x="26" y="584">loaded policy and isolation</text>
   </g>
   <g data-ref="handoff">
   <rect class="d-tile" x="386" y="526" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
   <path class="d-head w3" d="M386.6 550V534Q386.6 526.6 394 526.6H646Q653.4 526.6 653.4 534V550Z"/>
   <rect class="d-tile-b w3" x="386" y="526" width="268" height="72" rx="8"/>
-  <text class="d-kind w3" x="398" y="542.5">Annotate Gateway</text>
-  <text class="d-own" x="644" y="542" text-anchor="end">AGC</text>
-  <text class="d-s" x="398" y="568">During verified maintenance</text>
-  <text class="d-s" x="398" y="584">After accounting transfer</text>
+  <text class="d-kind w3" x="398" y="542.5">AITenant status</text>
+  <text class="d-s" x="398" y="568">MaaS · GatewayClaimed is true</text>
+  <text class="d-s" x="398" y="584">AGC · dataPlane.mode: Praxis</text>
   </g>
   <g data-ref="handoff">
   <rect class="d-tile" x="758" y="526" width="268" height="72" rx="8" filter="url(#binding-sh)"/>
   <path class="d-head w3" d="M758.6 550V534Q758.6 526.6 766 526.6H1018Q1025.4 526.6 1025.4 534V550Z"/>
   <rect class="d-tile-b w3" x="758" y="526" width="268" height="72" rx="8"/>
-  <text class="d-kind w3" x="770" y="542.5">Delegate routing</text>
-  <text class="d-own" x="1016" y="542" text-anchor="end">KServe</text>
-  <text class="d-s" x="770" y="568">Stop creating the direct route</text>
+  <text class="d-kind w3" x="770" y="542.5">Model route</text>
+  <text class="d-own" x="1016" y="542" text-anchor="end">ODH KServe</text>
+  <text class="d-s" x="770" y="568">Detach the matching parent</text>
   <text class="d-s" x="770" y="584">Keep the pool and picker</text>
   </g>
-  <rect class="d-pill w3" x="314.0" y="553.0" width="40" height="18" rx="9"/>
-  <text class="d-pillt w3" x="334.0" y="565.6" text-anchor="middle">mode</text>
-  <rect class="d-pill w3" x="672.0" y="553.0" width="68" height="18" rx="9"/>
-  <text class="d-pillt w3" x="706.0" y="565.6" text-anchor="middle">delegated</text>
+  <rect class="d-pill w3" x="294.0" y="553.0" width="80" height="18" rx="9"/>
+  <text class="d-pillt w3" x="334.0" y="565.6" text-anchor="middle">checks pass</text>
+  <rect class="d-pill w3" x="669.0" y="553.0" width="74" height="18" rx="9"/>
+  <text class="d-pillt w3" x="706.0" y="565.6" text-anchor="middle">assignment</text>
   <rect class="d-legend" x="16" y="618" width="1008" height="32" rx="8"/>
   <rect class="d-tile" x="32" y="628.0" width="18" height="12" rx="3"/>
   <rect class="d-tile-b now" x="32" y="628.0" width="18" height="12" rx="3"/>
@@ -1304,13 +1309,13 @@
   <text class="d-lg" x="573.2" y="637.8">controller action</text>
 </svg>
 </div>
-<figcaption>The model and the Praxis catch-all reference the same listener. Removing a more specific model route lets the catch-all serve new requests.</figcaption>
+<figcaption>Compare the original attachments with the forwarding route on the same listener. Only the delegated parents disappear.</figcaption>
 <div class="who">
-<div><h3>Tenant scope</h3><ul><li>MaaS validates the Gateway claim and each publication. For mixed tenants, AGC must verify each KServe publication and external provider before moving traffic.</li></ul></div>
+<div><h3>Tenant scope</h3><ul><li>MaaS validates the Gateway claim and each publication. For mixed tenants, check each KServe publication and <a href="external-models.html#provider-checks-before-delegation">external provider</a> before moving traffic.</li></ul></div>
 <div><h3>Route ownership</h3><ul><li>KServe manages model routes, MaaS manages the API route and AGC manages the forwarding route. Each confirms its own changes.</li></ul></div>
 </div>
 </figure>
-<div class="prose"><h3>Follow the references</h3><p>Follow the existing references from <code>acme</code> to <code>acme-gw/serve</code>. These excerpts omit UIDs and other required fields.</p></div>
+<div class="prose"><h3>Follow the references</h3><p>The example Gateway has one eligible listener, <code>serve</code>. The port and name belong to this example. The customer controls both.</p></div>
 <div class="intent-pair">
 <div class="intent binding-root">
 <div class="prose"><h3>Network operator · existing Gateway</h3></div>
@@ -1328,18 +1333,15 @@ spec:
 <div class="prose"><p>The example uses <code>serve</code> on 443. Discover the customer’s actual listener and port. A <a href="migration.html#what-changes-at-the-edge">second listener</a> can serve test requests if the network operator restricts access to test clients.</p></div>
 </div>
 <div class="intent binding-part tenant">
-<div class="prose"><h3>Tenant admin · proposed migration request</h3></div>
+<div class="prose"><h3>Requested Gateway</h3></div>
 <div class="prose"><pre><code class="language-yaml">kind: AITenant
 metadata:
   name: acme
   namespace: ai-tenants
 spec:
   gateway:
-    name: acme-gw
-  dataPlane:
-    mode: PraxisStandalone</code></pre></div>
-
-<div class="prose"><p><code>spec.gateway</code> identifies the claim. The platform supplies the namespace. The proposed <a href="api.html#tenant-decision">mode field</a> requests cutover. MaaS reports the active mode in status.</p></div>
+    name: acme-gw</code></pre></div>
+<div class="prose"><p>The tenant admin requests <code>acme-gw</code>. The platform resolves its namespace. MaaS verifies the exclusive claim before any route changes.</p></div>
 </div>
 <div class="intent binding-part publication">
 <div class="prose"><h3>Publication · Which tenant publishes llama?</h3></div>
@@ -1355,7 +1357,7 @@ spec:
 <div class="prose"><p><code>tenantRef</code> selects <code>ai-tenants/acme</code>. <code>modelRef</code> selects <code>research/llama</code> in the publication namespace.</p></div>
 </div>
 <div class="intent binding-part local">
-<div class="prose"><h3>KServe model · Which listener serves llama before cutover?</h3></div>
+<div class="prose"><h3>KServe model · Which Gateway does llama reference?</h3></div>
 <div class="prose"><pre><code class="language-yaml">kind: LLMInferenceService
 metadata:
   name: llama
@@ -1367,20 +1369,27 @@ spec:
     gateway:
       refs:
         - name: acme-gw
-          namespace: openshift-ingress
-          sectionName: serve</code></pre></div>
-<div class="prose"><p>KServe keeps the Gateway reference and any configured pool and picker after delegation.</p></div>
+          namespace: openshift-ingress</code></pre></div>
+<div class="prose"><p>The service names the Gateway. Only <code>serve</code> is eligible here. With multiple listeners, check every effective attachment. Delegation keeps the Gateway reference, pool and picker.</p></div>
 </div>
 <div class="intent binding-output delegation">
-<div class="prose"><h3>AGC · proposed Gateway annotation</h3></div>
-<div class="prose"><pre><code class="language-yaml">kind: Gateway
+<div class="prose"><h3>Tenant status · Which Gateway leaves the managed route?</h3></div>
+<div class="prose"><pre><code class="language-yaml">kind: AITenant
 metadata:
-  name: acme-gw
-  namespace: openshift-ingress
-  annotations:
-    serving.kserve.io/inference-routing: delegated
-    serving.kserve.io/inference-routing-operation: "acme-8-02"</code></pre></div>
-<div class="prose"><p>AGC applies the <a href="flows.html#example-before-retirement">retirement operation ID</a> to the full Gateway only after isolation and accounting checks. KServe acknowledges the operation ID and applied direction per parent. Restoring parents requires an explicit <code>direct</code> instruction and a fresh ID. See <a href="api.html#dedicated-gateway">delegation options</a>.</p></div>
+  name: acme
+  namespace: ai-tenants
+  generation: 8
+status:
+  gatewayRef:
+    name: acme-gw
+    namespace: openshift-ingress
+  conditions:
+    - type: GatewayClaimed
+      status: "True"
+      observedGeneration: 8
+  dataPlane:
+    mode: Praxis</code></pre></div>
+<div class="prose"><p>MaaS reports <code>GatewayClaimed=True</code> for the current tenant generation. AGC sets <code>dataPlane.mode: Praxis</code> only when detachment is safe. ODH KServe removes the matching parent and preserves the others.</p></div>
 </div>
 <div class="intent binding-part external">
 <div class="prose"><h3>External model · How does orca attach?</h3></div>
@@ -1392,7 +1401,7 @@ spec:
   gatewayRefs:
     - name: acme-gw
       namespace: openshift-ingress</code></pre></div>
-<div class="prose"><p>AGC validates the provider’s Gateway and pins the direct route to <code>serve</code>. KServe has no role in provider routing.</p></div>
+<div class="prose"><p>AGC resolves the provider’s Gateway and checks which listeners the direct route uses. KServe has no role in provider routing.</p></div>
 </div>
 <div class="intent binding-output provider">
 <div class="prose"><h3>Provider route · Which listener does AGC select?</h3></div>
@@ -1405,7 +1414,7 @@ spec:
     - name: acme-gw
       namespace: openshift-ingress
       sectionName: serve</code></pre></div>
-<div class="prose"><p>AGC must verify the direct listener before creating the provider route.</p></div>
+<div class="prose"><p>This example shows a provider route attached to <code>serve</code>. Verify provider access through Praxis before AGC removes this parent.</p></div>
 </div>
 <div class="intent binding-part forward">
 <div class="prose"><h3>Forwarding route · What sends traffic to Praxis?</h3></div>
@@ -1427,7 +1436,7 @@ spec:
       backendRefs:
         - name: acme-proxy
           port: 8080</code></pre></div>
-<div class="prose"><p>This is the final fallback for the exact <code>tenant.test</code> listener. The temporary match is a separate experiment. On a wildcard or hostless listener, this hostname can capture model and API traffic on attachment. <a href="migration.html#before-attaching-a-route">Verify hostname scope first</a>.</p></div>
+<div class="prose"><p>AGC targets the existing listener. <code>sectionName</code> selects that listener on the forwarding route. A wildcard or hostless listener can change route precedence. <a href="migration.html#before-attaching-a-route">Check the effective matches</a> before exposing the route.</p></div>
 </div>
 <div class="intent binding-output service">
 <div class="prose"><h3>Proxy Service · Where does the route send requests?</h3></div>
@@ -1447,13 +1456,13 @@ spec:
 <section>
 <div class="prose"><h2>Design details</h2></div>
 
-<div class="prose"><p><strong>Open question.</strong> How will the platform prove which path serves new requests and when all earlier usage has settled? Until then, AGC must report missing evidence as <code>Unknown</code>.</p></div>
+<div class="prose"><p>Two questions affect the sequence. How can AGC <a href="migration.html#verifying-the-candidate">verify the forwarding path</a> before the switch? What evidence <a href="migration.html#cleanup-criteria">confirms the last charge</a> before cleanup?</p></div>
 <div class="reading-grid">
 <div class="prose"><h3><a href="external-models.html">External models</a></h3><p>Provider credentials, request translation and accounting for external models.</p></div>
 <div class="prose"><h3><a href="cutover.html">Measurements</a></h3><p>Single listener fallback, drain measurements and alternative topologies.</p></div>
-<div class="prose"><h3><a href="api.html">API contract</a></h3><p>Ownership, attachment validation and status conditions.</p></div>
+<div class="prose"><h3><a href="api.html">API and status</a></h3><p>Existing claims, proposed delegation and the limits of rollout status.</p></div>
 <div class="prose"><h3><a href="flows.html">Request and controller flows</a></h3><p>Publication, reconciliation and revocation.</p></div>
-<div class="prose"><h3><a href="migration.html">Migration and rollback</a></h3><p>Listener configuration, quota and recovery.</p></div>
+<div class="prose"><h3><a href="migration.html">Upgrade and recovery</a></h3><p>Listener configuration, quota and recovery.</p></div>
 <div class="prose"><h3><a href="migration-adr.html">Migration ADR</a></h3><p>Decision, goals, migration flow, alternatives and open questions.</p></div>
 </div>
 <div class="prose"><p><a href="migration-edition.html">Short ADR without the YAML example</a></p></div>
@@ -1467,58 +1476,56 @@ spec:
 
 Tenant migration / Proposed.
 
-The tenant keeps its Gateway and URL. The [goal](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#migration-goals) is to move new requests to Praxis while active requests finish and the original routes remain available for rollback.
+Clients keep their URL and model IDs. Once every tenant qualifies, the platform prepares Praxis while the 3.6 routes serve traffic. Each Gateway replica starts forwarding new requests to Praxis as it applies the route changes.
 
 | Topic | Summary | Detail |
 |---|---|---|
 | Model owner | Publish once | Keep the existing [model and publication](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#the-model-owner). Move clients using legacy model paths to the tenant URL with the model ID in the request body. |
-| Tenant admin | Select the data plane | Review publications and shared budgets, then request `PraxisStandalone` on `AITenant`. |
-| Network operator | Verify the switch | Verify the [effective listener drain](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#listener-drain-decision) on every Gateway replica. Check new requests and active streams during removal and rollback. |
+| Tenant admin | Review the impact | Check publications, shared budgets and any reset warning. Resolve the blockers reported for the tenant. |
+| Platform operator | Test the upgrade | Rehearse the switch, including long streams and late charges. Confirm the recovery procedure with MaaS and AI Gateway. |
 
 ## Tenant migration
 
-**Switch first, retire later.** Test a temporary forwarding match on `acme-gw/serve`. Keep the direct routes available for rollback. Retire them in a separately verified maintenance window. Removing a route can change [which quota applies](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-selection-on-one-listener) even when Praxis already serves the request.
+The tenant `acme` uses one Gateway listener. In 3.6, Envoy routes requests to each model and the public MaaS API. In 3.7, one forwarding `HTTPRoute` sends those requests to Praxis. `/maas-portal` stays on RHCL. [New tenants on 3.7](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#fresh-installs-and-upgrades) start on Praxis.
 
 <span class="md-ref" data-image="tenant-handoff">![Who configures the tenant Proxy, switches traffic and removes direct routes.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/tenant-handoff.png)</span>
 
-The temporary match and the final catch-all both point to Praxis. Check which route wins on every replica. A match for chat requests alone cannot switch the whole tenant.
+Gateway replicas can apply the route change at different times. The switch must preserve requests already in progress on either path.
 
 ### Access and quota
 
-- MaaS defines access and quota. The target uses PPE for standalone inference. During the transition, prove that each request uses one [accounting authority](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#the-production-switch).
+- MaaS owns the subscription on both paths. A late charge for a 3.6 stream must count once, even when the next request already uses the Praxis Policy Engine (PPE).
 
 ### Routing
 
-- The AI Gateway Controller (AGC) writes the `Proxy`. Check [attachment safety](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route) before changing routes. Automatic cutover also requires [runtime confirmation](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#praxis-readiness-for-automatic-cutover).
+- The AI Gateway Controller (AGC) prepares the proxy and forwarding route. Once all tenants pass the [readiness checks](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#praxis-readiness-for-automatic-cutover), KServe, AGC and MaaS detach their respective direct routes.
 
-## Cutover and rollback
+## Upgrade and recovery
 
-A live cutover is the goal. The proposed [retirement procedure](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#retirement-during-maintenance) pauses tenant traffic to transfer accounting. The admin authorizes retirement [at cutover or in a later edit](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#when-does-the-admin-authorize-retirement).
+The RHOAI Operator starts the upgrade automatically once [every tenant qualifies](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#upgrade-eligibility). The first direct route removal can switch traffic immediately.
 
-| Stage | Tenant admin | Network operator | What to verify |
+| Stage | New requests | Earlier requests | What permits progress |
 |---|---|---|---|
-| Validation | Confirm publications and shared budgets, then request `PraxisStandalone`. | Keep direct HTTPRoutes attached. Test each Praxis Pod from inside the cluster. | Verify the loaded policy, quota, model selection and full responses on every replica. |
-| Cutover | Review errors, latency and charges while the original routes remain available. | Verify every model and API path with the original routes retained. | Test Limitador as the only counter for both paths. Verify access and stream completion. Resume publication after a verified switch. |
-| Retirement | Announce the window. Option B requires a [second edit](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization) to authorize retirement. | Verify isolation and drain both paths during maintenance. Keep traffic paused through verification. | MaaS settles usage and transfers balances to PPE. AGC coordinates batch removal. Verify the final catch-all, access and charges before reopening. |
+| Prepare | 3.6 serves production traffic. AGC verifies Praxis separately. | Continue on 3.6. | Every serving process [confirms its routes and policy](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#praxis-readiness-for-automatic-cutover). All tenants pass accounting and [isolation](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html#shared-listener-qualification) checks. |
+| Switch | Each replica forwards to Praxis when the direct match disappears. | Keep the 3.6 processors and counters available until streams finish and charges settle. | Verify the new path on all replicas. Account for every request accepted on 3.6. |
+| Clean up | Praxis serves inference and the public API. | No outstanding requests or charges remain on 3.6. | Remove [obsolete resources](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#cleanup-of-obsolete-resources). Verify balances, access and portal protection again. |
 
-**Rollback.** The admin requests `EnvoyExtProc`. Verify retained routes, enforcement and balances before reversing the switch. Once accounting or routing changes during retirement, [isolate traffic during recovery](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#recovery-after-retirement). MaaS needs the route before it can create its limit.
+**If preflight fails,** the RHOAI Operator [reports the blockers](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#blocked-preflight). Other components, including KServe, can upgrade independently. Once migration starts, [recover only on Praxis](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#recovery-on-praxis).
 
 &gt; [!WARNING]
-&gt; **Open question for MaaS.** Must a subscription keep its remaining tokens and original expiry when traffic moves to Praxis or rolls back? A [fresh window](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) can give even an exhausted subscription another full allowance. MaaS must decide the window behavior before cutover. The Redis and Limitador investigation is ongoing.
-
-**Protect active streams.** A route change can [interrupt requests for other models](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#longer-drain-on-one-listener) on the same listener. Require a supported drain longer than the maximum request lifetime plus a safety margin. Otherwise isolate traffic or drain all affected paths during maintenance.
+&gt; **Risks during the switch.** A listener change can [interrupt an active stream](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#longer-drain-on-one-listener). A completed stream can still lose its final charge. Verify [accounting](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) separately. If neither a shared Gateway nor independent proxies preserve streams, evaluate a [planned pause](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#planned-pause).
 
 ## Proposed API
 
-The tenant admin requests [`PraxisStandalone`](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#tenant-data-plane-modes) on `AITenant.spec.dataPlane.mode`. AGC coordinates [automatic cutover](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#automatic-cutover) once runtime, routing, policy, accounting and listener checks pass. During retirement, if all attachments move together and AGC has write permission, AGC sets a [Gateway annotation](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway) for KServe.
+Model owners keep their Gateway references. On `AITenant`, MaaS identifies the tenant’s Gateway and AGC [delegates routing](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-signal) once all tenants pass verification. ODH KServe reads both signals.
 
-<span class="md-ref" data-image="bindings">![Tenant claim, direct routes and Praxis fallback on one Gateway listener.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/bindings.png)</span>
+<span class="md-ref" data-image="bindings">![Tenant claim, 3.6 model routes and 3.7 forwarding on one Gateway listener.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/bindings.png)</span>
 
-The model and the Praxis catch-all reference the same listener. Removing a more specific model route lets the catch-all serve new requests.
+Compare the original attachments with the forwarding route on the same listener. Only the delegated parents disappear.
 
 ### Tenant scope
 
-- MaaS validates the Gateway claim and each publication. For mixed tenants, AGC must verify each KServe publication and external provider before moving traffic.
+- MaaS validates the Gateway claim and each publication. For mixed tenants, check each KServe publication and [external provider](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html#provider-checks-before-delegation) before moving traffic.
 
 ### Route ownership
 
@@ -1526,7 +1533,7 @@ The model and the Praxis catch-all reference the same listener. Removing a more 
 
 ### Follow the references
 
-Follow the existing references from `acme` to `acme-gw/serve`. These excerpts omit UIDs and other required fields.
+The example Gateway has one eligible listener, `serve`. The port and name belong to this example. The customer controls both.
 
 ### Network operator · existing Gateway
 
@@ -1546,7 +1553,7 @@ spec:
 
 The example uses `serve` on 443. Discover the customer’s actual listener and port. A [second listener](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#what-changes-at-the-edge) can serve test requests if the network operator restricts access to test clients.
 
-### Tenant admin · proposed migration request
+### Requested Gateway
 
 ```yaml
 kind: AITenant
@@ -1556,11 +1563,9 @@ metadata:
 spec:
   gateway:
     name: acme-gw
-  dataPlane:
-    mode: PraxisStandalone
 ```
 
-`spec.gateway` identifies the claim. The platform supplies the namespace. The proposed [mode field](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#tenant-decision) requests cutover. MaaS reports the active mode in status.
+The tenant admin requests `acme-gw`. The platform resolves its namespace. MaaS verifies the exclusive claim before any route changes.
 
 ### Publication · Which tenant publishes llama?
 
@@ -1578,7 +1583,7 @@ spec:
 
 `tenantRef` selects `ai-tenants/acme`. `modelRef` selects `research/llama` in the publication namespace.
 
-### KServe model · Which listener serves llama before cutover?
+### KServe model · Which Gateway does llama reference?
 
 ```yaml
 kind: LLMInferenceService
@@ -1593,24 +1598,31 @@ spec:
       refs:
         - name: acme-gw
           namespace: openshift-ingress
-          sectionName: serve
 ```
 
-KServe keeps the Gateway reference and any configured pool and picker after delegation.
+The service names the Gateway. Only `serve` is eligible here. With multiple listeners, check every effective attachment. Delegation keeps the Gateway reference, pool and picker.
 
-### AGC · proposed Gateway annotation
+### Tenant status · Which Gateway leaves the managed route?
 
 ```yaml
-kind: Gateway
+kind: AITenant
 metadata:
-  name: acme-gw
-  namespace: openshift-ingress
-  annotations:
-    serving.kserve.io/inference-routing: delegated
-    serving.kserve.io/inference-routing-operation: "acme-8-02"
+  name: acme
+  namespace: ai-tenants
+  generation: 8
+status:
+  gatewayRef:
+    name: acme-gw
+    namespace: openshift-ingress
+  conditions:
+    - type: GatewayClaimed
+      status: "True"
+      observedGeneration: 8
+  dataPlane:
+    mode: Praxis
 ```
 
-AGC applies the [retirement operation ID](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html#example-before-retirement) to the full Gateway only after isolation and accounting checks. KServe acknowledges the operation ID and applied direction per parent. Restoring parents requires an explicit `direct` instruction and a fresh ID. See [delegation options](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway).
+MaaS reports `GatewayClaimed=True` for the current tenant generation. AGC sets `dataPlane.mode: Praxis` only when detachment is safe. ODH KServe removes the matching parent and preserves the others.
 
 ### External model · How does orca attach?
 
@@ -1625,7 +1637,7 @@ spec:
       namespace: openshift-ingress
 ```
 
-AGC validates the provider’s Gateway and pins the direct route to `serve`. KServe has no role in provider routing.
+AGC resolves the provider’s Gateway and checks which listeners the direct route uses. KServe has no role in provider routing.
 
 ### Provider route · Which listener does AGC select?
 
@@ -1641,7 +1653,7 @@ spec:
       sectionName: serve
 ```
 
-AGC must verify the direct listener before creating the provider route.
+This example shows a provider route attached to `serve`. Verify provider access through Praxis before AGC removes this parent.
 
 ### Forwarding route · What sends traffic to Praxis?
 
@@ -1666,7 +1678,7 @@ spec:
           port: 8080
 ```
 
-This is the final fallback for the exact `tenant.test` listener. The temporary match is a separate experiment. On a wildcard or hostless listener, this hostname can capture model and API traffic on attachment. [Verify hostname scope first](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route).
+AGC targets the existing listener. `sectionName` selects that listener on the forwarding route. A wildcard or hostless listener can change route precedence. [Check the effective matches](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route) before exposing the route.
 
 ### Proxy Service · Where does the route send requests?
 
@@ -1684,7 +1696,7 @@ The Praxis Gateway Controller creates the ClusterIP Service. The HTTPRoute refer
 
 ## Design details
 
-**Open question.** How will the platform prove which path serves new requests and when all earlier usage has settled? Until then, AGC must report missing evidence as `Unknown`.
+Two questions affect the sequence. How can AGC [verify the forwarding path](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#verifying-the-candidate) before the switch? What evidence [confirms the last charge](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#cleanup-criteria) before cleanup?
 
 ### [External models](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html)
 
@@ -1694,15 +1706,15 @@ Provider credentials, request translation and accounting for external models.
 
 Single listener fallback, drain measurements and alternative topologies.
 
-### [API contract](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html)
+### [API and status](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html)
 
-Ownership, attachment validation and status conditions.
+Existing claims, proposed delegation and the limits of rollout status.
 
 ### [Request and controller flows](https://bartoszmajsak.github.io/kserve-praxis-integration/flows.html)
 
 Publication, reconciliation and revocation.
 
-### [Migration and rollback](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html)
+### [Upgrade and recovery](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html)
 
 Listener configuration, quota and recovery.
 
@@ -1987,7 +1999,7 @@ function withEmbeddedFigures(source) {
   const diagram = section.querySelector('figure');
   const alternative = Boolean(examples.querySelector('.policy'));
   const roles = {
-    tenant:'Tenant admin · proposed', delegation:'AGC · proposed', publication:'Model owner', local:'Model owner',
+    tenant:'Tenant admin', delegation:'MaaS and AGC', publication:'Model owner', local:'Model owner',
     external:'Model owner', gateway:'Network operator', service:'Generated Service',
     forward:'AGC · generated', provider:'AGC · generated', policy:'AGC · proposed'
   };
@@ -1999,10 +2011,10 @@ function withEmbeddedFigures(source) {
   const yaml = key => source(key).querySelector('pre code').textContent;
   const identity = key => yaml(key).split('\nspec:')[0];
   const gw = ['Gateway','gateway','- name: acme-gw','gateway','name: acme-gw'];
-  const direct = ['Direct','serve','sectionName: serve','gateway','- name: serve'];
+  const direct = ['Listener','serve','sectionName: serve','gateway','- name: serve'];
   const views = {
     tenant: {
-      title:'Gateway claim', prompt:'Which Gateway does the tenant claim?',
+      title:'Gateway claim', prompt:'Which Gateway does the tenant request?',
       left:['tenant'], right:['gateway'],
       lines:[
         ['Gateway','gateway','    name: acme-gw','gateway','name: acme-gw']
@@ -2017,8 +2029,8 @@ function withEmbeddedFigures(source) {
       ]
     },
     local: {
-      title:'Model', prompt:'Where does KServe attach the direct route?',
-      left:['local'], right:['gateway'], lines:[gw,direct]
+      title:'Model', prompt:'Which Gateway does the service reference?',
+      left:['local'], right:['gateway'], lines:[gw, ['Namespace','model','namespace: openshift-ingress','gateway','namespace: openshift-ingress']]
     },
     forward: {
       title:'HTTPRoute', prompt:'How does the catch-all reach Praxis on the same listener?',
@@ -2031,12 +2043,11 @@ function withEmbeddedFigures(source) {
       ]
     },
     handoff: {
-      title:'Delegation', prompt:'Which listener still serves llama after KServe detaches the direct route?',
-      left:['local','delegation'], right:['forward'],
+      title:'Delegation', prompt:'Which Gateway parent does ODH KServe remove from the model route?',
+      left:['delegation'], right:['local'],
       lines:[
-        ['Gateway','gateway','- name: acme-gw','forward','- name: acme-gw'],
-        ['Namespace','model','namespace: openshift-ingress','forward','namespace: openshift-ingress'],
-        ['Listener','serve','sectionName: serve','forward','sectionName: serve']
+        ['Gateway','gateway','    name: acme-gw','local','- name: acme-gw'],
+        ['Namespace','model','    namespace: openshift-ingress','local','namespace: openshift-ingress']
       ]
     },
     policy: {
@@ -2045,7 +2056,7 @@ function withEmbeddedFigures(source) {
       lines:[['Gateway','gateway','name: acme-gw','gateway','name: acme-gw'],direct]
     },
     external: {
-      title:'ExternalModel', prompt:'Extension · Which Gateway serves the provider route?',
+      title:'ExternalModel', prompt:'Which Gateway serves the provider route?',
       left:['external'], right:['provider'],
       lines:[
         ['Gateway','gateway','- name: acme-gw','provider','- name: acme-gw'],
@@ -2066,7 +2077,7 @@ function withEmbeddedFigures(source) {
     ['Tenant', ['tenant']],
     ['Publication', ['publication','local']],
     ['Routing', ['forward','handoff']],
-    ['Extension', ['external']]
+    ['Providers', ['external']]
   ];
   // The static table stays in the print and Markdown editions.
   const comparison=section.querySelector('.scope-test');
@@ -2141,7 +2152,7 @@ function withEmbeddedFigures(source) {
   frame.after(hint);
 
   function excerpt(key, side) {
-    if (side==='right' && (key==='local'||key==='tenant')) return identity(key);
+    if (side==='right' && board.dataset.topic==='publication') return identity(key);
     if (key==='policy' && step!==0) {
       const spec=yaml(key);
       return spec.slice(0,spec.indexOf('  targetRefs:'))+steps[step][1]+spec.slice(spec.indexOf('  gatewayRef:'));
@@ -2158,7 +2169,7 @@ function withEmbeddedFigures(source) {
       const row=el('span','field-row');
       const [head,comment]=raw.split('#');
       const split=head.indexOf(':')+1;
-      if ((key === 'delegation' && raw.includes('inference-routing')) || (key === 'tenant' && raw.includes('mode:'))) {
+      if (key === 'delegation' && /(?:dataPlane:|mode: Praxis|type: GatewayClaimed|status: "True")/.test(raw)) {
         row.classList.add('linked','ref-trial');
       }
       row.append(el('span','field-key',head.slice(0,split)));
@@ -2241,8 +2252,8 @@ function withEmbeddedFigures(source) {
     const description = source(topic === 'handoff' ? 'delegation' : topic).querySelector('p');
     notes.replaceChildren(description.cloneNode(true));
     if (topic==='policy') {
-      const link=el('a','','Example conditions');
-      link.href='#policy-status-example';
+      const link=el('a','','What the policy could report');
+      link.href='#checks-for-the-policy-alternative';
       notes.firstChild.replaceChildren(steps[step][3]+' ',link);
     }
     for (const button of menu.querySelectorAll('button')) button.setAttribute('aria-pressed',String(button.dataset.topic===topic));
@@ -2324,19 +2335,19 @@ function withEmbeddedFigures(source) {
       output.className='stage-output';
       output.setAttribute('role','status');
       const states = [
-        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
-        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
-        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+        ['3.6 routes', 'Limitador', 'Serving', 'Model reference', 'direct-route'],
+        ['3.6 or Praxis by replica', 'Charge on the original path', 'Detaching', 'Delegation', 'delegation'],
+        ['Praxis', 'PPE with Redis', 'Removed', 'Forwarding route', 'forwarding-route']
       ];
       function report(stage){
         output.classList.toggle('stage-readout', stage>=0);
         output.replaceChildren();
         if (stage<0) {
-          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          output.textContent='Select a stage to see who routes new requests and charges for inference.';
           return;
         }
         const state=states[stage];
-        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+        ['New requests','Inference quota','Direct routes','Related YAML'].forEach((label,i)=>{
           const field=document.createElement('span');
           field.textContent=label;
           const value=document.createElement(i===3?'a':'strong');
@@ -2349,7 +2360,7 @@ function withEmbeddedFigures(source) {
       const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
       function selectStage(choice) {
         const stage = choice-1;
-        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        const active = stage===0 ? [0] : stage===2 ? [1] : [0,1];
         [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
         overview.querySelectorAll('[data-step]').forEach(box=>{
           box.classList.toggle('focused-step',+box.dataset.step===stage);
@@ -2357,19 +2368,11 @@ function withEmbeddedFigures(source) {
         });
         overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
           const current = Number(box.dataset.branch ?? box.dataset.path);
-          box.classList.toggle('offline-path',route>=0 && current!==route);
-          box.classList.toggle('public-path',route>=0 && current===route);
+          box.classList.toggle('offline-path',!active.includes(current));
+          box.classList.toggle('public-path',stage>=0 && active.includes(current));
         });
-        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
-          path.style.visibility=stage===2?'hidden':'';
-        });
-        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
-          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
-          const removed=['Retired','','Routes removed','Isolate to restore'];
-          labels.forEach((label,i)=>{
-            if(!label.dataset.original) label.dataset.original=label.textContent;
-            label.textContent=stage===2?removed[i]:label.dataset.original;
-          });
+        overview.querySelectorAll('[data-path]').forEach(path=>{
+          path.style.visibility=active.includes(Number(path.dataset.path)) ? '' : 'hidden';
         });
         cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
         report(stage);

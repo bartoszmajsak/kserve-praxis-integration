@@ -1,4 +1,4 @@
-<svg viewBox="0 0 1040 440" role="img" aria-label="The model owner publishes a service through a tenant. MaaS reads backend status, validates the tenant and renders authorization. AGC configures the proxy. Only after readiness, accounting and drain checks does it instruct KServe to retire direct routing. ODH leaves tenant inference auth to MaaS." xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 1040 440" role="img" aria-label="The model owner publishes a service through a tenant. MaaS reads backend status, validates the Gateway claim and writes policy. AGC verifies the proxy and records routing delegation on AITenant. ODH KServe detaches matching parents and AGC checks the result." xmlns="http://www.w3.org/2000/svg">
 <defs>
 <marker id="ow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
 <marker id="ow-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -146,8 +146,8 @@
 <rect class="d-tile-b " x="786" y="50" width="226" height="70" rx="8"/>
 <text class="d-kind " x="798" y="66.5">AITenant</text>
 <text class="d-own" x="1002" y="66" text-anchor="end">admin</text>
-<text class="d-s" x="798" y="92">Gateway claim and proposed</text>
-<text class="d-s" x="798" y="108">data plane mode</text>
+<text class="d-s" x="798" y="92">Requested Gateway</text>
+<text class="d-s" x="798" y="108">Tenant identity</text>
 <rect class="d-tile" x="28" y="112" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w1" d="M28.6 136V120Q28.6 112.6 36 112.6H246Q253.4 112.6 253.4 120V136Z"/>
 <rect class="d-tile-b w1" x="28" y="112" width="226" height="70" rx="8"/>
@@ -158,10 +158,10 @@
 <rect class="d-tile" x="407" y="112" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w2" d="M407.6 136V120Q407.6 112.6 415 112.6H625Q632.4 112.6 632.4 120V136Z"/>
 <rect class="d-tile-b w2" x="407" y="112" width="226" height="70" rx="8"/>
-<text class="d-kind w2" x="419" y="128.5">Publication status</text>
+<text class="d-kind w2" x="419" y="128.5">Publication check</text>
 <text class="d-own" x="623" y="128" text-anchor="end">MaaS</text>
-<text class="d-s" x="419" y="154">verified tenant and backend</text>
-<text class="d-s" x="419" y="170">desired revision</text>
+<text class="d-s" x="419" y="154">GatewayClaimed is true</text>
+<text class="d-s" x="419" y="170">verified backend and model IDs</text>
 <rect class="d-tile" x="786" y="128" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w3" d="M786.6 152V136Q786.6 128.6 794 128.6H1004Q1011.4 128.6 1011.4 136V152Z"/>
 <rect class="d-tile-b w3" x="786" y="128" width="226" height="70" rx="8"/>
@@ -172,17 +172,17 @@
 <rect class="d-tile" x="28" y="214" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w3" d="M28.6 238V222Q28.6 214.6 36 214.6H246Q253.4 214.6 253.4 222V238Z"/>
 <rect class="d-tile-b w3" x="28" y="214" width="226" height="70" rx="8"/>
-<text class="d-kind w3" x="40" y="230.5">Request delegation</text>
+<text class="d-kind w3" x="40" y="230.5">Route delegation</text>
 <text class="d-own" x="244" y="230" text-anchor="end">AGC</text>
-<text class="d-s" x="40" y="256">Gateway annotation</text>
-<text class="d-s" x="40" y="272">After retirement checks</text>
+<text class="d-s" x="40" y="256">AITenant status</text>
+<text class="d-s" x="40" y="272">dataPlane.mode: Praxis</text>
 <rect class="d-tile" x="407" y="214" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w3" d="M407.6 238V222Q407.6 214.6 415 214.6H625Q632.4 214.6 632.4 222V238Z"/>
 <rect class="d-tile-b w3" x="407" y="214" width="226" height="70" rx="8"/>
-<text class="d-kind w3" x="419" y="230.5">Revision check</text>
+<text class="d-kind w3" x="419" y="230.5">Runtime check</text>
 <text class="d-own" x="623" y="230" text-anchor="end">AGC</text>
-<text class="d-s" x="419" y="256">Check ConfigurationApplied</text>
-<text class="d-s" x="419" y="272">and the confirmed revision</text>
+<text class="d-s" x="419" y="256">Current routes and policy</text>
+<text class="d-s" x="419" y="272">on every serving process</text>
 <rect class="d-tile" x="786" y="230" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w2" d="M786.6 254V238Q786.6 230.6 794 230.6H1004Q1011.4 230.6 1011.4 238V254Z"/>
 <rect class="d-tile-b w2" x="786" y="230" width="226" height="70" rx="8"/>
@@ -194,14 +194,14 @@
 <path class="d-head w1" d="M28.6 316V300Q28.6 292.6 36 292.6H246Q253.4 292.6 253.4 300V316Z"/>
 <rect class="d-tile-b w1" x="28" y="292" width="226" height="54" rx="8"/>
 <text class="d-kind w1" x="40" y="308.5">Managed routes</text>
-<text class="d-own" x="244" y="308" text-anchor="end">KServe</text>
-<text class="d-s" x="40" y="334">requested parents detached</text>
+<text class="d-own" x="244" y="308" text-anchor="end">ODH KServe</text>
+<text class="d-s" x="40" y="334">matching parents detached</text>
 <rect class="d-tile" x="407" y="292" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w3" d="M407.6 316V300Q407.6 292.6 415 292.6H625Q632.4 292.6 632.4 300V316Z"/>
 <rect class="d-tile-b w3" x="407" y="292" width="226" height="54" rx="8"/>
-<text class="d-kind w3" x="419" y="308.5">Retirement check</text>
+<text class="d-kind w3" x="419" y="308.5">Route verification</text>
 <text class="d-own" x="623" y="308" text-anchor="end">AGC</text>
-<text class="d-s" x="419" y="334">all target removals verified</text>
+<text class="d-s" x="419" y="334">check live Gateway parents</text>
 <rect class="d-tile" x="786" y="308" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
 <path class="d-head w4" d="M786.6 332V316Q786.6 308.6 794 308.6H1004Q1011.4 308.6 1011.4 316V332Z"/>
 <rect class="d-tile-b w4" x="786" y="308" width="226" height="54" rx="8"/>
@@ -225,7 +225,7 @@
 <rect class="d-pill w3" x="683.5" y="248.0" width="52" height="18" rx="9"/>
 <text class="d-pillt w3" x="709.5" y="260.6" text-anchor="middle">checks</text>
 <rect class="d-pill w3" x="299.0" y="240.0" width="63" height="18" rx="9"/>
-<text class="d-pillt w3" x="330.5" y="252.6" text-anchor="middle">required</text>
+<text class="d-pillt w3" x="330.5" y="252.6" text-anchor="middle">verified</text>
 <rect class="d-pill w3" x="304.5" y="310.0" width="52" height="18" rx="9"/>
 <text class="d-pillt w3" x="330.5" y="322.6" text-anchor="middle">checks</text>
 <rect class="d-legend" x="16" y="396" width="1008" height="32" rx="8"/>

@@ -45,7 +45,7 @@
           <p>The Praxis Policy Engine reads the tenant <code>Policy</code> to check access and quota for <code>llama</code>. The Gateway forwards requests to Praxis through a single HTTPRoute.</p>
         </div>
       </div>
-      <div class="flow-result"><p>During migration, the <a href="cutover.html#policy-selection-on-one-listener">old route’s limit can still apply</a> to forwarded requests. Verify that <a href="migration.html#token-limits-during-a-tenant-switch">each billable request is charged once</a>.</p></div>
+      <div class="flow-result"><p>Before <a href="migration.html#cleanup-criteria">cleanup</a>, confirm the final 3.6 charges. Verify the configured limit and either the remaining balance or the announced reset in PPE.</p></div>
     </details>
     <details id="request-picker">
       <summary>Who calls the endpoint picker (EPP)?</summary>
@@ -97,7 +97,7 @@
   <div class="prose">
     <p class="decision-status">Proposed</p>
     <h2><a href="migration-adr.html">Tenant migration</a></h2>
-    <p>Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.</p>
+    <p>One ineligible tenant keeps MaaS and AI Gateway on 3.6. When all tenants qualify, they move to Praxis automatically. Clients keep their URL and model IDs.</p>
   </div>
 </div>
 <div class="resources">

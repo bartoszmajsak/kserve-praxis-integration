@@ -4,72 +4,67 @@
 
 <div class="page">
 
-<header class="prose"><div class="eyebrow">Operator guide  /  Proposed rollout</div><h1>Tenant migration and rollback</h1></header>
-<div class="prose"><p class="lede">The <a href="migration-adr.html#migration-goals">proposal</a> keeps one HTTPS listener on the tenant Gateway. Rehearse cutover and recovery with the original routes in place. Determine whether traffic can continue during each change or must pause for maintenance.</p></div>
+<header class="prose"><div class="eyebrow">Operator guide  /  Proposed procedure</div><h1>MaaS upgrade and recovery</h1></header>
+<div class="prose"><p class="lede">All MaaS tenants on a cluster upgrade together. Traffic moves as the Gateways apply route changes. Cleanup waits for every 3.6 request to finish and every billable request to have one confirmed charge.</p></div>
 <div class="answers">
-<div><span class="q">Rehearsal</span><span class="a">Keep the client path direct</span><p>Use a test subscription to exercise each Praxis Pod from inside the cluster before creating the forwarding HTTPRoute.</p></div>
-<div><span class="q">Promotion</span><span class="a">Retain direct routes</span><p>Test a separate forwarding match. Verify policy enforcement and one charge per billable request.</p></div>
-<div><span class="q">Retirement</span><span class="a">Pause tenant traffic</span><p>Verify the maintenance window, settle both paths and transfer accounting to PPE before removing routes.</p></div>
+<div><span class="q">Preflight</span><span class="a">Check every tenant</span><p>One blocker keeps both control planes on 3.6 for the entire cluster. Other components can upgrade independently.</p></div>
+<div><span class="q">Cutover</span><span class="a">Verify Praxis first</span><p>Keep serving on 3.6 during preparation. Delegate routing only when every tenant passes its checks.</p></div>
+<div><span class="q">Recovery</span><span class="a">Repair on Praxis</span><p>After the upgrade starts, retry incomplete work and preserve completed assignments and charges.</p></div>
 </div>
+
 <section>
-<div class="prose"><h2>Cutover and rollback</h2><p>Start with the <a href="#prerequisites">prerequisites</a>. Protect direct routes for as long as they can receive traffic. Use the <a href="acceptance.html">acceptance tests</a> before promotion and again after rollback.</p></div>
-<div class="prose"><h3>Automatic cutover</h3><p>The admin requests cutover through <a href="flows.html#automatic-cutover"><code>AITenant.spec.dataPlane.mode</code></a>. AGC revalidates the tenant, Gateway, listener and affected publications. Missing or stale <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">runtime confirmation</a> blocks route changes. Acceptance tests run independently of AGC reconciliation.</p></div>
-<div class="prose"><h3>Supervised migration</h3>
-<p>An operator would verify the target configuration on every serving replica before switching traffic. Whether a <a href="api.html#what-can-proceed-without-acknowledgement">fresh rollout and per-replica tests</a> provide enough evidence remains open.</p>
-<p>If a change could interrupt active requests, schedule an agreed maintenance window. Pause new requests on every affected path, including reused connections. Confirm that all responses have finished and MaaS has recorded final usage before changing routes. Verify routing, authorization and charges on every replica before resuming traffic. If verification fails, keep traffic paused while restoring the previous configuration. After route retirement, follow the <a href="#recovery-after-retirement">recovery procedure</a>.</p></div>
-<div class="prose"><h3>Cutover stages</h3></div>
-<div class="tbl ">
-<table>
-<thead><tr><th>Stage</th><th>Action and verification</th><th>Rollback</th></tr></thead>
-<tbody>
-<tr><td>1 · Establish baseline</td><td>The network operator checks <code>serve</code> and records endpoints, route parents and expected responses. The tenant admin confirms publications, policies and balances.</td><td>Keep the existing HTTPRoutes unchanged. Resolve discrepancies before creating the Praxis resources.</td></tr>
-<tr><td>2 · Rehearse</td><td>MaaS writes the <code>Policy</code> and AGC writes the <code>Proxy</code>. An in-cluster client tests each Praxis endpoint. Confirm existing model and API routes still serve clients.</td><td>Stop test traffic. Keep the existing routes and policies. Allow test requests to finish before deleting test resources.</td></tr>
-<tr><td>3 · Verify attachment</td><td>Run <a href="#before-attaching-a-route">pre-attachment checks</a> in an equivalent isolated environment. Confirm the intended routes on all replicas before and after the change.</td><td>If attachment itself moves traffic, stop. Removing the route can also drain the listener.</td></tr>
-<tr><td>4 · Test the switch</td><td>Move new requests with a more specific forwarding match. Verify model, provider and API traffic independently. Keep original routes and policies current.</td><td>Verify direct enforcement, balances and drain before withdrawing the temporary match. Check new calls and let active responses finish.</td></tr>
-<tr><td>5 · Retire</td><td>After <a href="migration-adr.html#when-does-the-admin-authorize-retirement">retirement authorization</a>, follow the <a href="#retirement-during-maintenance">maintenance procedure</a>. Revalidate the full batch of attachments.</td><td>Once accounting or routes change, use <a href="#recovery-after-retirement">isolated recovery</a>.</td></tr>
-</tbody></table>
-</div>
-<div class="prose"><h3>Failure during the switch</h3><p>On any disagreement, stop further changes and report <code>DataPlaneReady=Unknown</code> without <code>activeMode</code>. Reconstruct routing on restart. Preserve both protected paths. Resume only with fresh evidence for the entire operation. At the recorded deadline, keep cleanup blocked and escalate to the operator. Never infer rollback from a timeout. If a shared allowance cannot be enforced across a split, do not start the switch.</p></div>
-<div class="prose"><ul>
-<li>Hold new publications and routing edits only during each active change. Release the hold after a verified switch or safe cancellation. During the rollback window, validate additions on both paths. Recheck the inventory before retirement. Apply stops and revocations immediately. If an operation stalls, escalate at its deadline and restore a verified state before releasing the hold.</li>
-<li>If a route is held by a finalizer, keep the handoff pending. If the Gateway or service UID changes, invalidate the old instruction. Never detach a replacement by name.</li>
-<li>For a streamed response, confirm completion and usage on the original path. Do not replay inference on the other path. Define drain and rollback limits with operators before cutover.</li>
-</ul></div>
+<div class="prose"><h2>Upgrade boundary</h2>
+<p>The <a href="migration-adr.html#decision">cluster upgrade</a> moves MaaS and AI Gateway to 3.7 together. Keep their 3.6 controllers and dependencies running until every existing <code>AITenant</code>, including the default tenant, qualifies. How ODH KServe distinguishes a 3.6 hold from an upgrade in progress after a restart or restore remains open.</p>
+<p>Engineering and QE <a href="acceptance.html#release-qualification">qualify the supported configurations</a>. Preflight compares each installation with that set. Report every affected tenant, resource, reason and remedy. Hold the upgrade if a configuration is unsupported or cannot be verified.</p>
+<p class="warning"><strong>The live switch still needs validation.</strong> The platform must keep the installed 3.6 processors and counters available for outstanding requests. The 3.7 release cannot recreate that path. How to retain those dependencies through controller replacement remains open.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>Listener drain decision</h2><p><strong>For a live listener update, the drain must cover the longest permitted request.</strong> Verify the effective duration on every replica before each live batch and after any rollout or scaling event.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Check</th><th>Required evidence</th></tr></thead>
+<div class="prose"><h2>Final preflight</h2>
+<p>The RHOAI Operator checks every tenant. The AI Gateway Operator deploys both <code>maas-controller</code> and AGC, so it could run the final check before replacing either controller. Compare each tenant’s Gateway, model publications, authentication settings and subscriptions with the <a href="migration-adr.html#upgrade-eligibility">eligibility criteria</a>. Include external providers and shared allowances.</p></div>
+<div class="tbl criteria"><table>
+<thead><tr><th>Finding</th><th>Who acts</th><th>Required response</th></tr></thead>
 <tbody>
-<tr><td>Bound the requests</td><td>Enforce a maximum request lifetime across affected paths, including queueing, delayed first bytes and streaming. Require an effective listener drain longer than that maximum plus a safety margin. Verify that the draining chain stops admitting new work.</td></tr>
-<tr><td>Confirm platform support</td><td>Use a sufficient default or a supported configuration. The <a href="#gateway-support-on-openshift">managed OpenShift Gateway controller</a> does not support tuning this value through Gateway infrastructure annotations.</td></tr>
-<tr><td>Rehearse on the target platform</td><td>Remove and restore the route under load. Include streaming, delayed responses, reused HTTP/2 connections and unrelated models. Check full responses, usage and accounting on every replica.</td></tr>
-<tr><td>If the bound is unavailable or the test fails</td><td>Use <a href="#deferred-cleanup-or-independent-proxies">independent proxies or a safe maintenance window</a>. If deletion is the switch, protect active requests before promotion.</td></tr>
+<tr><td>Unqualified deployment</td><td>Release engineering and QE</td><td>Report the missing capability or unverified build. Keep MaaS and AI Gateway on 3.6. An admin cannot correct a missing product feature by editing a tenant.</td></tr>
+<tr><td>Custom <code>EnvoyFilter</code> on a tenant Gateway</td><td>Gateway administrator</td><td>Resolve the dependency and remove the named custom filter before retrying. Leave platform filters in place.</td></tr>
+<tr><td>Planned <a href="#when-balances-cannot-transfer">usage reset</a></td><td>RHOAI Operator</td><td>Warn admins during preflight. Identify affected subscriptions and explain that resetting usage can increase the remaining allowance until the current window expires.</td></tr>
 </tbody></table></div>
-<div class="prose"><p><strong>Verify both directions.</strong> Removing and restoring a route can each trigger a listener drain. The <a href="cutover.html#longer-drain-on-one-listener">migration spike</a> illustrates the risk. Determine the required duration from the workload and verify the effective setting on every Gateway replica.</p></div>
-<div class="prose"><p>Check <a href="api.html#readiness-and-acknowledgement">Praxis readiness</a> and <a href="#token-limits-during-a-tenant-switch">token accounting</a> independently. The direct counter disappeared before final usage and restarted on rollback. This blocks using deletion as a live switch.</p></div>
+<div class="prose"><h3>Candidate checks</h3>
+<p>These findings come from a review of controller code and the 3.6 guidance. They still need validation on an upgrade. Administrators may need to confirm dependencies outside the cluster, such as dashboard queries.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Finding under review</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td>Generated resources marked <code>opendatahub.io/managed=false</code></td><td>They may contain local changes that the new controllers cannot reproduce.</td></tr>
+<tr><td><code>payload-processing-type: ipp</code> on a <code>MaasTenantConfig</code></td><td>The tenant may rely on a legacy processor feature that Praxis handles differently.</td></tr>
+<tr><td>Dashboards using subscription labels</td><td>Queries may lose <a href="policy-parity.html#usage-metrics-and-logs">per-subscription metrics</a> when the 3.6 telemetry configuration is removed.</td></tr>
+<tr><td>Restrictive <code>NetworkPolicy</code></td><td>A rule that admits the Gateway may exclude the tenant proxy. The upgrade may need an administrator to change the policy.</td></tr>
+<tr><td>Manually installed <code>batch-auth</code> and <code>batch-ratelimit</code> policies</td><td>These policies from the 3.6 Batch guide may still apply to Gateway traffic. Batch stays on its existing path.</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>Changes during preflight</h3>
+<p>The AI Gateway Operator reconciles the cluster-scoped <code>AIGateway/default-aigateway</code> resource. It can watch <code>AITenant</code> but currently reads aggregate tenant health from MaaS <code>Config</code>. A healthy tenant can still use an unsupported configuration.</p>
+<p>A tenant, Gateway, publication or grant can change after the last scan. A watch event may arrive too late. Until cutover, recheck affected configurations or temporarily refuse conflicting writes. Before upgrade start, a new blocker keeps both components on 3.6. During preparation, it delays delegation while the issue is corrected on 3.7. Apply stops and revocations immediately.</p>
+<p>The platform’s shared upgrade gates require admin acknowledgment and can block other modules. A <a href="#blocked-preflight">hold</a> must let KServe upgrade while both 3.6 controllers continue reconciling. Verify how to retain those controllers and their dependencies before relying on the hold.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>Prerequisites</h2><p>Existing tenants stay on <a href="migration-adr.html#tenant-data-plane-modes"><code>EnvoyExtProc</code></a> during preparation. Use a dedicated tenant hostname. Record every effective match. Identify clients using <code>/&lt;namespace&gt;/&lt;name&gt;/v1/...</code> and migrate them to the tenant URL with the model ID in the body before cutover. Upgrade KServe and install admission controls before AGC can request retirement. A separate HTTP edge is optional.</p></div>
-<div class="prose"><p><strong>Validation scope.</strong> First test KServe services with and without an endpoint picker using API keys and <code>TokenReview</code>. Validate OIDC, weighted groups and LoRA before migrating tenants that use them. For mixed tenants, verify every <a href="external-models.html">external provider</a> and KServe publication before moving the tenant.</p></div>
-<div class="prose"><p>Verify route retirement and rollback separately on connected OpenShift clusters, disconnected clusters using only mirrors and clusters that require FIPS. The proposal retains support for both Envoy + ExtProc and standalone Praxis throughout the migration release, subject to product and engineering agreement. Exercise rollback after route retirement on both fresh and upgraded installations.</p></div>
-<div class="prose"><p><strong>What remains to demonstrate.</strong> Use the actual PPE build with at least two replicas and a shared Redis or Valkey balance. Confirm subscription selection, denial during a store outage, recovery without resetting spent balances, EPP certificate verification and per-replica acknowledgement of loaded routes and policy. None of these checks follows from the kind traffic tests.</p></div>
+<div class="prose"><h2>Prerequisites</h2><p>While 3.6 is serving, move legacy clients to the shared tenant URL and verify that no callers depend on per-model paths. Keep hostnames, credentials and model IDs unchanged. Record known good routing, access, quota and telemetry for comparison.</p>
+<p>Use a <a href="acceptance.html#release-qualification">qualified deployment and build</a>. Test every KServe publication and <a href="external-models.html#provider-checks-before-delegation">external provider</a> in the tenant. Include the configured identity providers, guardrails, weighted groups, LoRA and models with and without an endpoint picker.</p>
+<p>Rehearse the target builds with the Praxis Policy Engine (PPE), shared Redis, multiple replicas and the deployed certificate chain. Include a failed preflight and a restart during a partial switch. The <a href="cutover.html">kind experiments</a> identify failure modes to reproduce on the supported platform.</p></div>
 <div class="tbl ">
 <table>
 <thead><tr><th>Owner</th><th>Prerequisite</th><th>Evidence required</th></tr></thead>
 <tbody>
-<tr><td>KServe</td><td>Publish backend and scheduler details independently of the route. Honor <a href="api.html#agc-and-kserve">routing delegation</a> across reconciles and restarts.</td><td>Verify removal and restoration per parent. Retain Gateway identity, pool and EPP.</td></tr>
-<tr><td>Platform and ODH</td><td>Validate the Gateway claim. Restrict changes to the delegation signal and protect new attachments.</td><td>A model edit or restart cannot recreate a delegated route or introduce an anonymous exception.</td></tr>
-<tr><td>MaaS</td><td>Scope the direct API route to <code>serve</code>. Supply API paths, rewrites, Service identity and access rules. Preserve model policies and budgets.</td><td>Verify model and API access independently. Move all publications and aliases that share a budget together.</td></tr>
-<tr><td>AGC and Praxis</td><td>Confirm the active proxy and policy revisions. Validate every proposed forwarding route against the affected listener before attachment.</td><td>Test each serving replica, including after scale-up and policy-only reload. Verify the selected backend separately from route acceptance.</td></tr>
-<tr><td>Extension · AGC and MaaS for external models</td><td>Prove <a href="external-models.html">provider admission and parity</a> without the old per-model route.</td><td>Verify provider selection, conversion, credentials, grant withdrawal and accounting on every affected attachment. An unsupported publication holds the tenant.</td></tr>
-<tr><td>Network operators</td><td>Validate TLS identity, route precedence and the <a href="#listener-drain-decision">effective listener drain</a> on every serving replica.</td><td>Rehearse removal and restoration under load or verify a controlled pause and drain. Include streaming and delayed responses.</td></tr>
+<tr><td>RHOAI Operator</td><td>Check all tenants and identify which components still require RHCL.</td><td>Verify both versions remain pinned during a hold. Retain RHCL for the 3.6 stack, the portal and any other consumers. Report only applicable dependencies.</td></tr>
+<tr><td>KServe</td><td>Publish backend and scheduler details independently of the route. Honor <a href="api.html#agc-and-kserve">routing delegation</a> across reconciles and restarts.</td><td>Verify 3.6 routing during the hold and suppression of delegated parents after migration. Retain Gateway identity, pool and EPP.</td></tr>
+<tr><td>Platform and ODH</td><td>Verify that ODH KServe can read tenant status in the platform namespace. Only trusted controllers may update status.</td><td>Withhold claim information and restart KServe. No affected parent may appear or disappear until the claim is resolved.</td></tr>
+<tr><td>MaaS</td><td>Define API paths, rewrites, access rules and the treatment of each shared allowance.</td><td>Verify API and model access independently. Confirm policy isolation with AI Gateway. Warn admins before any planned usage reset.</td></tr>
+<tr><td>AGC and Praxis</td><td>Verify the forwarding route, policy and backend selection for each tenant.</td><td>Require evidence of what <a href="api.html#where-the-revisions-come-from">each process loaded</a> before automatic delegation. Recheck after a reload or scale-up.</td></tr>
+<tr><td>AGC and MaaS for external models</td><td>Prove <a href="external-models.html">provider admission and parity</a> without the old per-model route.</td><td>Verify provider selection, conversion, credentials, grant withdrawal and accounting on every affected attachment. An unsupported publication blocks upgrade start.</td></tr>
+<tr><td>AI Gateway</td><td>Verify route precedence, policy isolation and the <a href="#listener-drain-decision">effective listener drain</a>.</td><td>Rehearse route creation, detachment and cleanup under load. Include delayed responses, reused connections and other routes on the Gateway.</td></tr>
 </tbody></table>
 </div>
 <div class="prose"><h3>Listener attachment and filter changes</h3><p><code>sectionName</code> controls route attachment. A filter change can reach other listeners on the same Gateway. Identify which Envoy pods carry live traffic before changing the last pool attachment.</p></div>
-<div class="prose"><p>A parent without <code>sectionName</code> may attach to every compatible listener. Pin it at the source of desired state before adding a mixed listener, or use a separate Gateway for Praxis. Do not edit generated model routes by hand. If pinning would require author edits, use an isolated target or postpone the migration.</p></div>
+<div class="prose"><p>A parent without <code>sectionName</code> can attach to every compatible listener. Check all current attachments. If a test listener would attract existing routes, use an isolated target for rehearsal. Model owners keep their references.</p></div>
 <div class="prose"><ul>
 <li>On a shared listener, allow the required model, MaaS API and AGC route namespaces. Restrict competing matches and validate publication separately. A dedicated forwarding listener can limit <code>allowedRoutes</code> to AGC.</li>
 <li>Check the actual namespace, listener, hostname, protocol and permissions for each route. MaaS currently compares Gateway name and namespace.</li>
@@ -77,33 +72,106 @@
 </ul></div>
 </section>
 
-<section>
-<div class="prose"><h2>The production switch</h2><p><strong>Topology to validate.</strong> One listener serves the tenant URL. Keep protected direct routes while testing a temporary forwarding match. The <a href="walkthrough.html#forwarding-route">catch-all</a> is the target after retirement. No single match has yet demonstrated coverage of every model, provider and API path.</p></div>
-<div class="prose"><h3>Before attaching a route</h3>
-<ul>
-<li><strong>AGC and networking.</strong> Inventory exact paths with and without trailing slashes, header-only matches, aliases and API routes. Compare effective hostnames before path or header specificity. In an Istio configuration simulation, a tenant-specific catch-all took precedence over hostless direct routes on wildcard or hostless listeners. An exact tenant listener kept the direct match. Match the existing hostname scope only when the tenant owns that entire scope. Otherwise stop.</li>
-<li><strong>MaaS and AGC.</strong> Verify which Gateway authorization, zero-token defaults and payload filters would apply. A port predicate cannot separate two routes on the same listener. Require a supported way to distinguish the paths or deliberately test a single accounting authority. Do not loosen Gateway defaults globally.</li>
-<li><strong>Network operator.</strong> Verify the drain bound or pause and drain affected traffic before attachment. A rule change could drain active connections even when the route wins no requests. This effect on attachment still needs a live test.</li>
-<li><strong>Publication owners.</strong> Check stopped, revoked and unknown models on the candidate before exposing it. A stopped service can lose its direct route at any time. The catch-all must not serve it.</li>
-</ul></div>
-<div class="prose"><p><strong>Pure fallback.</strong> Within the same hostname scope, removing a winning route immediately switches new matching requests. Different services and replicas can switch at different times. Hold deletion until route-independent subscription health, late usage and protected restoration are available.</p></div>
-<div class="prose"><p><strong>During the rollback window, test Limitador as the sole counter.</strong> A <a href="cutover.html#single-listener-fallback">temporary POST match</a> preserved four streams while Limitador still charged Praxis traffic. Check every request shape. If any path selects a different counter or inherits the zero-token default, keep the original routes serving until the discrepancy is resolved.</p></div>
+<section class="drain summary-flow">
+<div class="prose"><h2>Upgrade sequence</h2>
+<p>The RHOAI Operator repeats <a href="#final-preflight">preflight</a> against the current inventory. Notify tenant admins of any planned <a href="#when-balances-cannot-transfer">usage reset</a> before starting.</p></div>
 <figure>
 <div class="scroll">
 <!-- figure: migration-stages -->
 </div>
-<figcaption>Alternative with an independent switch. The selector moves new requests before controllers retire the old routes. With only a catch-all, each removal immediately changes the matching requests.</figcaption>
+<figcaption>All tenants must qualify before the upgrade starts. Each Gateway replica can apply the new routes at a different time.</figcaption>
 <div class="who">
-<div><h3>Who changes traffic</h3><ul>
-<li>The network operator checks listener drain and verifies where new requests go. Preserve the public hostname, TLS identity and request paths.</li>
-<li>AGC verifies the forwarding HTTPRoute and the revisions loaded by Praxis before requesting delegation. Retain direct routing for rollback when a separate switch permits it.</li>
+<div><h3>Before delegation</h3><ul>
+<li>The Operator upgrades MaaS and AI Gateway automatically once every tenant qualifies.</li>
+<li><code>maas-controller</code> creates each tenant’s <code>Policy</code>. AGC creates the <code>Proxy</code> and forwarding route. Each <code>NetworkPolicy</code> owner allows the required proxy traffic. Check the <a href="#verifying-the-candidate">forwarding path</a> and current reports from every serving process before moving any tenant.</li>
 </ul></div>
-<div><h3>Who changes resources</h3><ul>
-<li>MaaS owns the API route on <code>serve</code> and the access rules for both paths.</li>
-<li>KServe detaches parents on the <a href="api.html#dedicated-gateway">delegated Gateway</a> and preserves other parents. AGC manages provider routes.</li>
+<div><h3>Delegation and cleanup</h3><ul>
+<li>AGC sets <code>status.dataPlane.mode: Praxis</code> on each tenant. ODH KServe detaches matching model parents. AGC removes direct provider routes. MaaS removes the direct public API route.</li>
+<li>Verify that all serving Envoy replicas forward to Praxis, earlier requests have finished and charges are final before <a href="migration-adr.html#cleanup-of-obsolete-resources">removing obsolete resources</a>.</li>
 </ul></div>
 </div>
 </figure>
+<div class="prose"><h3>Blocked preflight</h3>
+<p>Keep MaaS and AI Gateway on 3.6 for all tenants. Distinguish a missing product capability from a configuration an administrator can change. Repeat preflight after corrections.</p>
+<p>For example, a preflight report for tenant <code>acme</code> could read “Custom <code>EnvoyFilter</code> <code>acme-headers</code> modifies Gateway <code>openshift-ingress/acme-gw</code>. Remove this filter to proceed with the upgrade to 3.7.”</p></div>
+<div class="prose"><h3>Recovery on Praxis</h3>
+<p>Once the upgrade starts, recovery proceeds on 3.7. Identify which resources changed and where new requests actually go.</p>
+<ol>
+<li>Before delegation, retain direct routes while repairing the candidate configuration. Recheck changed claims, grants, backends and policy.</li>
+<li>During a partial switch, preserve completed assignments. Compare live parents and Gateway replicas with the intended configuration. Retry only incomplete changes. A pending deletion still counts as an attachment.</li>
+<li>After delegation, repair affected Praxis replicas. Prevent stale access while restoring service. A missing tenant status or an unhealthy proxy cannot authorize a return to 3.6.</li>
+<li>Before cleanup, verify requests, balances, expiry and portal access. Never replay inference, repeat a quota reset or restore an older balance over newer charges.</li>
+</ol></div>
+</section>
+
+<section class="drain">
+<div class="prose"><h2>Draining the old path</h2><p>Check each Gateway replica for new requests that still use 3.6. Then account for every request that started there. A successful response from Praxis says nothing about an earlier stream on the same connection.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: drain -->
+</div>
+<figcaption>In a <a href="cutover.html#what-survived-the-switch">two-listener transport experiment</a>, a new request reached the second backend at 2.292 s. An earlier stream on the same HTTP/2 connection finished at 95.033 s. The measurements illustrate overlap. The drain deadline remains open.</figcaption>
+<div class="who">
+<div><h3>Routing on each replica</h3><ul><li>Observe the selected target at every edge replica. Check new and reused HTTP/1.1 and HTTP/2 connections. A TCP port change alone left old connections sending new requests to the previous listener.</li></ul></div>
+<div><h3>Outstanding requests and usage</h3><ul><li>Correlate outstanding requests and usage with the old tenant attachment. Include queued work, streaming and delayed responses, cancellations and provider calls. Keep the old policy effective through settlement.</li></ul></div>
+</div>
+</figure>
+<div class="prose"><h3>Cleanup criteria</h3><p>These examples show how the cleanup decision depends on traffic and usage. How to collect this evidence across replicas and restarts, and who reports it, remain open.</p></div>
+<div class="tbl drain-states">
+<table>
+<thead><tr><th>Observation</th><th>All new requests use Praxis</th><th>Earlier requests and charges complete</th><th>Operator decision</th></tr></thead>
+<tbody>
+<tr><td>Replica still on 3.6</td><td>False</td><td>Unknown</td><td>Reconcile the remaining direct matches. Include any requests this replica still accepts in the 3.6 total.</td></tr>
+<tr><td>Open stream</td><td>True</td><td>False</td><td>Keep the original processors and counters available until the response finishes and usage arrives.</td></tr>
+<tr><td>Usage pending</td><td>True</td><td>False</td><td>The response finished. Keep its counter until the final debit is confirmed.</td></tr>
+<tr><td>Missing evidence</td><td>Unknown</td><td>Unknown</td><td>Defer cleanup. Recover the last verified assignment and check the current routes, requests and charges.</td></tr>
+<tr><td>Settled</td><td>True</td><td>True</td><td>Remove obsolete 3.6 resources. Verify that balances, expiry and portal protection survive cleanup.</td></tr>
+</tbody></table>
+</div>
+
+<div class="prose"><p>Include queued requests, cancellations, delayed usage and provider calls. Check routing on fresh and reused connections. A <a href="cutover.html#kuadrant-on-the-direct-listener-only">shared filter change</a> can also affect streams that already use Praxis.</p>
+<h3>Orphaned resources</h3>
+<p>Compare the 3.6 inventory with the resources still in use. Each 3.7 controller removes obsolete objects it can identify as its own. Leave customer-managed objects and shared dependencies in place. Report any uncertain ownership or remaining dependencies for review. After reconciliation, verify that retired resources stay absent and that the portal and tenant proxy still work.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Token limits during a tenant switch</h2>
+<p>A model’s 3.6 token policy depends on its <code>HTTPRoute</code>. Detaching a parent can remove the policy and its counter before usage arrives. Deferring the controller’s cleanup step alone cannot protect a counter that disappears with the route.</p>
+<p>Preserve each configured limit and charge each billable request once on the path that accepted it. During overlap, Limitador and PPE must account for the same allowance. <a href="policy-parity.html#reusing-limitador-counters">Reusing Redis counters</a> is under investigation.</p></div>
+<div class="prose"><h3>One subscription, one model, one user</h3>
+<p>Consider a 1,000-token hourly allowance. A 3.6 stream starts before the switch but reports its usage after the first Praxis request. The table shows the expected remaining balance if both paths share the original window.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Event</th><th>Debit</th><th>Remaining</th><th>Check</th></tr></thead>
+<tbody>
+<tr><td>Prior usage on 3.6</td><td>800</td><td>200</td><td>Record the original expiry.</td></tr>
+<tr><td>Another 3.6 request completes</td><td>50</td><td>150</td><td>A different stream is still open.</td></tr>
+<tr><td>Praxis serves a new request</td><td>30</td><td>120</td><td>PPE uses the existing allowance.</td></tr>
+<tr><td>The earlier stream reports final usage</td><td>20</td><td>100</td><td>Apply the late charge once. Preserve the 30 tokens already spent on Praxis.</td></tr>
+<tr><td>Cleanup and a controller restart</td><td>0</td><td>100</td><td>Keep the same expiry. Never restore a previous balance.</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>When balances cannot transfer</h3>
+<p>If reuse proves infeasible, identify affected subscriptions and warn admins before a one-time reset. Resetting at 150 tokens remaining would make 850 extra tokens available. Historical usage still belongs to the original requests.</p>
+<p>Product and MaaS will decide how a reset treats late 3.6 charges once the Redis investigation concludes. Retrying an upgrade must preserve subsequent charges. An unavailable store or missing counter cannot authorize a reset.</p></div>
+
+</section>
+
+<section>
+<div class="prose"><h2>The production switch</h2><p>The proposed topology keeps one Gateway and listener. A catch-all forwards inference and the public API to Praxis once the more specific matches disappear. Use it only after the <a href="acceptance.html#shared-listener-qualification">shared listener checks</a> pass.</p></div>
+<div class="prose"><h3>Before attaching a route</h3>
+<ul>
+<li>AGC checks hostnames, paths, headers, aliases and API rewrites. A tenant-specific catch-all can take precedence over hostless routes. Verify the effective matches before exposing the route.</li>
+<li>MaaS and AI Gateway check that the portal stays protected and that requests to Praxis reach it with the intended identity and no 3.6 inference charge.</li>
+<li>The network operator checks <a href="#listener-drain-decision">listener changes</a> during attachment, detachment and cleanup. Even adding an unused route can affect existing streams.</li>
+<li><strong>Publication owners.</strong> Check stopped, revoked and unknown models on the candidate before exposing it. A stopped service can lose its direct route at any time. The catch-all must not serve it.</li>
+</ul></div>
+<div class="prose"><h3>Verifying the candidate</h3>
+<p>While the direct match wins, a successful request to the public URL can exercise only the 3.6 path. A probe to a Praxis replica tests its policy and backend selection but skips Envoy. Neither observation establishes the full forwarding path.</p>
+<p>Compare two approaches during rehearsal. Production cutover still requires current reports from every serving Praxis process.</p>
+<ul>
+<li>Send restricted test traffic through Envoy to Praxis. Verify that the test uses the same TLS, routing and policy as the production path.</li>
+<li>Inspect the configuration on each Gateway replica and probe each Praxis replica directly. Identify failures that only an end-to-end request can reveal.</li>
+</ul>
+<p>In both cases, exercise the tenant URL on every Gateway replica after detachment.</p></div>
 <div class="prose"><h3>Ingress choices</h3><p>A second listener can serve test requests if the network operator restricts access to test clients. In the example below, <code>serve</code> and <code>trial</code> use distinct ports. A separate selector preserves the public URL. Both listeners can still share Envoy filters.</p></div>
 <div class="tbl ">
 <table>
@@ -112,15 +180,84 @@
 <tr><td>HTTP-aware selector</td><td>Switch between <code>serve</code> and <code>trial</code> per request. Verify host, identity, paths and upstream TLS.</td><td>Use when an existing HTTP edge can select the listener. Verify new requests on reused HTTP/2 connections.</td></tr>
 <tr><td>Port or TCP pool switch</td><td>Change the target for new connections. Existing connections can continue sending new requests to the old listener.</td><td>Only with verified connection retirement. Do not remove a parent based on a successful probe from a new connection.</td></tr>
 <tr><td>Existing OpenShift Route</td><td>Where a Route already fronts a multi-port Service, select the candidate Service port through <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/network_apis/route-route-openshift-io-v1"><code>spec.port.targetPort</code></a>.</td><td>Optional adapter. Verify termination, port mapping, route ownership, convergence and reused connections. Endpoint discovery in <a href="https://github.com/opendatahub-io/models-as-a-service/pull/1936">MaaS #1936</a> does not perform the switch.</td></tr>
-<tr><td>One Gateway and one listener</td><td>A tenant-scoped fallback sends unmatched requests to Praxis. An optional, more specific match can move new traffic before removal.</td><td>First choice to validate. Check effective drain, policy isolation and shared budgets. <a href="cutover.html#single-listener-fallback">Deleting one route</a> affected both models.</td></tr>
+<tr><td>One Gateway and one listener</td><td>Detach the direct matches after verifying Praxis. The catch-all becomes the winning route.</td><td>Preferred if active streams, quota and other routes remain protected throughout the change.</td></tr>
 </tbody></table>
 </div>
 <div class="prose"><p>In the <a href="cutover.html">two-listener experiment</a>, 24 long responses finished across preparation, promotion and rollback. A separate early-retirement exercise returned 17 HTTP 404s on reused connections through the port switch. The separate HTTP edge Gateway moved reused connections to the new path before detachment and returned no errors in that exercise. Repeat the same checks on the installed ingress.</p></div>
-<div class="prose"><p class="warning"><strong>Prevent a direct API bypass.</strong> The current MaaS route names the Gateway without a listener. Limit it to <code>serve</code> before opening <code>trial</code>. A more specific API route on <code>trial</code> could take precedence over the shared forwarding route.</p></div>
+<div class="prose"><p class="warning">In the two-listener alternative, an API route without a listener name may attach to both listeners. Verify which match wins for every API path before exposing a second listener.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Policy continuity</h2>
+<p>MaaS and AI Gateway must qualify the shared listener on the supported Red Hat Connectivity Link (RHCL) build. Verify the transition as well as the final configuration. During convergence, both paths can accept requests from the same subscription.</p>
+<p>Keep the dependencies of outstanding 3.6 requests available. A request sent to Praxis must bypass the old payload processors, Authorino and the Limitador service. Verify that the 3.7 controllers retain portal protection when they stop reconciling RHCL inference policies.</p>
+<p><strong>Operator dependencies.</strong> Platform engineering updates DataScienceCluster installation checks and RHOAI Operator warnings to reflect remaining RHCL consumers. Removing the old inference policies must preserve the portal and other users. Document optional RHCL removal only for clusters with no remaining dependency. The migration never uninstalls RHCL.</p>
+<p>With a <code>TokenRateLimitPolicy</code> that specifies no rates, Kuadrant can still send checks and reports to Limitador. A successful request or an unchanged counter alone cannot demonstrate isolation.</p></div>
+<div class="tbl criteria">
+<table>
+<thead><tr><th>Traffic</th><th>Owner</th><th>Required behavior</th></tr></thead>
+<tbody>
+<tr><td>3.6 inference</td><td>MaaS</td><td>Let active requests finish on 3.6. Keep Limitador available until all charges settle.</td></tr>
+<tr><td>3.7 inference</td><td>Praxis and MaaS</td><td>PPE enforces the subscription using shared Redis. Deny unknown or revoked models and exhausted subscriptions before inference.</td></tr>
+<tr><td>Public MaaS API</td><td>MaaS and AGC</td><td>Move with inference. Retain endpoint permissions, rewrites and the health exception. Skip the picker and inference token charges.</td></tr>
+<tr><td>Portal and OAuth callbacks</td><td>AGC</td><td>Keep <code>/maas-portal</code> on RHCL. Verify sign-in, callbacks and protected pages. Test portal calls to the migrated MaaS API separately.</td></tr>
+<tr><td>Other routes</td><td>AI Gateway and route owners</td><td>Preserve protection on new or edited routes from the first request, including overlapping matches, reconciliation and recovery.</td></tr>
+</tbody></table>
+</div>
+<div class="prose"><h3>If isolation fails</h3>
+<p>If migrated requests still call RHCL services or sibling protections fail, MaaS and AI Gateway must qualify a different attachment or Gateway topology. Block upgrade start until it passes. If the failure appears after start, <a href="#recovery-on-praxis">keep traffic isolated</a> and correct the configuration on 3.7.</p>
+<p>If another route can serve before its protection applies, exclude that Gateway from the shared-listener design. Narrower matches alone cannot protect future routes. Moving policies to individual routes would require a way to prevent traffic until each route is protected.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Listener drain decision</h2><p>With <a href="cutover.html#gateway-level-kuadrant-policies">Gateway-level Kuadrant policies</a>, both attaching the forwarding route and detaching a model route triggered an Envoy listener drain. Streams still active when the timer expired were interrupted. Check every route on the same proxies, including traffic already on Praxis.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Check</th><th>Required evidence</th></tr></thead>
+<tbody>
+<tr><td>Bound the requests</td><td>Enforce a maximum request lifetime across affected paths, including queueing, delayed first bytes and streaming. Require an effective listener drain longer than that maximum plus a safety margin. Verify that the draining chain stops admitting new work.</td></tr>
+<tr><td>Confirm platform support</td><td>Use a sufficient default or a supported configuration. The <a href="#gateway-support-on-openshift">managed OpenShift Gateway controller</a> does not support tuning this value through Gateway infrastructure annotations.</td></tr>
+<tr><td>Rehearse on the target platform</td><td>Change the route under load. Include streaming, delayed responses, reused HTTP/2 connections and unrelated models. Check full responses, usage and accounting on every replica.</td></tr>
+<tr><td>If the bound is unavailable</td><td>Establish that the change leaves active streams intact or qualify <a href="#deferred-cleanup-or-independent-proxies">independent proxies</a>. If neither approach works, assess a <a href="#planned-pause">planned pause</a> before the upgrade starts.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The <a href="cutover.html#longer-drain-on-one-listener">longer drain experiment</a> preserved responses while a counter disappeared before final usage. Verify <a href="#token-limits-during-a-tenant-switch">accounting</a> separately.</p>
+<h3>Planned pause</h3>
+<p>If the shared Gateway and independent proxies cannot preserve active requests, evaluate a planned interruption. Before starting the upgrade, stop admitting new requests on all affected paths, let existing requests finish and confirm final charges. Reopen only after verifying routing, access and accounting on Praxis.</p>
+<p>This alternative needs a tested way to stop admission without interrupting active streams. Until one is available, an installation that cannot switch live stays on 3.6.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Who configures drain?</h2><p>Envoy starts its drain timer when the listener changes. Waiting longer before cleanup leaves the timer unchanged. Check the deployed value on each replica.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Change</th><th>Owner</th><th>What protects active calls?</th></tr></thead>
+<tbody>
+<tr><td>Change model and API routes</td><td>Route owners and AGC</td><td>Test the exact attachment, removal and cleanup under load. Keep the serving path and accounting for earlier requests available.</td></tr>
+<tr><td>Change an Istio listener or its filters</td><td>Network operator</td><td>Verify the <a href="#listener-drain-decision">effective listener drain</a> on every replica. Account for active streams on sibling routes.</td></tr>
+<tr><td>Replace a Praxis replica</td><td>Platform operator and Praxis</td><td>Stop sending new work to the outgoing instance. Confirm active calls and usage have finished before terminating it.</td></tr>
+<tr><td>Upgrade exceeds the window</td><td>Platform operator</td><td>Escalate the incomplete step. Preserve active requests and charges while repairing the 3.7 configuration.</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>What needs to drain on Praxis?</h3><p>Test ordinary configuration reloads separately from process restarts. During restart, the reviewed Pingora runtime allows <strong>at most five seconds</strong> after graceful connection shutdown begins, regardless of the overall timeout. Drain before <code>SIGTERM</code>. Verify usage delivery and HTTP/2 reuse on the deployed build.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Gateway support on OpenShift</h2><p>Confirm the supported settings for the customer’s Gateway controller before planning a change. An effective default may already cover bounded requests.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Gateway owner</th><th>Support status</th><th>What to verify</th></tr></thead>
+<tbody>
+<tr><td>Mesh administrator · OpenShift Service Mesh 3.3</td><td>Red Hat lists <a href="https://docs.redhat.com/en/documentation/red_hat_openshift_service_mesh/3.3/html/release_notes/ossm-release-notes-feature-support-tables">Gateway API ingress and ProxyConfig</a> as generally available. The Red Hat Istio 1.28.10 implementation can pass the annotation to Envoy.</td><td>The <a href="https://istio.io/latest/docs/reference/config/annotations/#ProxyConfig">workload annotation</a> and the <a href="https://istio.io/latest/docs/reference/config/networking/proxy-config/">ProxyConfig resource</a> have different fields. Confirm support for the exact override and verify its effective value on each proxy.</td></tr>
+<tr><td>Ingress Operator · OCP 4.22 <code>openshift-default</code></td><td>The <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/ingress_and_load_balancing/configuring-ingress-cluster-traffic">OpenShift Gateway API guide</a> documents infrastructure annotations for load balancers. The Ingress Operator team confirmed that setting <code>proxy.istio.io/config</code> through Gateway infrastructure annotations to tune <code>drainDuration</code> is unsupported for <code>openshift.io/gateway-controller/v1</code>.</td><td>Measure the deployed default. Test cleanup with requests that outlast that window. If any live path would break, isolate it or defer the change. Leave managed resources under operator control.</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>Upstream Istio experiment</h3><p>The same <a href="https://istio.io/latest/docs/tasks/traffic-management/ingress/gateway-api/">Gateway infrastructure</a> annotation reached both Envoys in the Istio 1.30.5 transport test and the 1.32.1 integrated test. It required a rollout. The managed OpenShift controller does not support this override.</p></div>
+<div class="prose"><pre><code class="language-yaml">spec:
+  infrastructure:
+    annotations:
+      proxy.istio.io/config: '{"drainDuration":"120s"}'</code></pre></div>
+<div class="prose"><p><strong>Where supported, configure listener drain before migration.</strong> Changing <a href="https://istio.io/latest/docs/reference/config/istio.mesh.v1alpha1/#ProxyConfig">Istio proxy configuration</a> requires a rollout. Verify the effective duration on every serving replica. Pod shutdown has a separate setting, <code>terminationDrainDuration</code>. Rehearse that rollout independently.</p></div>
+<div class="prose"><h3>Choosing a value</h3><p>Derive the value from the enforced request lifetime plus operational margin. Include streamed responses and time before the first byte. A workload percentile or idle timeout cannot bound a request that keeps producing tokens.</p></div>
+<div class="prose"><p>A finite timer cannot guarantee completion for unbounded streams. A new stream can start just before a listener update. Isolate the change from live traffic or defer the change.</p></div>
 </section>
 
 <section class="traffic-example">
-<div class="prose"><h2>What changes at the edge</h2><p><strong>Two-listener alternative.</strong> The client calls <code>https://tenant.test/v1/chat/completions</code> throughout. An HTTP edge can switch new requests on a reused HTTP/2 connection while the original response finishes.</p></div>
+<div class="prose"><h2>What changes at the edge</h2><p>In the two-listener alternative, an existing HTTP edge can preserve <code>https://tenant.test/v1/chat/completions</code> while changing the destination port. The proposed single-listener switch requires no edge port change.</p></div>
 <div class="prose"><p>The <a href="cutover.html#retirement-with-the-maas-api">retirement test</a> sent all paths to Praxis through one edge rule. This example scopes the switch to explicit public paths.</p></div>
 <div class="prose"><h3>1 · Select one backend for the tenant</h3><p>One edge rule switches inference and the public MaaS API together. This example shows two paths. Include every supported public path and alias in the deployment. Send internal API calls directly to the <code>maas-api</code> Service.</p></div>
 <div class="edge-yaml">
@@ -140,12 +277,10 @@ spec:
 <div class="tbl tenant-stages"><table>
 <thead><tr><th>Stage</th><th>Tenant listener</th><th>What to verify</th></tr></thead>
 <tbody>
-<tr><td>Rehearsal</td><td>Direct · 443</td><td>Keep client traffic on <code>serve</code>. Send inference and API requests to <code>trial</code> using a test subscription.</td></tr>
-<tr><td>Promotion</td><td>Praxis · 9443</td><td>Verify both paths reach Praxis on fresh and reused connections. Let earlier calls finish and settle direct usage.</td></tr>
-<tr><td>Rollback</td><td>Direct · 443</td><td>Verify API access, direct model health and balances before switching back. Let Praxis finish admitted calls.</td></tr>
+<tr><td>3.6 baseline</td><td>Direct · 443</td><td>Verify model and API paths. Check the original charge and expiry.</td></tr>
+<tr><td>3.7 target</td><td>Praxis · 9443</td><td>Verify the destination on fresh and reused connections. Confirm existing streams finish on the original path.</td></tr>
 </tbody></table></div>
-<div class="prose"><p><strong>Roll out gradually across tenants.</strong> Migrate one tenant, verify routing and accounting under load, then proceed to the next tenant. A <a href="cutover.html">weighted transport experiment</a> showed that consecutive requests on one connection can reach different backends. In MaaS, that would let one caller draw from two token counters.</p></div>
-<div class="prose"><p>Edge replicas can switch at different times. Keep both paths protected until every new request reaches Praxis, including requests on reused connections. Track streams admitted before the switch separately.</p></div>
+<div class="prose"><p>Edge replicas can update at different times. A <a href="cutover.html">transport experiment</a> reached different backends on consecutive requests over one connection. Check all replicas before cleanup.</p></div>
 <div class="prose"><h3>2 · Keep the tenant listeners in place</h3><p>Istio exposes <code>acme-gw-istio</code> on both ports. The 120-second override below illustrates the upstream experiment. <strong>Omit it on managed OpenShift.</strong> The two-listener AGC test used 45 seconds.</p></div>
 <div class="prose"><pre><code class="language-yaml">apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -232,183 +367,34 @@ spec:
     caCertificateRefs:
     - {group: "", kind: ConfigMap, name: tenant-ca}
     hostname: tenant.test</code></pre></div>
-<div class="prose"><h3>If the client already connects directly to the tenant Gateway</h3><p>Keep the existing public listener. The <a href="cutover.html">single-listener test</a> activated an exact <code>POST</code> match for promotion and withdrew it for rollback. A competing header match split the tenant. Require exclusive inference matches and route-level policy isolation.</p></div>
+<div class="prose"><h3>If the client connects directly to the tenant Gateway</h3><p>Keep the existing public listener. Verify every inference and API match. The <a href="cutover.html#single-listener-fallback">single-listener test</a> showed that a competing header match can split traffic.</p></div>
 </section>
 
 <section>
-<div class="prose"><h2>Policy continuity</h2><p>The following checks cover the target path, where PPE owns standalone accounting. The <a href="#the-production-switch">temporary Limitador experiment</a> must also prove how accounting moves to PPE before direct routes can retire.</p><p>Verify the authorization and limit rules that apply before the first forwarded request. The tenant <a href="https://docs.kuadrant.io/latest/kuadrant-operator/doc/overviews/auth/">Gateway defaults</a> can reach new routes. A mandatory override can survive a more specific policy.</p></div>
-<div class="prose"><p><strong>Forwarding route policy to test.</strong> Removing the model route may leave the forwarding route with the <a href="cutover.html#policy-selection-on-one-listener">Gateway’s zero-token default</a>. After verifying PPE enforcement during isolation, MaaS could attach a <code>TokenRateLimitPolicy</code> to each eligible forwarding route. The policy would contain one limit with no rates. MaaS uses this form for unlimited subscriptions. Its effect here remains unverified.</p>
-<p>Keep the Gateway default and authorization policy in place. Verify the selected policy on every path before and after removal. Test the final catch-all with a controlled request before withdrawing the temporary match. If the forwarding route also handles traffic outside PPE’s scope, hold retirement until that traffic has separate protection.</p></div>
-<div class="tbl ">
-<table>
-<thead><tr><th>Traffic</th><th>Owner during the move</th><th>What must pass before cutover</th></tr></thead>
-<tbody>
-<tr><td>Direct inference</td><td>MaaS through Kuadrant</td><td>Preserve direct authorization and subscription limits while the direct path is active. Settle usage for requests already admitted.</td></tr>
-<tr><td>Forwarded inference</td><td>MaaS through PPE after transfer</td><td>Restrict both AGC payload processors and the legacy inference rules to direct traffic. Confirm that forwarding reaches PPE with its own protections. Deny unknown or revoked models. Demonstrate one authorization decision for model access and one usage charge.</td></tr>
-<tr><td>MaaS API, catalog and API keys</td><td>MaaS defines access. Praxis enforces it on the forwarded path.</td><td>Verify authorized calls, denials and the health exception on both paths. API calls bypass the picker and inference accounting.</td></tr>
-<tr><td>Portal and OAuth callbacks</td><td>Portal owner retains its existing policies</td><td>Verify sign-in, callbacks and protected pages. A portal session alone must never authorize inference.</td></tr>
-<tr><td>Batch and file APIs</td><td>Batch owner and MaaS verify the deployed controls</td><td>Record intended anonymous access and identity propagation. Block the move until the installed endpoints and their owners are known.</td></tr>
-<tr><td>External routes and custom policies</td><td>AGC and platform owners</td><td>Inventory effective overrides, filters, grants and non-model routes. Hold the switch if any affected path has no verified replacement.</td></tr>
-</tbody></table>
-</div>
-<div class="prose"><p>A <a href="https://docs.kuadrant.io/latest/kuadrant-operator/doc/reference/tokenratelimitpolicy/">policy target</a> alone cannot establish isolation. A direct limit still charged forwarded requests in both the one and two listener tests. Check the actual predicates and counter deltas on the customer Gateway.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Token limits during a tenant switch</h2><p>The model HTTPRoute owns the subscription limit and is its policy target. With the current MaaS controller, removing the last applicable tenant parent can also remove the limit even if the route survives. The Gateway authorization policy and zero-token default remain. Check the effective rules for each request.</p><p>Direct traffic uses Kuadrant and Limitador. In the proposed design, Praxis Policy Engine (PPE) replicas share a balance per tenant, user, subscription, model and window. PPE rejects exhausted budgets with HTTP 429 before inference. It reserves nothing at admission and debits observed usage once at completion.</p></div>
-<div class="prose"><p><strong>Open question for MaaS Product and Engineering.</strong> Do token limits guarantee a fixed allowance for the entire window, or may a planned migration start a fresh window? Decide for cutover and rollback before moving traffic. The Redis and Limitador investigation is ongoing. It must establish whether remaining balances, expiry and usage arriving after detachment can be carried across both changes. The <a href="cutover.html#longer-drain-on-one-listener">lab rollback</a> restarted the direct counter before its original expiry.</p></div>
-<div class="prose"><p class="warning"><strong>Verify isolation.</strong> Use the same identity, subscription and model on both paths. Only the admitting path may charge usage. MaaS targets the model HTTPRoute without a default destination port. Check <a href="cutover.html#policy-isolation-on-two-listeners">effective policy</a> on the customer’s listeners.</p></div>
-<div class="prose"><p>AGC places the direct picker after Kuadrant, immediately before the router. Verify this order and <a href="cutover.html#direct-streams-and-filter-order">full HTTP completion</a> before promotion and after rollback.</p></div>
-<div class="prose"><h3>One subscription, one model, one user</h3><p>Assume a limit of 1,000 tokens per hour, no concurrent requests and no window expiry during the example. The direct path has already charged 800 tokens. The Praxis counter starts empty.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Event</th><th>Limitador usage</th><th>Praxis usage</th><th>Consequence</th></tr></thead>
-<tbody>
-<tr><td>Before promotion</td><td>800</td><td>0</td><td>The direct path sees 200 tokens remaining.</td></tr>
-<tr><td>Switch new requests to Praxis</td><td>800</td><td>0</td><td>Praxis sees the full 1,000 tokens available. The switch can expose 800 extra tokens.</td></tr>
-<tr><td>Praxis serves 300 tokens</td><td>800</td><td>300</td><td>The caller has used 1,100 tokens in total. Neither system sees the combined usage.</td></tr>
-<tr><td>Roll back with the original limit intact</td><td>800</td><td>300</td><td>Limitador can still see 200 remaining. Removing and recreating the limit can instead start a new counter.</td></tr>
-</tbody></table></div>
-<div class="prose"><h3>Consequences of the decision</h3></div>
-<div class="prose"><ul>
-<li><strong>Preserve the window.</strong> Keep the remaining balance and expiry across both paths. Verify a shared balance or transfer that includes late usage. The proposal does not yet define how to transfer balances.</li>
-<li><strong>Allow a reset.</strong> Specify when it may happen, how much extra usage it permits and how to prevent repeated resets. Explain the effect to tenant admins before migration.</li>
-</ul></div>
-<div class="prose"><p><strong>In either case,</strong> retain usage records and charge each billable request once. Keep accounting active until in-flight requests report their final usage.</p></div>
-<div class="prose"><p><strong>MaaS and QE</strong> should test real subscriptions with partially spent and exhausted windows. Switch and roll back before expiry. Check the balance and expiry on both PPE replicas, including after disconnects and late usage.</p></div>
-
-</section>
-
-<section class="drain summary-flow">
-<div class="prose"><h2>Retirement during maintenance</h2>
-<p>Both <a href="migration-adr.html#when-does-the-admin-authorize-retirement">authorization options</a> require a verified maintenance window. For early migrations, a platform operator could coordinate the steps from a runbook. AGC would report progress and reconcile its own routes. This still requires a tested pause control and confirmation from MaaS that all usage is final.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Step</th><th>Owner</th><th>Required outcome</th></tr></thead>
-<tbody>
-<tr><td>Announce</td><td>Tenant admin</td><td>Confirm authorization and notify clients of the planned interruption. Agree on a drain deadline and recovery procedure with the operator.</td></tr>
-<tr><td>Pause</td><td>Network operator and Praxis</td><td>Stop new production requests on every affected path. Verify <a href="api.html#operation-status"><code>TrafficIsolated</code></a> on every replica. Let queued work, streams and provider calls finish.</td></tr>
-<tr><td>Settle</td><td>MaaS</td><td>Reconcile charges through the pause, including Praxis usage reported to Limitador. Preserve closing balances and expiry for recovery. Apply the <a href="#token-limits-during-a-tenant-switch">agreed quota rules</a> to PPE.</td></tr>
-<tr><td>Transfer accounting</td><td>MaaS and PPE</td><td>Verify opening balances and test PPE with allowed and exhausted subscriptions. Only then apply and test the proposed <a href="#policy-continuity">forwarding route policy</a>. Keep production paused.</td></tr>
-<tr><td>Remove routes</td><td>KServe, AGC and MaaS</td><td>Recheck the entire batch before <a href="api.html#dedicated-gateway">delegation</a>. KServe detaches model parents, AGC removes provider routes and MaaS removes its API route on the <a href="flows.html#tenant-reconciliation">matching instruction</a>.</td></tr>
-<tr><td>Verify</td><td>Operator or AGC</td><td>Test the final catch-all on every replica after the last model route disappears and again after withdrawing the temporary match. Check access, denials, catalog, limits and charges.</td></tr>
-<tr><td>Reopen</td><td>Operator or AGC</td><td>Lift the pause after verification. Confirm production requests succeed and MaaS reports <code>directRoutes: Retired</code>.</td></tr>
-</tbody></table></div>
-<div class="prose"><h3>Pausing new requests</h3>
-<p><strong>Proposed control.</strong> AGC or an operator would ask Praxis to return HTTP 503 with <code>Retry-After</code> for new inference requests while admitted calls finish. A Praxis pause avoids adding a blocking Gateway route, which could change Kuadrant policy selection or drain the listener.</p>
-<p>Praxis can pause only requests it receives. Verify coverage of new and reused connections, model and API paths, and every serving replica. If any affected request can still reach a direct backend, isolate it independently or defer retirement. Keep a controlled path for verification. Confirm that the pause persists across restarts and scaling.</p>
-<p><strong>Duration.</strong> Allow for the longest remaining request, final usage, accounting transfer, route reconciliation and verification. Without an enforced request lifetime there is no guaranteed upper bound. If the drain deadline expires before transfer, cancel the attempt and verify the retained path. A retry requires a new window. Terminating active streams would require a separate, explicit product decision.</p>
-<p><strong>Failure.</strong> If the original routes, policies and balances are intact, verify Kuadrant enforcement and resume traffic on Praxis with Limitador accounting. Once accounting or routing changes, keep traffic paused through <a href="#recovery-after-retirement">isolated recovery</a>. Expired evidence or a missed deadline never authorizes reopening.</p>
-<p><strong>Future live retirement</strong> would require one shared counter or a per-request accounting decision that reserves a common allowance across the transition and accepts late usage. Neither mechanism has been validated.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Draining the old path</h2><p>Routing and accounting drain separately. A direct route can be idle while Praxis requests still debit its counter. The following checks establish when direct traffic has stopped. They cannot authorize retirement.</p></div>
-<figure>
-<div class="scroll">
-<!-- figure: drain -->
-</div>
-<figcaption>One HTTP/2 socket in the <a href="cutover.html">Istio experiment</a> reached the new backend at 2.292 s while a 95-second stream was still arriving from the old one. The response ended at 95.033 s. These are sampled request times. Neither value sets a drain deadline.</figcaption>
-<div class="who">
-<div><h3>The network operator verifies the switch</h3><ul><li>Observe the selected target at every edge replica. Probe fresh connections and reuse existing HTTP/1.1 and HTTP/2 connections. A TCP port change alone left old connections sending new requests to the previous listener.</li></ul></div>
-<div><h3>MaaS verifies completion</h3><ul><li>Correlate outstanding requests and usage with the old tenant attachment. Include queued work, streaming and delayed responses, cancellations and provider calls. Keep the old policy effective through settlement.</li></ul></div>
-</div>
-</figure>
-<div class="prose"><h3>When is direct route retirement safe?</h3><p>After a separate switch, keep direct routes through the rollback window and the <a href="#retirement-during-maintenance">accounting transfer</a>. With pure fallback, removal itself changes routing and requires the same protections before cutover.</p></div>
-<div class="tbl drain-states">
-<table>
-<thead><tr><th>Observation</th><th>New calls on Praxis</th><th>Direct path drained</th><th>Operator decision</th></tr></thead>
-<tbody>
-<tr><td>Old stream open</td><td>True</td><td>False</td><td>Let the old path finish its response and record usage. Never replay a request.</td></tr>
-<tr><td>Old socket still routes</td><td>False</td><td>False</td><td>Keep both paths available. Fix the selector or gracefully retire old connections. A lull in requests proves nothing about the next HTTP/2 stream.</td></tr>
-<tr><td>Usage pending</td><td>True</td><td>False</td><td>Wait for the old path to settle usage exactly once. Keep its accounting dependencies available.</td></tr>
-<tr><td>Missing evidence</td><td>True</td><td>Unknown</td><td>Hold retirement. Recover the observation source. Missing samples cannot establish zero active work.</td></tr>
-<tr><td>Direct requests finished</td><td>True</td><td>True</td><td>Keep the direct counter. Pause new admissions during maintenance and settle usage from both paths before transfer.</td></tr>
-<tr><td>Unsafe listener update</td><td>True</td><td>True</td><td>Hold retirement. Divert new traffic away from the affected proxies and let active calls finish, or keep the protected route in place.</td></tr>
-</tbody></table>
-</div>
-
-<div class="prose"><h3>What counts as a completed drain</h3><p>Count direct inference and API requests separately on each replica. Before retiring either route, check all traffic on affected listeners, including live Praxis streams. Repeat after any change to traffic, configuration or replicas.</p></div>
-<div class="prose"><p>Leave automatic retirement disabled until isolation, drain, accounting transfer and enforcement can all be verified. Treat revocation as an immediate access decision on both paths.</p></div>
-<div class="prose"><h3>Can cleanup reset live connections?</h3><p>Yes. With stock Kuadrant, deleting the direct model route updated both listeners and cut four active Praxis streams short. An <a href="cutover.html#kuadrant-on-the-direct-listener-only">experimental build</a> kept <code>trial</code> unchanged. All four finished. Rehearse every removal and restoration on the target build.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Deferred cleanup or independent proxies?</h2><p>If the supported listener drain cannot cover active responses, divert traffic to independent proxies or wait for a safe maintenance window. Deferral requires an independent switch. With only a fallback route, defer the switch as well.</p></div>
+<div class="prose"><h2>Deferred cleanup or independent proxies?</h2><p>With a separate edge, traffic can switch before direct routes are removed. With a single listener and a catch-all, removing the winning match is itself the switch. Only the remaining processors, policies and related resources can be retained for outstanding work.</p></div>
 <figure>
 <div class="scroll">
 <!-- figure: retirement -->
 </div>
-<figcaption>Both examples start after the traffic switch. The same HTTP-aware edge owned the public URL in both <a href="cutover.html">comparison runs</a>. The tests used a stand-in Service for Praxis. Deferred cleanup also works with a route switch on the existing Gateway alone.</figcaption>
+<figcaption>Both <a href="cutover.html">comparison runs</a> used one HTTP edge and a stand-in Service for Praxis. Changing a listener can affect traffic on other listeners of the same Envoy process.</figcaption>
 <div class="who">
 <div><h3>1 · Deferred cleanup</h3><ul>
-<li>Keep the original model and API routes protected on <code>serve</code> for rollback. Restrict access to approved probes, including through alternate ports or headers.</li>
-<li>MaaS keeps the direct policy and revocations current for rollback. Check whether the counter still receives charges from Praxis. AGC withholds the retirement instruction from KServe.</li>
-<li>To retire, the operator diverts or pauses new work on every affected path and waits for active calls and accounting to finish. A pause can cause downtime. A timer alone cannot create a safe window.</li>
+<li>The network operator moves new requests at the edge. Route owners retain the original dependencies until earlier requests and charges finish.</li>
+<li>Changing the shared Envoy configuration later can still interrupt Praxis streams. Check the effect of the final removal.</li>
 </ul></div>
 <div><h3>2 · Independent proxies</h3><ul>
-<li>The network operator keeps the public endpoint on an independent edge. After promotion it sends inference and public API requests directly to the Praxis Service.</li>
+<li>The network operator keeps the public endpoint on an independent edge and forwards new requests directly to the Praxis Service.</li>
 <li>AGC and MaaS verify TLS identity, access, limits and accounting on the new path. Confirm that requests cannot bypass policy when the old Gateway leaves the path.</li>
-<li>After drain and the rollback window, check management activity and other tenants on the old proxies. Revalidate the affected attachments before retiring them.</li>
+<li>A separate edge requires additional capacity. Both paths still need a consistent allowance during the transition.</li>
 </ul></div>
 </div>
 </figure>
-<div class="prose"><h3>How to choose</h3><p><strong>If the drain bound is unavailable, defer cleanup</strong> when an independent switch lets both paths remain protected. Name an owner and a safe maintenance window for retirement.</p></div>
-<div class="prose"><p><strong>Use independent proxies if live traffic cannot pause and the shared listener cannot protect it.</strong> Plan overlapping capacity, TLS, policy checks and a stable public address. The comparison assumed an existing edge. Introducing one requires a separate cutover.</p></div>
-<div class="prose"><h3>Recovery after retirement</h3><p>MaaS creates the token limit only after the direct route exists on the tenant Gateway. Restoring a live route can immediately redirect requests before that limit takes effect. The Gateway default may deny valid requests during this interval.</p>
-<p>Verify isolation on every affected path. Identify the last verified counter, drain both paths and settle outstanding usage, including any new PPE charges. Restore missing routes, reconcile their limits and balances, remove the temporary forwarding policy when direct protection is effective, then verify authorization, priority, catalog visibility and actual charges through each replica before reopening traffic. Route and policy status alone are insufficient. Keep traffic paused on any discrepancy.</p></div>
-<div class="prose"><p>In the earlier transport control without AGC, all 16 long calls failed at a 45-second drain when the edge still forwarded through the old Gateway’s second listener. All 16 completed when the edge bypassed those pods. A second listener can still help with rehearsal. Use <code>sectionName</code> to scope route attachment. Neither guarantees an independent request path.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Who configures drain?</h2><p>Envoy starts its drain timer when the listener changes. Waiting longer before cleanup leaves the timer unchanged. Check the deployed value on each replica.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Change</th><th>Owner</th><th>What protects active calls?</th></tr></thead>
-<tbody>
-<tr><td>Switch routes on a stable listener</td><td>Network operator and AGC</td><td>Keep both backends healthy. Verify new requests go to the selected path and previous calls and usage finish. The route-only switch needed no timed pause in the spike.</td></tr>
-<tr><td>Change an Istio listener or its filters</td><td>Network operator</td><td>Verify the <a href="#listener-drain-decision">effective listener drain</a> on every replica. If there is no safe bound, <a href="#deferred-cleanup-or-independent-proxies">isolate traffic or use a maintenance window</a>.</td></tr>
-<tr><td>Roll back from Praxis or replace a replica</td><td>Platform operator and Praxis</td><td>Stop sending new work to the outgoing instance. Confirm active calls and usage have finished before terminating it. Keep other replicas available.</td></tr>
-<tr><td>Migration exceeds its deadline</td><td>Platform operator · migration runbook or monitoring rule</td><td>Alert the operator and retain the protected path. A deadline cannot prove drain or authorize retirement.</td></tr>
-</tbody></table></div>
-<div class="prose"><h3>What needs to drain on Praxis?</h3><p>Supported route reloads preserve active requests. During restart, the reviewed Pingora runtime allows <strong>at most five seconds</strong> after graceful connection shutdown begins, regardless of the overall timeout. Drain before <code>SIGTERM</code>. Verify usage delivery and HTTP/2 reuse on the deployed build.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Gateway support on OpenShift</h2><p>Confirm the supported settings for the customer’s Gateway controller before planning a change. An effective default may already cover bounded requests.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Gateway owner</th><th>Support status</th><th>What to verify</th></tr></thead>
-<tbody>
-<tr><td>Mesh administrator · OpenShift Service Mesh 3.3</td><td>Red Hat lists <a href="https://docs.redhat.com/en/documentation/red_hat_openshift_service_mesh/3.3/html/release_notes/ossm-release-notes-feature-support-tables">Gateway API ingress and ProxyConfig</a> as generally available. The Red Hat Istio 1.28.10 implementation can pass the annotation to Envoy.</td><td>The <a href="https://istio.io/latest/docs/reference/config/annotations/#ProxyConfig">workload annotation</a> and the <a href="https://istio.io/latest/docs/reference/config/networking/proxy-config/">ProxyConfig resource</a> have different fields. Confirm support for the exact override and verify its effective value on each proxy.</td></tr>
-<tr><td>Ingress Operator · OCP 4.22 <code>openshift-default</code></td><td>The <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/pdf/ingress_and_load_balancing/configuring-ingress-cluster-traffic">OpenShift Gateway API guide</a> documents infrastructure annotations for load balancers. The Ingress Operator team confirmed that setting <code>proxy.istio.io/config</code> through Gateway infrastructure annotations to tune <code>drainDuration</code> is unsupported for <code>openshift.io/gateway-controller/v1</code>.</td><td>Measure the deployed default. Test cleanup with requests that outlast that window. If any live path would break, isolate it or defer cleanup. Leave managed resources under operator control.</td></tr>
-</tbody></table></div>
-<div class="prose"><h3>Upstream Istio experiment</h3><p>The same <a href="https://istio.io/latest/docs/tasks/traffic-management/ingress/gateway-api/">Gateway infrastructure</a> annotation reached both Envoys in the Istio 1.30.5 transport test and the 1.32.1 integrated test. It required a rollout. The managed OpenShift controller does not support this override.</p></div>
-<div class="prose"><pre><code class="language-yaml">spec:
-  infrastructure:
-    annotations:
-      proxy.istio.io/config: '{"drainDuration":"120s"}'</code></pre></div>
-<div class="prose"><p><strong>Where supported, configure listener drain before migration.</strong> Changing <a href="https://istio.io/latest/docs/reference/config/istio.mesh.v1alpha1/#ProxyConfig">Istio proxy configuration</a> requires a rollout. Verify the effective duration on every serving replica. Pod shutdown has a separate setting, <code>terminationDrainDuration</code>. Rehearse that rollout independently.</p></div>
-<div class="prose"><h3>Choosing a value</h3><p>Derive the value from the enforced request lifetime plus operational margin. Include streamed responses and time before the first byte. A workload percentile or idle timeout cannot bound a request that keeps producing tokens.</p></div>
-<div class="prose"><p>A finite timer cannot guarantee completion for unbounded streams. A new stream can start just before a listener update. Isolate the change from live traffic or retain the protected attachments.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Canary by published model</h2><p><strong>Alternative outside the tenant-wide proposal.</strong> Measure each service separately. Switch shared budgets together. The <a href="cutover.html#single-listener-fallback">single listener test</a> moved one model at a time. A more specific match kept the direct counter active for Praxis traffic. Deletion removed that counter. Per-model rollout requires independent budgets or a shared balance across both paths.</p></div>
-<div class="prose"><p class="warning"><strong>Per-model routing would require a separate control.</strong> The proposed <code>AITenant</code> mode applies to the whole tenant. This example assumes <a href="external-models.html">external provider support</a> and independent subscriptions for <code>llama</code> and <code>orca</code>. If they share a budget, move both together, including all aliases and endpoints.</p></div>
-<div class="prose"><p>Even with separate model budgets, switching one service or rolling it back can expose extra allowance before its rate limit window expires. Apply the <a href="#token-limits-during-a-tenant-switch">counter decision</a> to each move.</p></div>
-<div class="tbl"><table>
-<thead><tr><th>Decision</th><th>llama · KServe</th><th>orca · external</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>Baseline</td><td>Envoy + ExtProc</td><td>Envoy + ExtProc</td><td>Record each model’s normal behavior by endpoint, request size and streaming mode.</td></tr>
-<tr><td>Move llama</td><td>Standalone Praxis</td><td>Envoy + ExtProc</td><td>Compare llama with its own baseline. Watch orca for changes that affect both paths.</td></tr>
-<tr><td>Roll back llama</td><td>Envoy + ExtProc</td><td>Envoy + ExtProc</td><td>Verify that Envoy routes new llama requests to KServe again. Let Praxis finish its admitted calls and account for their usage.</td></tr>
-<tr><td>Move orca after validation</td><td>Standalone Praxis</td><td>Standalone Praxis</td><td>Repeat the checks for orca before moving it. This example requires an independent switch for each model.</td></tr>
-</tbody></table></div>
-<div class="prose"><p>Bind the admin’s selection to the <code>MaaSModelRef</code> UID. Revalidate the model and Gateway. A trusted classifier must strip caller routing headers, resolve the model and reject unknown IDs. Prevent direct access to internal listeners. Verify routing and accounting on every replica.</p></div>
-<div class="prose"><h3>How to decide whether to expand</h3><p>For each tenant, publication and observed path, compare error rates, incomplete streams, p95 time to first token, expected and unexpected 429s, and tokens charged against completed usage. Agree on thresholds and a minimum sample before promotion. Watch the switch itself for traffic reaching both paths while replicas converge. Pause on unexpected routing, double charging or missed denials.</p></div>
-<div class="prose"><p><strong>Keep shared budgets together.</strong> An independent traffic switch can preserve direct routes for rollback. With a catch-all, move one service at a time only if it has an independent subscription. Hold retirement if policy isolation or billing remains uncertain.</p></div>
+<div class="prose"><p>In the transport control, all 16 long calls failed at a 45-second drain when the edge forwarded through the original Gateway’s second listener. All 16 completed when the edge bypassed those pods. A second listener can still serve rehearsal traffic.</p></div>
 </section>
 
 <section>
 <div class="prose"><h2>Migration acceptance tests</h2>
-<p>Run the <a href="acceptance.html">acceptance tests</a> on the target platform in both directions. Before cutover, the tenant admin, security reviewer and network operator should agree on the expected results, rollback thresholds and recovery procedure.</p></div>
+<p>Run the <a href="acceptance.html">acceptance tests</a> on the target platform. Compare each publication against its own 3.6 baseline. Include incomplete responses, time to first token, access decisions and final charges across both paths.</p></div>
 </section>
 
 </div>

@@ -241,6 +241,11 @@
   .intent .prose:last-child pre { flex:1; background:var(--bg); }
   .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
   .intent .prose:first-child { min-height:116px; }
+  .page .record { border-top:0; padding-top:0; margin-top:-12px; }
+  .record .intent .prose:first-child { min-height:0; }
+  @media (min-width:901px) { .record .intent .prose:first-child { min-height:84px; } }
+  .record .intent pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .record pre mark { max-width:100%; box-sizing:border-box; padding-left:4ch; text-indent:-4ch; }
   .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
   .page .reading-grid .prose h3 { margin:0; }
   .reading-grid a::after { content:""; position:absolute; inset:0; }
@@ -260,6 +265,7 @@
     .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
     .intent .prose:first-child { min-height:0; }
     .intent { padding:14px; }
+    .page .record .intent pre { font-size:clamp(11px,3vw,14px); }
   }
 
   .drain-example { display:grid; min-width:0; gap:15px; }
@@ -356,8 +362,6 @@
   .field-key,.field-comment { color:var(--muted); }
   .field-comment { font-style:italic; }
   .field-value { color:var(--fg); }
-  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
-  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
   .field-row:first-child .field-value { font-weight:600; }
   .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
   .field-board .ref-model { color:var(--gc); }
@@ -752,7 +756,7 @@
 <div class="prose"><p class="lede">Tenant <code>acme</code> publishes <code>research/llama</code>. The client keeps the same URL and model ID. In this example, <code>llama</code> uses an endpoint picker (EPP).</p></div>
 
 <section class="summary-flow">
-<div class="prose"><h2>One inference request</h2><p>A client sends <code>POST /v1/chat/completions</code> with <code>model: llama</code>. Both paths use the tenant Gateway.</p></div>
+<div class="prose"><h2>One inference request</h2><p>A client sends <code>POST /v1/chat/completions</code> with <code>model: llama</code>. The same Gateway serves both releases. During the <a href="migration.html#the-production-switch">switch</a>, a new request can reach Praxis while an earlier one finishes through the 3.6 processors.</p></div>
 <figure>
 <div class="scroll">
 <svg data-figure="standalone" viewBox="0 0 1040 277" role="img" aria-label="A client asks the tenant Gateway for llama. Envoy forwards the request to Praxis. Praxis authorizes it, asks the KServe endpoint picker for a worker, then sends the request to that worker. The picker never carries the inference stream.">
@@ -911,13 +915,13 @@
 </figure>
 <div class="tbl ">
 <table>
-<thead><tr><th>Step</th><th>RHOAI 3.6 · Envoy + ExtProc</th><th>Proposed · Standalone Praxis</th></tr></thead>
+<thead><tr><th>Step</th><th>RHOAI 3.6 · Envoy + ExtProc</th><th>RHOAI 3.7 · Standalone Praxis</th></tr></thead>
 <tbody>
-<tr><td>1 · Ingress</td><td>Envoy selects a direct model route on <code>serve</code>.</td><td>The fallback on <code>serve</code> forwards inference to Praxis.</td></tr>
-<tr><td>2 · Access</td><td>Kuadrant enforces MaaS authorization and limits.</td><td>The Praxis Policy Engine (PPE) checks model access and the subscription balance.</td></tr>
-<tr><td>3 · Worker selection</td><td>Envoy calls the EPP.</td><td>Praxis authenticates the same EPP and requests a worker.</td></tr>
-<tr><td>4 · Serving</td><td>Envoy connects to the worker.</td><td>Praxis verifies the worker identity and relays the response to Envoy.</td></tr>
-<tr><td>5 · Completion</td><td>The direct counter must survive until final usage arrives. Removing the model route can remove it.</td><td>PPE must settle each admitted request once, even after rollback.</td></tr>
+<tr><td>1 · Ingress</td><td>Envoy selects a direct model route on <code>serve</code>.</td><td>The catch-all on <code>serve</code> forwards inference to Praxis.</td></tr>
+<tr><td>2 · Access</td><td>Kuadrant enforces MaaS authorization and limits.</td><td>Praxis reads the model ID from the body. The Praxis Policy Engine (PPE) checks identity, model access and the subscription balance.</td></tr>
+<tr><td>3 · Worker selection</td><td>Envoy calls the EPP.</td><td>Praxis sends the verified priority and fairness ID to the authenticated EPP and requests a worker.</td></tr>
+<tr><td>4 · Serving</td><td>Envoy connects to the worker.</td><td>Praxis verifies worker identity and relays the response through Envoy. Caller credentials never reach the worker.</td></tr>
+<tr><td>5 · Completion</td><td>Limitador records usage against the subscription’s model limit.</td><td>PPE charges once against the shared Redis balance. Praxis reports final usage for telemetry.</td></tr>
 </tbody></table>
 </div>
 <div class="prose"><p>For services without a picker, the proxy sends requests to the workload Service. An ordinary ODH model uses a separate Gateway. The two publication paths are mutually exclusive.</p></div>
@@ -926,13 +930,13 @@
 <section>
 <div class="prose"><h2>MaaS API requests</h2><p>For <code>GET /v1/models</code>, the same tenant API Service returns the catalog on both paths. The routing decision moves to Praxis.</p></div>
 <div class="tbl"><table>
-<thead><tr><th>Step</th><th>Direct route</th><th>Praxis fallback</th></tr></thead>
+<thead><tr><th>Step</th><th>Direct route</th><th>Praxis route</th></tr></thead>
 <tbody>
 <tr><td>Gateway</td><td>Envoy matches the MaaS API <code>HTTPRoute</code>.</td><td>One AGC route forwards both API and inference requests to Praxis.</td></tr>
 <tr><td>API access</td><td>Kuadrant enforces the MaaS API rules.</td><td>Praxis identifies the public API path and enforces its access rules before rewriting the path.</td></tr>
 <tr><td>Destination</td><td>Envoy calls the tenant’s <code>maas-api</code> Service.</td><td>Praxis calls the same Service over verified TLS. API requests skip model selection, the EPP and token accounting.</td></tr>
 </tbody></table></div>
-<div class="prose"><p><strong>MaaS</strong> defines the public paths, rewrites, permissions and Service identity. <strong>AGC</strong> configures these in the tenant proxy. <strong>KServe</strong> has no role in API routing.</p></div>
+<div class="prose"><p>MaaS defines the paths, rewrites, permissions and Service identity. AGC configures the tenant proxy. Praxis authenticates to <code>maas-api</code> with its tenant’s workload identity. KServe has no role in API routing.</p></div>
 <div class="prose"><p>Preserve the public <code>GET /maas-api/health</code> exception and the <code>/maas-api/v1</code> rewrite to <code>/v1</code>. Reject unknown paths and client-supplied identity headers. Send internal validation requests to the <code>maas-api</code> Service without traversing the Gateway.</p></div>
 <div class="prose"><p class="warning"><strong>Check anonymous requests.</strong> In the <a href="cutover.html#retirement-with-the-maas-api">API rehearsal</a>, the direct catalog returned HTTP 401. The test proxy lacked MaaS authorization and returned HTTP 200 with an empty list. Verify permissions on each public path before the switch.</p></div>
 </section>
@@ -941,131 +945,52 @@
 <div class="prose"><h2>Model publication</h2><p>KServe can report a Gateway while waiting for pool acceptance. Evaluate backend readiness and publication readiness separately.</p></div>
 <div class="prose"><ol>
 <li><strong>KServe</strong> reports the service identity, pool, picker and workload.</li>
-<li><strong>MaaS</strong> validates the Gateway claim and served IDs, then writes access and quota policy.</li>
-<li><strong>AGC</strong> binds the policy to the proxy, configures routing and checks the serving replicas.</li>
+<li><strong>MaaS</strong> resolves the claim and served IDs. It generates the tenant <a href="policy-parity.html#policy-ownership"><code>Policy</code></a> from access rules and subscriptions.</li>
+<li><strong>AGC</strong> configures routing in the tenant <code>Proxy</code> and references the policy. The Praxis Gateway Controller renders both. The platform still needs evidence of what each process loaded.</li>
 <li><strong>MaaS</strong> verifies the active path and policy before reporting availability.</li>
 </ol></div>
-<div class="prose"><h3>Policy updates</h3><p>A budget change replaces policy digest P with Q. The <a href="api.html">routing digest</a> stays at R.</p></div>
-<div class="tbl ">
-<table>
-<thead><tr><th>Observation</th><th>Routing</th><th>Policy</th><th>Controller response</th></tr></thead>
+<div class="prose"><h3>Policy updates</h3>
+<p>Suppose a tenant revokes access to <code>llama</code>. The policy can change while the <a href="api.html#where-the-revisions-come-from">published proxy revision</a> stays the same. Confirm that every replica enforces the change and that a denied call reaches no worker and incurs no charge.</p>
+<p>Ordinary policy changes should take effect without restarting Pods. During <a href="cutover.html#controller-rehearsal">one scale-up test</a>, ready replicas returned different access decisions. The mechanism for confirming each process and excluding a stale replica remains open.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Automatic cutover</h2>
+<p>The RHOAI Operator starts the upgrade when every tenant passes preflight. Route owners reconcile independently. Even on one Gateway, model and API traffic can move at different times.</p></div>
+<div class="tbl criteria"><table>
+<thead><tr><th>When</th><th>Who acts</th><th>What changes for requests</th></tr></thead>
 <tbody>
-<tr><td>Verified baseline</td><td><code>R</code></td><td><code>P</code></td><td>All eligible replicas report both revisions.</td></tr>
-<tr><td>Budget changes</td><td>R</td><td>Q</td><td>Invalidate proof of enforcement for the old budget.</td></tr>
-<tr><td>One replica still serves P</td><td>R</td><td>P and Q</td><td>Hold cutover. For a compatible change, retain the last verified configuration. For restrictions, the platform must <a href="#withdrawal-and-recovery">stop affected traffic independently</a>.</td></tr>
-<tr><td>All replicas agree</td><td>R</td><td>Q</td><td>Praxis confirms the loaded policy. AGC verifies the binding. MaaS confirms the new budget after probes pass.</td></tr>
-</tbody></table>
-</div>
-<div class="prose"><p>The proposed <a href="api.html#where-the-revisions-come-from">Proxy revision</a> covers both routing and policy. A newly started process must confirm that revision before receiving tenant traffic.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Automatic cutover</h2><p><strong>Proposed, blocked on evidence.</strong> The admin requests <code>PraxisStandalone</code> on <code>AITenant</code>. AGC records the <a href="api.html#operation-status">operation and its evidence</a>. Missing inputs stop the first live routing change. Rehearsal can use the candidate Service.</p></div>
-<div class="prose"><h3>Example while AGC waits for Praxis</h3><p>MaaS reports the observed data plane and the first unmet prerequisite on <code>AITenant</code>. The proposed <code>CutoverReady</code> condition refers to the tenant generation. The <a href="api.html#where-the-revisions-come-from">Proxy condition</a> refers to the Proxy generation.</p></div>
-<div class="prose"><pre><code class="language-yaml">kind: AITenant
-metadata:
-  name: acme
-  namespace: ai-tenants
-  generation: 8
-spec:
-  gateway:
-    name: acme-gw
-  dataPlane:
-    mode: PraxisStandalone
-status:
-  dataPlane:
-    activeMode: EnvoyExtProc
-    operation:
-      id: acme-8-01
-      action: Cutover
-      tenantUID: "190f8935-8035-4341-877c-7cde00d08d5d"
-      observedGeneration: 8
-      targetMode: PraxisStandalone
-      gatewayUID: "33bf469a-f527-4b5d-b447-aef961365755"
-      sectionName: serve
-      publicationDigest: "sha256:…"
-      deadline: "2026-12-15T11:00:00Z"
-      conditions:
-        - type: RuntimeConfirmed
-          status: "Unknown"
-          reason: AwaitingRuntimeReports
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-15T10:00:00Z"
-        - type: ListenerSafe
-          status: "Unknown"
-          reason: RequestLifetimeUnverified
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-15T10:00:00Z"
-  conditions:
-    - type: CutoverReady
-      status: "Unknown"
-      reason: AwaitingRuntimeReports
-      observedGeneration: 8
-      lastTransitionTime: "2026-12-15T10:00:00Z"
-      message: "One Praxis replica has not confirmed the current policy."</code></pre></div>
-<div class="prose"><p>AGC computes the digest from publications, served IDs and desired attachments. It watches the Proxy, policies, Gateway and attachments. MaaS reports the first unmet prerequisite. Updating the tenant generation alone does not start a new operation.</p></div>
-<div class="prose"><p>During a partial switch, report <code>DataPlaneReady=Unknown</code> and omit <code>activeMode</code> until the observed routes agree. Reconstruct the effective state after a controller restart. A stale report alone must never trigger rollback.</p></div>
-</section>
-
-<section>
-<div class="prose"><h2>Tenant reconciliation</h2><p>For a tenant already on <code>EnvoyExtProc</code>, requesting <a href="migration-adr.html#tenant-data-plane-modes"><code>PraxisStandalone</code></a> starts the following reconciliation sequence for a single listener.</p></div>
-<div class="tbl"><table><thead><tr><th>Observed event</th><th>Controller response</th><th>Evidence for the next action</th></tr></thead><tbody>
-<tr><td>Tenant admin requests Praxis</td><td>MaaS reconciles the tenant <code>Policy</code>. AGC reconciles a <code>Proxy</code> that references the policy. The Praxis Gateway Controller reconciles ConfigMaps, a Deployment and a ClusterIP Service.</td><td>KServe and MaaS retain their existing HTTPRoutes. AGC has not created the forwarding HTTPRoute. Verify no other route forwards client traffic to the new Service.</td></tr>
-<tr><td>Deployment completes its rollout</td><td>The Praxis Gateway Controller compares the expected revision with fresh reports from every serving process.</td><td>AGC waits for current <a href="migration-adr.html#praxis-readiness-for-automatic-cutover">runtime confirmation</a>. A platform client checks each Praxis replica with a test subscription.</td></tr>
-<tr><td>Before the first forwarding change</td><td>AGC verifies <a href="migration.html#before-attaching-a-route">effective hostnames, route matches and listener safety</a>. MaaS verifies policy scope, accounting and publication readiness without direct routes.</td><td>Check every affected tenant endpoint, including the API and stopped models. Keep current routes if any prerequisite lacks evidence.</td></tr>
-<tr><td>Cutover checks pass</td><td>AGC applies the temporary forwarding match and retains the original routes. Check all model and API paths on every replica.</td><td>Keep traffic on the previous path if accounting cannot cover both paths during convergence.</td></tr>
-<tr><td>Switch verified</td><td>AGC completes cutover. MaaS reports <code>activeMode: PraxisStandalone</code> and <code>directRoutes: Retained</code>. Resume publication for models supported on both paths.</td><td>Monitor errors, latency and token charges. Keep both paths ready for rollback.</td></tr>
-<tr><td>Retirement requested</td><td>Under <a href="api.html#retirement-authorization">option A</a>, the original edit covers retirement after the rollback period. Under option B, wait for <code>directRoutes: Retired</code>. AGC records a separate operation and revalidates the scope.</td><td>Verify the maintenance window, isolation, settlement and transfer to PPE before delegation.</td></tr>
-<tr><td>Removal checks pass</td><td>AGC marks <code>RoutesReadyForRemoval=True</code> on the <code>Retire</code> operation. MaaS verifies the operation and detaches its API route. It keeps the route detached until verified restoration. KServe receives the Gateway instruction. AGC removes provider routes.</td><td>Verify actual parents, controller acknowledgements and charges on the final catch-all before resuming traffic.</td></tr>
-<tr><td>Admin requests <code>EnvoyExtProc</code></td><td>Before transfer, verify the retained routes and quota before reversing the switch. From the start of transfer, verify isolation and restore routes, limits and balances together.</td><td>Verify enforcement and pool acceptance before resuming traffic. Let in-flight Praxis requests finish and settle.</td></tr>
+<tr><td>One tenant fails <a href="migration.html#blocked-preflight">preflight</a></td><td>The Operator keeps MaaS and AI Gateway on 3.6 and reports the affected resources.</td><td>All direct routes and current allowances remain in use. KServe can upgrade independently.</td></tr>
+<tr><td>All tenants qualify</td><td><code>maas-controller</code> creates each tenant’s <code>Policy</code>. AGC creates the <code>Proxy</code> and forwarding route. Verify runtime configuration, routing, permissions and quota for every tenant.</td><td>The existing model and API routes continue serving. Test the candidate separately.</td></tr>
+<tr><td>All tenants are ready to switch</td><td>AGC sets <a href="api.html#delegation-signal"><code>status.dataPlane.mode: Praxis</code></a> on each tenant. KServe removes the matching route parents. AGC removes provider routes and MaaS removes the direct API route.</td><td>Each Envoy forwards new requests to Praxis as it applies the route changes. Keep earlier streams and their usage reporting on 3.6.</td></tr>
+<tr><td>All replicas have switched</td><td>Verify that earlier requests finished and each final charge was recorded once. Only then may controllers remove their obsolete resources.</td><td>Praxis serves inference and the public API. Verify balances and expiry after cleanup. The portal still uses RHCL.</td></tr>
 </tbody></table></div>
-<div class="prose"><h3>Example before retirement</h3><p>In option A, the tenant spec is unchanged and the rollback window has elapsed. AGC has started a new operation, but the network operator has yet to confirm isolation. The original routes and counters remain in place.</p></div>
-<div class="prose"><pre><code class="language-yaml">status:
-  dataPlane:
-    activeMode: PraxisStandalone
-    directRoutes: Retained
-    rollbackUntil: "2026-12-16T10:00:00Z"
-    operation:
-      id: acme-8-02
-      action: Retire
-      observedGeneration: 8
-      conditions:
-        - type: TrafficIsolated
-          status: "Unknown"
-          reason: AwaitingIsolationReport
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-16T10:15:00Z"
-        - type: RoutesReadyForRemoval
-          status: "False"
-          reason: IsolationUnconfirmed
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-16T10:15:00Z"</code></pre></div>
-<div class="prose"><p>With option B, the <a href="api.html#retirement-authorization">second edit</a> advances the tenant generation. The operation and conditions must reflect that generation. Both options keep the routes until the same checks pass. The timestamps are illustrative.</p></div>
+<div class="prose"><h3>Example while AGC waits for Praxis</h3>
+<p>If a policy update reaches only one of two serving replicas, keep direct routes in place before delegation. After delegation, keep the assignment, prevent the stale process from serving affected requests and <a href="migration.html#recovery-on-praxis">repair Praxis</a>. A later readiness failure cannot restore 3.6 routing.</p></div>
 </section>
 <section>
-<div class="prose"><h2>Watches and fan-out</h2><p>Index effective Gateway references, including unresolved parents and services without status.</p></div>
+<div class="prose"><h2>Watches and fan-out</h2><p>These are proposed reconciliation responsibilities. The scope of a change determines which resources need another check. One tenant’s policy edit should leave other tenants and unrelated Gateways alone.</p></div>
 <div class="tbl ">
 <table>
 <thead><tr><th>Event</th><th>Who reacts</th><th>Bound on work</th></tr></thead>
 <tbody>
-<tr><td>Tenant mode or Gateway claim changes</td><td>MaaS validates the claim. AGC resolves both publication sets and checks readiness.</td><td>Recheck affected Gateways and subscriptions. The requested mode alone cannot establish readiness.</td></tr>
-<tr><td>Enrollment, delegation or service changes</td><td>KServe indexes effective Gateway references and resolves both previous and current attachments.</td><td>Reconcile affected services and shared groups. With the optional selector policy, include label changes even when generation is unchanged.</td></tr>
+<tr><td>Tenant inventory or eligibility changes</td><td>The AI Gateway Operator could watch tenants and their dependencies, then repeat the affected checks.</td><td>Recheck the inventory during <a href="migration.html#final-preflight">final preflight</a>. A publication or policy can change without an <code>AITenant</code> update.</td></tr>
+<tr><td>Tenant claim or routing assignment changes</td><td>ODH KServe watches <code>AITenant</code> in the platform namespace. Compare the previous and current <code>gatewayRef</code>, <code>GatewayClaimed</code>, generation, identity and the delegation signal.</td><td>Queue services and shared groups indexed by either Gateway. Ignore unrelated updates such as a portal URL change.</td></tr>
+<tr><td>Upgrade starts or a controller restarts</td><td>Verify the durable Operator decision and synchronize the tenant and service indexes before changing parents. Treat incomplete evidence as <a href="api.html#dedicated-gateway">unknown</a>.</td><td>Recheck all affected MaaS Gateways on a cluster transition. Leave unrelated ODH traffic alone.</td></tr>
 <tr><td>Gateway, listener or UID changes</td><td>AGC revalidates the claim, active path and authorized set. KServe indexes effective Gateway references.</td><td>Enqueue publications and services on the old and new attachments. Discard observations tied to the previous UID.</td></tr>
 <tr><td>Ownership metadata changes</td><td>ODH reconciles the Gateway and its affected services.</td><td>Recheck services on both the previous and current Gateway when the authorization owner changes, even if no model changed.</td></tr>
 <tr><td>Preset, default or namespace admission changes</td><td>Recompute the effective parent and the tenant's authority.</td><td>Require admission on the selected listener. Permission on a sibling listener is insufficient.</td></tr>
 <tr><td>Publication revoked, stopped or deleted</td><td>MaaS denies further access. AGC withdraws the entry and confirms the new revision.</td><td>Recompute affected aliases and groups. Block stale access even if cleanup is delayed. A replacement object must qualify again.</td></tr>
-<tr><td>Extension · External provider, grant, credential or trust change</td><td>AGC maps the affected bindings to their Gateway attachments. MaaS refreshes the corresponding publications.</td><td>Follow affected provider and Secret references, tenant claims and grants. Invalidate only affected acknowledgements. KServe receives no event for provider changes.</td></tr>
+<tr><td>External provider, grant, credential or trust change</td><td>The <a href="external-models.html#open-points">external model ADR</a> will define the responsible controller and status.</td><td>Recheck affected publications and attachments. Provider changes require no KServe reconciliation.</td></tr>
 <tr><td>Worker endpoint changes</td><td>The EPP updates worker eligibility.</td><td>A worker Pod change alone does not rewrite tenant policy.</td></tr>
-<tr><td>Proxy, Policy or serving process changes</td><td>The Praxis Gateway Controller rechecks loaded revisions and updates <code>ConfigurationApplied</code>. AGC requeues tenants that reference the affected Proxy.</td><td>Recheck eligibility on restart, scaling and report expiry. Keep worker endpoint changes separate from Praxis membership changes.</td></tr>
+<tr><td>Proxy, policy or serving process changes</td><td>Recheck the <a href="api.html#where-the-revisions-come-from">active configuration</a> for the affected tenant. The runtime reporting mechanism remains open.</td><td>Recheck on restarts, scaling and stale observations. A worker endpoint change alone does not change the Praxis replicas.</td></tr>
 </tbody></table>
 </div>
-<div class="prose"><h3>What happens on a fresh publication</h3><p>A pinned UID excludes a replacement service. A live selector can include it immediately. Guard the listener at admission. MaaS must authorize the publication and AGC must verify its configuration before exposure.</p></div>
+<div class="prose"><h3>What happens on a fresh publication</h3><p>Once the tenant has delegated routing, a new model uses the existing forwarding route. KServe publishes the backend, MaaS authorizes the publication and AGC updates the proxy. A model that reuses a deleted model’s name must qualify again.</p></div>
 </section>
-
 <section>
 <div class="prose"><h2>Withdrawal and recovery</h2>
-<p>Revocations and tighter limits must take effect on both paths. A replica with an old policy cannot enforce the new rule. The platform needs an independent way to pause affected requests at ingress until every serving replica confirms the update. If the control cannot isolate one model, pause the tenant. No propagation delay is assumed acceptable.</p>
-<p>The enforcement mechanism remains open. A successful rollout or a status condition alone cannot stop traffic to a stale process.</p></div>
+<p>Revocations must take effect on every path that still admits requests. The platform needs a way to keep a stale process from serving affected traffic while the new policy takes effect. How to enforce this during the transition remains open.</p></div>
 <div class="tbl"><table>
 <thead><tr><th>Event</th><th>Required reaction</th><th>Completion signal</th></tr></thead>
 <tbody>
@@ -1073,14 +998,14 @@ status:
 <tr><td>A model or Gateway is recreated under the old name.</td><td>Reject the stale UID. Resolve ownership and revalidate the publication. Never detach the replacement on the old instruction.</td><td>Current identities and generations match the new observation.</td></tr>
 <tr><td>A controller restarts during cutover.</td><td>Read the actual ingress target, active revisions, route and policy status. Resume the first incomplete action. Hold destructive cleanup on disagreement.</td><td>A repeated reconcile makes no further changes once the intended state is observed.</td></tr>
 </tbody></table></div>
-<div class="prose"><p>See the <a href="api.html">API and status fields</a> for the objects involved and the <a href="migration.html">migration plan</a> for rollback after retirement.</p></div>
+<div class="prose"><p>See the <a href="api.html">API and status fields</a> and the <a href="migration.html#recovery-on-praxis">recovery procedure</a>.</p></div>
 </section>
 
 <section>
 <div class="prose"><h2>Controller responsibilities</h2></div>
 <figure>
 <div class="scroll">
-<svg data-figure="ownership" viewBox="0 0 1040 440" role="img" aria-label="The model owner publishes a service through a tenant. MaaS reads backend status, validates the tenant and renders authorization. AGC configures the proxy. Only after readiness, accounting and drain checks does it instruct KServe to retire direct routing. ODH leaves tenant inference auth to MaaS.">
+<svg data-figure="ownership" viewBox="0 0 1040 440" role="img" aria-label="The model owner publishes a service through a tenant. MaaS reads backend status, validates the Gateway claim and writes policy. AGC verifies the proxy and records routing delegation on AITenant. ODH KServe detaches matching parents and AGC checks the result.">
   <defs>
   <marker id="ow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah " d="M0 0 L10 5 L0 10 z"/></marker>
   <marker id="ow-ah-now" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="d-ah now" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -1129,8 +1054,8 @@ status:
   <rect class="d-tile-b " x="786" y="50" width="226" height="70" rx="8"/>
   <text class="d-kind " x="798" y="66.5">AITenant</text>
   <text class="d-own" x="1002" y="66" text-anchor="end">admin</text>
-  <text class="d-s" x="798" y="92">Gateway claim and proposed</text>
-  <text class="d-s" x="798" y="108">data plane mode</text>
+  <text class="d-s" x="798" y="92">Requested Gateway</text>
+  <text class="d-s" x="798" y="108">Tenant identity</text>
   <rect class="d-tile" x="28" y="112" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w1" d="M28.6 136V120Q28.6 112.6 36 112.6H246Q253.4 112.6 253.4 120V136Z"/>
   <rect class="d-tile-b w1" x="28" y="112" width="226" height="70" rx="8"/>
@@ -1141,10 +1066,10 @@ status:
   <rect class="d-tile" x="407" y="112" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w2" d="M407.6 136V120Q407.6 112.6 415 112.6H625Q632.4 112.6 632.4 120V136Z"/>
   <rect class="d-tile-b w2" x="407" y="112" width="226" height="70" rx="8"/>
-  <text class="d-kind w2" x="419" y="128.5">Publication status</text>
+  <text class="d-kind w2" x="419" y="128.5">Publication check</text>
   <text class="d-own" x="623" y="128" text-anchor="end">MaaS</text>
-  <text class="d-s" x="419" y="154">verified tenant and backend</text>
-  <text class="d-s" x="419" y="170">desired revision</text>
+  <text class="d-s" x="419" y="154">GatewayClaimed is true</text>
+  <text class="d-s" x="419" y="170">verified backend and model IDs</text>
   <rect class="d-tile" x="786" y="128" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w3" d="M786.6 152V136Q786.6 128.6 794 128.6H1004Q1011.4 128.6 1011.4 136V152Z"/>
   <rect class="d-tile-b w3" x="786" y="128" width="226" height="70" rx="8"/>
@@ -1155,17 +1080,17 @@ status:
   <rect class="d-tile" x="28" y="214" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w3" d="M28.6 238V222Q28.6 214.6 36 214.6H246Q253.4 214.6 253.4 222V238Z"/>
   <rect class="d-tile-b w3" x="28" y="214" width="226" height="70" rx="8"/>
-  <text class="d-kind w3" x="40" y="230.5">Request delegation</text>
+  <text class="d-kind w3" x="40" y="230.5">Route delegation</text>
   <text class="d-own" x="244" y="230" text-anchor="end">AGC</text>
-  <text class="d-s" x="40" y="256">Gateway annotation</text>
-  <text class="d-s" x="40" y="272">After retirement checks</text>
+  <text class="d-s" x="40" y="256">AITenant status</text>
+  <text class="d-s" x="40" y="272">dataPlane.mode: Praxis</text>
   <rect class="d-tile" x="407" y="214" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w3" d="M407.6 238V222Q407.6 214.6 415 214.6H625Q632.4 214.6 632.4 222V238Z"/>
   <rect class="d-tile-b w3" x="407" y="214" width="226" height="70" rx="8"/>
-  <text class="d-kind w3" x="419" y="230.5">Revision check</text>
+  <text class="d-kind w3" x="419" y="230.5">Runtime check</text>
   <text class="d-own" x="623" y="230" text-anchor="end">AGC</text>
-  <text class="d-s" x="419" y="256">Check ConfigurationApplied</text>
-  <text class="d-s" x="419" y="272">and the confirmed revision</text>
+  <text class="d-s" x="419" y="256">Current routes and policy</text>
+  <text class="d-s" x="419" y="272">on every serving process</text>
   <rect class="d-tile" x="786" y="230" width="226" height="70" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w2" d="M786.6 254V238Q786.6 230.6 794 230.6H1004Q1011.4 230.6 1011.4 238V254Z"/>
   <rect class="d-tile-b w2" x="786" y="230" width="226" height="70" rx="8"/>
@@ -1177,14 +1102,14 @@ status:
   <path class="d-head w1" d="M28.6 316V300Q28.6 292.6 36 292.6H246Q253.4 292.6 253.4 300V316Z"/>
   <rect class="d-tile-b w1" x="28" y="292" width="226" height="54" rx="8"/>
   <text class="d-kind w1" x="40" y="308.5">Managed routes</text>
-  <text class="d-own" x="244" y="308" text-anchor="end">KServe</text>
-  <text class="d-s" x="40" y="334">requested parents detached</text>
+  <text class="d-own" x="244" y="308" text-anchor="end">ODH KServe</text>
+  <text class="d-s" x="40" y="334">matching parents detached</text>
   <rect class="d-tile" x="407" y="292" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w3" d="M407.6 316V300Q407.6 292.6 415 292.6H625Q632.4 292.6 632.4 300V316Z"/>
   <rect class="d-tile-b w3" x="407" y="292" width="226" height="54" rx="8"/>
-  <text class="d-kind w3" x="419" y="308.5">Retirement check</text>
+  <text class="d-kind w3" x="419" y="308.5">Route verification</text>
   <text class="d-own" x="623" y="308" text-anchor="end">AGC</text>
-  <text class="d-s" x="419" y="334">all target removals verified</text>
+  <text class="d-s" x="419" y="334">check live Gateway parents</text>
   <rect class="d-tile" x="786" y="308" width="226" height="54" rx="8" filter="url(#ow-sh)"/>
   <path class="d-head w4" d="M786.6 332V316Q786.6 308.6 794 308.6H1004Q1011.4 308.6 1011.4 316V332Z"/>
   <rect class="d-tile-b w4" x="786" y="308" width="226" height="54" rx="8"/>
@@ -1208,7 +1133,7 @@ status:
   <rect class="d-pill w3" x="683.5" y="248.0" width="52" height="18" rx="9"/>
   <text class="d-pillt w3" x="709.5" y="260.6" text-anchor="middle">checks</text>
   <rect class="d-pill w3" x="299.0" y="240.0" width="63" height="18" rx="9"/>
-  <text class="d-pillt w3" x="330.5" y="252.6" text-anchor="middle">required</text>
+  <text class="d-pillt w3" x="330.5" y="252.6" text-anchor="middle">verified</text>
   <rect class="d-pill w3" x="304.5" y="310.0" width="52" height="18" rx="9"/>
   <text class="d-pillt w3" x="330.5" y="322.6" text-anchor="middle">checks</text>
   <rect class="d-legend" x="16" y="396" width="1008" height="32" rx="8"/>
@@ -1233,15 +1158,15 @@ status:
   <text class="d-lg" x="765.6999999999999" y="415.8">reconciliation</text>
 </svg>
 </div>
-<figcaption>Each controller reports its own observations. Runtime confirmation must cover both routes and policy.</figcaption>
+<figcaption>MaaS reports the Gateway claim. AGC records delegation after verifying Praxis, then checks the resulting routes.</figcaption>
 <div class="who">
 <div><h3>Publication and scheduling</h3><ul>
-<li>The model owner publishes the service. The tenant admin requests the data plane mode. The network operator verifies listener safety and traffic during the switch.</li>
-<li>KServe reports the actual backend and reconciles only the managed attachments covered by delegated routing.</li>
-<li>MaaS validates the tenant claim and publishes routing inputs. It owns authorization and subscription status.</li>
+<li>The model owner publishes the service. The tenant admin checks the scope. The network operator verifies route precedence and the effect of listener changes on active streams.</li>
+<li>ODH KServe reports the backend, preserves direct routing during a confirmed 3.6 hold and omits parents on each Gateway assigned to Praxis.</li>
+<li>MaaS records the exclusive Gateway claim, validates publications and writes the tenant policy.</li>
 </ul></div>
 <div><h3>Ingress and enforcement</h3><ul>
-<li>AGC writes the proxy configuration and forwarding route. It coordinates the switch once all checks pass.</li>
+<li>AGC writes the proxy configuration and forwarding route. The platform operator checks the live path on each Gateway replica.</li>
 <li>The ODH model controller skips tenant inference auth while preserving separately requested Authorino connectivity.</li>
 <li>Istiod continues to program the Gateway. Praxis applies tenant policy and returns usage for accounting.</li>
 </ul></div>
@@ -1249,43 +1174,41 @@ status:
 </figure>
 <div class="prose"><h3>Benefits</h3></div>
 <div class="prose"><ul>
-<li><strong>Model configuration survives rollback.</strong> The same Gateway ref identifies the tenant and the route spec retains grouping and weights.</li>
-<li><strong>KServe stays independent of Praxis.</strong> AGC maps the requested mode and verified prerequisites to a generic routing decision. KServe verifies its own route attachments.</li>
-<li><strong>ODH ownership stays constant.</strong> Both MaaS modes use the same opt-out. A proxy rollout does not require each ODH controller to identify the proxy.</li>
+<li><strong>Model configuration survives the upgrade.</strong> The same Gateway ref identifies the tenant and the route spec retains grouping and weights.</li>
+<li><strong>Upstream KServe stays independent of MaaS.</strong> The ODH distribution translates the verified tenant assignment into a decision for each managed route parent.</li>
+<li><strong>ODH ownership stays constant.</strong> MaaS owns authorization in both releases. A proxy rollout does not require each ODH controller to identify the proxy.</li>
 </ul></div>
 <div class="prose"><h3>Why keep the pool</h3>
-<p>For services with a picker, the <code>InferencePool</code> remains the source for endpoint discovery, scheduling priority and rollback. The llm-d picker can discover pods from a selector, but that mode skips the controllers that read <code>InferenceObjective</code> and model rewrites. MaaS uses a pool for priority. Consider selector discovery only for deployments that can replace or explicitly forgo those features.</p></div>
+<p>For services with a picker, the <code>InferencePool</code> remains the source for endpoint discovery and scheduling priority. The llm-d picker can discover pods from a selector, but that mode skips the controllers that read <code>InferenceObjective</code> and model rewrites. MaaS uses a pool for priority. Consider selector discovery only for deployments that can replace or explicitly forgo those features.</p></div>
 <div class="prose"><h3>Changes in KServe</h3><p>Reconcile the requested parent set independently of workload or scheduler failures. Today those errors can stop reconciliation before route handling. Preserve unrelated parents and report a blocked operation if the desired set cannot be resolved safely. Compare the complete normalized parent list, including removal of a trailing entry.</p></div>
 <div class="tbl ">
 <table>
 <thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
 <tbody>
-<tr><td>Check each effective parent before generating the route. Preserve parents on other Gateways.</td><td>KServe copies <code>sectionName</code> into a parent reference.</td><td>Controller logic and delegation signal</td></tr>
+<tr><td>Read the verified <a href="api.html#dedicated-gateway">tenant assignment</a> before rendering each managed parent. Keep parents on other Gateways.</td><td>KServe copies <code>sectionName</code> into a parent reference.</td><td>ODH integration with read-only access to <code>AITenant</code>. Upstream stays independent of MaaS.</td></tr>
+<tr><td>Use the same effective parents when reconciling Istio <code>DestinationRule</code> resources.</td><td>ODH KServe checks <a href="https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L85-L158">referenced routes and the route it expects to create</a>.</td><td>Retain rules required by remaining Istio parents. Remove obsolete rules only after the last dependency is gone.</td></tr>
 <tr><td>Report actual detachment separately from acceptance.</td><td>For a readable pool without a route, KServe leaves the pool condition unset without Gateway refs. With refs it waits for pool acceptance.</td><td>Readiness and status</td></tr>
 </tbody></table>
 </div>
-<div class="prose"><h3>Changes in MaaS</h3><p><strong>Required before live migration.</strong> Demonstrate on the installed version that removing a route or its tenant parent preserves the publication, subscription and priority.</p>
-<ul>
-<li><code>MaaSModelRef</code> can become pending and the catalog can omit the model.</li>
-<li>A missing route can yield <code>BackendNotReady</code>. If every model is unavailable the subscription becomes <code>Failed</code>. <code>maas-api</code> then rejects subscription selection and new API keys.</li>
-<li>Where priority is configured, MaaS can delete the <code>InferenceObjective</code> even though the pool and picker remain.</li>
-</ul>
-<p>In the proposed path, PPE would use <code>maas-api</code> for subscription selection. MaaS must resolve the tenant, model and eligibility from validated publication and backend status, preserve the priority mapping and track enforcement on the active path. Test each outcome with actual requests. Verify <a href="migration.html#token-limits-during-a-tenant-switch">late charges and expiry</a> for shared budgets.</p></div>
+<div class="prose"><h3>Changes in MaaS</h3>
+<p>MaaS and AI Gateway define the eligibility checks for the RHOAI Operator. <code>maas-controller</code> translates access rules and subscriptions into the tenant <code>Policy</code>. <code>maas-api</code> retains key issuance, key validation and subscription selection. The <a href="api.html#delegation-signal">delegation field and writer</a> remain open.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Owner</th><th>Current dependency</th><th>Required behavior</th></tr></thead>
+<tbody>
+<tr><td><code>maas-controller</code></td><td>Publication can become pending when the <a href="https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/maas-controller/pkg/controller/maas/providers_llmisvc.go#L50-L67">model route disappears</a>. A missing route can also remove the <code>InferenceObjective</code>.</td><td>Resolve the tenant and backend from the validated publication and service status. Preserve priority and the tenant identity sent to the picker.</td></tr>
+<tr><td><code>maas-controller</code> and <code>maas-api</code></td><td>Missing routes can cause <code>BackendNotReady</code>, failed subscription selection and rejected API keys.</td><td>Use readiness of the active policy for subscription health, catalog visibility, selection and key issuance. Verify each after retirement.</td></tr>
+<tr><td><code>maas-controller</code></td><td>V2 token limits target model routes.</td><td>Report conflicting user-managed routes. Clean up superseded MaaS resources once. Remove RHCL reconciliation for inference and the public API in 3.7. Verify that restarts and new publications cannot recreate retired policies.</td></tr>
+<tr><td>Praxis and MaaS</td><td>Usage logs rely on V2 identity metadata. Usage dashboards read Limitador metrics.</td><td>Praxis supplies authenticated identity and final usage. MaaS owns collection, tenant attribution, the usage schema and dashboard compatibility. Keep V2 telemetry for unaffected routes.</td></tr>
+</tbody></table></div>
+<div class="prose"><h3>Changes in AGC</h3><p>AGC owns the tenant <code>Proxy</code> and forwarding <code>HTTPRoute</code>. It checks how traffic reaches Praxis before delegation and verifies the active path as each Gateway replica updates.</p></div>
 <div class="tbl ">
 <table>
 <thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
 <tbody>
-<tr><td>Validate tenant ownership and publish versioned backend inputs independently of the model route.</td><td>The tenant claims the Gateway and the provider reads a route.</td><td>Provider and status</td></tr>
-<tr><td>Report enforcement for the active path and preserve priority.</td><td>Subscription health checks the route. A missing pool alone cannot establish whether the service uses an endpoint picker.</td><td>Policy lifecycle</td></tr>
-</tbody></table>
-</div>
-<div class="prose"><h3>Changes in AGC</h3><p>Reconcile each tenant’s <code>Proxy</code> and forwarding HTTPRoute independently. Coordinate removal of that tenant’s direct routes.</p></div>
-<div class="tbl ">
-<table>
-<thead><tr><th>Change</th><th>Today</th><th>Scope</th></tr></thead>
-<tbody>
-<tr><td>Render and verify the tenant proxy, forwarding route and applied revision.</td><td>The current selection controls the payload processor.</td><td>New reconciliation</td></tr>
-<tr><td>Verify every affected publication before setting the Gateway annotation.</td><td>Gateway access is read-only.</td><td>Authorized Gateway writes or a <a href="api.html#delegation-options">different mechanism</a></td></tr>
+<tr><td>Reconcile and verify the tenant proxy and forwarding route.</td><td>The current selection controls the payload processor.</td><td>Proxy and route reconciliation</td></tr>
+<tr><td>Remove dependencies on V2 payload callbacks. Verify the original credential reaches Praxis and streams include final usage.</td><td>The V2 preprocessor reads the model from the body. The postprocessor removes credentials and requests streaming usage.</td><td>AGC and MaaS verify Praxis performs these functions for the tenant.</td></tr>
+<tr><td>Verify every affected publication and the forwarding route. Report when removal is safe. Confirm the result from live parents.</td><td>Gateway access is read-only.</td><td>AGC supplies evidence to MaaS and retains read-only Gateway access.</td></tr>
+<tr><td>Keep the portal on RHCL.</td><td>AGC reconciles portal routes and their AuthPolicies.</td><td>Preserve sign-in and verify portal calls to the migrated API.</td></tr>
 </tbody></table>
 </div>
 <div class="prose"><h3>Changes in the ODH model controller</h3><p>Respect the authorization owner for each Gateway, even when routing changes without a model edit.</p></div>
@@ -1312,19 +1235,19 @@ status:
 <table>
 <thead><tr><th>Current dependency</th><th>Consequence</th><th>Required change</th></tr></thead>
 <tbody>
-<tr><td>KServe checks pool parents when Gateway refs remain.</td><td>The service can stay in <code>WaitingForGateway</code> behind a forwarding Gateway.</td><td>KServe skips that check only for verified delegation.</td></tr>
+<tr><td>KServe checks pool parents when Gateway refs remain.</td><td>The service can stay in <code>WaitingForGateway</code> behind a forwarding Gateway.</td><td>KServe excludes delegated parents from the pool acceptance check. Direct parents still require acceptance.</td></tr>
 <tr><td>MaaS looks up the first labeled route.</td><td>Publication stalls when that route disappears.</td><td>MaaS resolves the tenant from effective references and the backend from service status.</td></tr>
-<tr><td>A model route owns its token policy.</td><td>Removing a route can remove the budget. A new route can inherit a zero-token limit.</td><td>MaaS verifies equivalent enforcement before retiring either policy.</td></tr>
+<tr><td>A model route owns its token policy.</td><td>Removing the route can delete a counter while earlier requests still need it.</td><td>MaaS needs a way to preserve the counter through detachment and apply late charges once. Verify the balance and expiry after cleanup.</td></tr>
 <tr><td>ODH derives a model route name for anonymous access.</td><td>A missing route can cause retries. An exception on a shared route could affect the whole tenant.</td><td>ODH checks authorization ownership before deriving a route name.</td></tr>
 </tbody></table>
 </div>
 </section>
 
 <section>
-<div class="prose"><h2>Security and privacy considerations</h2><p>PPE enforces model access and accounts for inference. The API path preserves endpoint permissions and rejects untrusted identity headers. Keep internal authorization calls off the public route.</p></div>
+<div class="prose"><h2>Security and privacy considerations</h2><p>Verify the Praxis server identity using the trust configuration for the deployed Gateway. Praxis applies the <a href="policy-parity.html#identity-and-trust">MaaS identity rules</a> before routing. Authenticate internal <code>maas-api</code> calls using the tenant proxy’s workload identity. Keep them separate from the public API routes.</p></div>
 <div class="prose"><ul>
-<li>Restrict changes to the delegation signal and ownership metadata to trusted controllers. Validate tenant, model and Gateway identities independently of labels.</li>
-<li>Discard client-supplied identity headers. Authorize the requested model before calling the EPP. Reject unknown models and unauthorized worker targets.</li>
+<li>Restrict tenant status writes and changes to ownership metadata to trusted controllers. Validate tenant, model and Gateway identities independently of labels.</li>
+<li>Discard client-supplied identity headers. Authorize the model before calling the EPP. Keep caller credentials out of worker and provider requests. Deny new inference if authorization or the active quota store is unavailable.</li>
 <li>Verify TLS to the picker and worker independently. Restrict worker ingress and distribute trusted certificates without copying private keys into status. Never place credentials, prompts or completions in routing metadata.</li>
 </ul></div>
 </section>
@@ -1348,7 +1271,7 @@ Tenant `acme` publishes `research/llama`. The client keeps the same URL and mode
 
 ## One inference request
 
-A client sends `POST /v1/chat/completions` with `model: llama`. Both paths use the tenant Gateway.
+A client sends `POST /v1/chat/completions` with `model: llama`. The same Gateway serves both releases. During the [switch](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#the-production-switch), a new request can reach Praxis while an earlier one finishes through the 3.6 processors.
 
 <span class="md-ref" data-image="standalone">![Praxis checks model access, consults the picker and sends the request to a worker.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/standalone.png)</span>
 
@@ -1362,13 +1285,13 @@ The picker returns a worker address. The response streams through Praxis and Env
 
 - KServe manages the workload, `InferencePool` and EPP.
 
-| Step | RHOAI 3.6 · Envoy + ExtProc | Proposed · Standalone Praxis |
+| Step | RHOAI 3.6 · Envoy + ExtProc | RHOAI 3.7 · Standalone Praxis |
 |---|---|---|
-| 1 · Ingress | Envoy selects a direct model route on `serve`. | The fallback on `serve` forwards inference to Praxis. |
-| 2 · Access | Kuadrant enforces MaaS authorization and limits. | The Praxis Policy Engine (PPE) checks model access and the subscription balance. |
-| 3 · Worker selection | Envoy calls the EPP. | Praxis authenticates the same EPP and requests a worker. |
-| 4 · Serving | Envoy connects to the worker. | Praxis verifies the worker identity and relays the response to Envoy. |
-| 5 · Completion | The direct counter must survive until final usage arrives. Removing the model route can remove it. | PPE must settle each admitted request once, even after rollback. |
+| 1 · Ingress | Envoy selects a direct model route on `serve`. | The catch-all on `serve` forwards inference to Praxis. |
+| 2 · Access | Kuadrant enforces MaaS authorization and limits. | Praxis reads the model ID from the body. The Praxis Policy Engine (PPE) checks identity, model access and the subscription balance. |
+| 3 · Worker selection | Envoy calls the EPP. | Praxis sends the verified priority and fairness ID to the authenticated EPP and requests a worker. |
+| 4 · Serving | Envoy connects to the worker. | Praxis verifies worker identity and relays the response through Envoy. Caller credentials never reach the worker. |
+| 5 · Completion | Limitador records usage against the subscription’s model limit. | PPE charges once against the shared Redis balance. Praxis reports final usage for telemetry. |
 
 For services without a picker, the proxy sends requests to the workload Service. An ordinary ODH model uses a separate Gateway. The two publication paths are mutually exclusive.
 
@@ -1376,13 +1299,13 @@ For services without a picker, the proxy sends requests to the workload Service.
 
 For `GET /v1/models`, the same tenant API Service returns the catalog on both paths. The routing decision moves to Praxis.
 
-| Step | Direct route | Praxis fallback |
+| Step | Direct route | Praxis route |
 |---|---|---|
 | Gateway | Envoy matches the MaaS API `HTTPRoute`. | One AGC route forwards both API and inference requests to Praxis. |
 | API access | Kuadrant enforces the MaaS API rules. | Praxis identifies the public API path and enforces its access rules before rewriting the path. |
 | Destination | Envoy calls the tenant’s `maas-api` Service. | Praxis calls the same Service over verified TLS. API requests skip model selection, the EPP and token accounting. |
 
-**MaaS** defines the public paths, rewrites, permissions and Service identity. **AGC** configures these in the tenant proxy. **KServe** has no role in API routing.
+MaaS defines the paths, rewrites, permissions and Service identity. AGC configures the tenant proxy. Praxis authenticates to `maas-api` with its tenant’s workload identity. KServe has no role in API routing.
 
 Preserve the public `GET /maas-api/health` exception and the `/maas-api/v1` rewrite to `/v1`. Reject unknown paths and client-supplied identity headers. Send internal validation requests to the `maas-api` Service without traversing the Gateway.
 
@@ -1394,148 +1317,55 @@ Preserve the public `GET /maas-api/health` exception and the `/maas-api/v1` rewr
 KServe can report a Gateway while waiting for pool acceptance. Evaluate backend readiness and publication readiness separately.
 
 1. **KServe** reports the service identity, pool, picker and workload.
-2. **MaaS** validates the Gateway claim and served IDs, then writes access and quota policy.
-3. **AGC** binds the policy to the proxy, configures routing and checks the serving replicas.
+2. **MaaS** resolves the claim and served IDs. It generates the tenant [`Policy`](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html#policy-ownership) from access rules and subscriptions.
+3. **AGC** configures routing in the tenant `Proxy` and references the policy. The Praxis Gateway Controller renders both. The platform still needs evidence of what each process loaded.
 4. **MaaS** verifies the active path and policy before reporting availability.
 
 ### Policy updates
 
-A budget change replaces policy digest P with Q. The [routing digest](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html) stays at R.
+Suppose a tenant revokes access to `llama`. The policy can change while the [published proxy revision](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) stays the same. Confirm that every replica enforces the change and that a denied call reaches no worker and incurs no charge.
 
-| Observation | Routing | Policy | Controller response |
-|---|---|---|---|
-| Verified baseline | `R` | `P` | All eligible replicas report both revisions. |
-| Budget changes | R | Q | Invalidate proof of enforcement for the old budget. |
-| One replica still serves P | R | P and Q | Hold cutover. For a compatible change, retain the last verified configuration. For restrictions, the platform must [stop affected traffic independently](#withdrawal-and-recovery). |
-| All replicas agree | R | Q | Praxis confirms the loaded policy. AGC verifies the binding. MaaS confirms the new budget after probes pass. |
-
-The proposed [Proxy revision](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) covers both routing and policy. A newly started process must confirm that revision before receiving tenant traffic.
+Ordinary policy changes should take effect without restarting Pods. During [one scale-up test](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#controller-rehearsal), ready replicas returned different access decisions. The mechanism for confirming each process and excluding a stale replica remains open.
 
 ## Automatic cutover
 
-**Proposed, blocked on evidence.** The admin requests `PraxisStandalone` on `AITenant`. AGC records the [operation and its evidence](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#operation-status). Missing inputs stop the first live routing change. Rehearsal can use the candidate Service.
+The RHOAI Operator starts the upgrade when every tenant passes preflight. Route owners reconcile independently. Even on one Gateway, model and API traffic can move at different times.
+
+| When | Who acts | What changes for requests |
+|---|---|---|
+| One tenant fails [preflight](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#blocked-preflight) | The Operator keeps MaaS and AI Gateway on 3.6 and reports the affected resources. | All direct routes and current allowances remain in use. KServe can upgrade independently. |
+| All tenants qualify | `maas-controller` creates each tenant’s `Policy`. AGC creates the `Proxy` and forwarding route. Verify runtime configuration, routing, permissions and quota for every tenant. | The existing model and API routes continue serving. Test the candidate separately. |
+| All tenants are ready to switch | AGC sets [`status.dataPlane.mode: Praxis`](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-signal) on each tenant. KServe removes the matching route parents. AGC removes provider routes and MaaS removes the direct API route. | Each Envoy forwards new requests to Praxis as it applies the route changes. Keep earlier streams and their usage reporting on 3.6. |
+| All replicas have switched | Verify that earlier requests finished and each final charge was recorded once. Only then may controllers remove their obsolete resources. | Praxis serves inference and the public API. Verify balances and expiry after cleanup. The portal still uses RHCL. |
 
 ### Example while AGC waits for Praxis
 
-MaaS reports the observed data plane and the first unmet prerequisite on `AITenant`. The proposed `CutoverReady` condition refers to the tenant generation. The [Proxy condition](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) refers to the Proxy generation.
-
-```yaml
-kind: AITenant
-metadata:
-  name: acme
-  namespace: ai-tenants
-  generation: 8
-spec:
-  gateway:
-    name: acme-gw
-  dataPlane:
-    mode: PraxisStandalone
-status:
-  dataPlane:
-    activeMode: EnvoyExtProc
-    operation:
-      id: acme-8-01
-      action: Cutover
-      tenantUID: "190f8935-8035-4341-877c-7cde00d08d5d"
-      observedGeneration: 8
-      targetMode: PraxisStandalone
-      gatewayUID: "33bf469a-f527-4b5d-b447-aef961365755"
-      sectionName: serve
-      publicationDigest: "sha256:…"
-      deadline: "2026-12-15T11:00:00Z"
-      conditions:
-        - type: RuntimeConfirmed
-          status: "Unknown"
-          reason: AwaitingRuntimeReports
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-15T10:00:00Z"
-        - type: ListenerSafe
-          status: "Unknown"
-          reason: RequestLifetimeUnverified
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-15T10:00:00Z"
-  conditions:
-    - type: CutoverReady
-      status: "Unknown"
-      reason: AwaitingRuntimeReports
-      observedGeneration: 8
-      lastTransitionTime: "2026-12-15T10:00:00Z"
-      message: "One Praxis replica has not confirmed the current policy."
-```
-
-AGC computes the digest from publications, served IDs and desired attachments. It watches the Proxy, policies, Gateway and attachments. MaaS reports the first unmet prerequisite. Updating the tenant generation alone does not start a new operation.
-
-During a partial switch, report `DataPlaneReady=Unknown` and omit `activeMode` until the observed routes agree. Reconstruct the effective state after a controller restart. A stale report alone must never trigger rollback.
-
-## Tenant reconciliation
-
-For a tenant already on `EnvoyExtProc`, requesting [`PraxisStandalone`](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#tenant-data-plane-modes) starts the following reconciliation sequence for a single listener.
-
-| Observed event | Controller response | Evidence for the next action |
-|---|---|---|
-| Tenant admin requests Praxis | MaaS reconciles the tenant `Policy`. AGC reconciles a `Proxy` that references the policy. The Praxis Gateway Controller reconciles ConfigMaps, a Deployment and a ClusterIP Service. | KServe and MaaS retain their existing HTTPRoutes. AGC has not created the forwarding HTTPRoute. Verify no other route forwards client traffic to the new Service. |
-| Deployment completes its rollout | The Praxis Gateway Controller compares the expected revision with fresh reports from every serving process. | AGC waits for current [runtime confirmation](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html#praxis-readiness-for-automatic-cutover). A platform client checks each Praxis replica with a test subscription. |
-| Before the first forwarding change | AGC verifies [effective hostnames, route matches and listener safety](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#before-attaching-a-route). MaaS verifies policy scope, accounting and publication readiness without direct routes. | Check every affected tenant endpoint, including the API and stopped models. Keep current routes if any prerequisite lacks evidence. |
-| Cutover checks pass | AGC applies the temporary forwarding match and retains the original routes. Check all model and API paths on every replica. | Keep traffic on the previous path if accounting cannot cover both paths during convergence. |
-| Switch verified | AGC completes cutover. MaaS reports `activeMode: PraxisStandalone` and `directRoutes: Retained`. Resume publication for models supported on both paths. | Monitor errors, latency and token charges. Keep both paths ready for rollback. |
-| Retirement requested | Under [option A](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization), the original edit covers retirement after the rollback period. Under option B, wait for `directRoutes: Retired`. AGC records a separate operation and revalidates the scope. | Verify the maintenance window, isolation, settlement and transfer to PPE before delegation. |
-| Removal checks pass | AGC marks `RoutesReadyForRemoval=True` on the `Retire` operation. MaaS verifies the operation and detaches its API route. It keeps the route detached until verified restoration. KServe receives the Gateway instruction. AGC removes provider routes. | Verify actual parents, controller acknowledgements and charges on the final catch-all before resuming traffic. |
-| Admin requests `EnvoyExtProc` | Before transfer, verify the retained routes and quota before reversing the switch. From the start of transfer, verify isolation and restore routes, limits and balances together. | Verify enforcement and pool acceptance before resuming traffic. Let in-flight Praxis requests finish and settle. |
-
-### Example before retirement
-
-In option A, the tenant spec is unchanged and the rollback window has elapsed. AGC has started a new operation, but the network operator has yet to confirm isolation. The original routes and counters remain in place.
-
-```yaml
-status:
-  dataPlane:
-    activeMode: PraxisStandalone
-    directRoutes: Retained
-    rollbackUntil: "2026-12-16T10:00:00Z"
-    operation:
-      id: acme-8-02
-      action: Retire
-      observedGeneration: 8
-      conditions:
-        - type: TrafficIsolated
-          status: "Unknown"
-          reason: AwaitingIsolationReport
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-16T10:15:00Z"
-        - type: RoutesReadyForRemoval
-          status: "False"
-          reason: IsolationUnconfirmed
-          observedGeneration: 8
-          lastTransitionTime: "2026-12-16T10:15:00Z"
-```
-
-With option B, the [second edit](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#retirement-authorization) advances the tenant generation. The operation and conditions must reflect that generation. Both options keep the routes until the same checks pass. The timestamps are illustrative.
+If a policy update reaches only one of two serving replicas, keep direct routes in place before delegation. After delegation, keep the assignment, prevent the stale process from serving affected requests and [repair Praxis](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#recovery-on-praxis). A later readiness failure cannot restore 3.6 routing.
 
 ## Watches and fan-out
 
-Index effective Gateway references, including unresolved parents and services without status.
+These are proposed reconciliation responsibilities. The scope of a change determines which resources need another check. One tenant’s policy edit should leave other tenants and unrelated Gateways alone.
 
 | Event | Who reacts | Bound on work |
 |---|---|---|
-| Tenant mode or Gateway claim changes | MaaS validates the claim. AGC resolves both publication sets and checks readiness. | Recheck affected Gateways and subscriptions. The requested mode alone cannot establish readiness. |
-| Enrollment, delegation or service changes | KServe indexes effective Gateway references and resolves both previous and current attachments. | Reconcile affected services and shared groups. With the optional selector policy, include label changes even when generation is unchanged. |
+| Tenant inventory or eligibility changes | The AI Gateway Operator could watch tenants and their dependencies, then repeat the affected checks. | Recheck the inventory during [final preflight](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#final-preflight). A publication or policy can change without an `AITenant` update. |
+| Tenant claim or routing assignment changes | ODH KServe watches `AITenant` in the platform namespace. Compare the previous and current `gatewayRef`, `GatewayClaimed`, generation, identity and the delegation signal. | Queue services and shared groups indexed by either Gateway. Ignore unrelated updates such as a portal URL change. |
+| Upgrade starts or a controller restarts | Verify the durable Operator decision and synchronize the tenant and service indexes before changing parents. Treat incomplete evidence as [unknown](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway). | Recheck all affected MaaS Gateways on a cluster transition. Leave unrelated ODH traffic alone. |
 | Gateway, listener or UID changes | AGC revalidates the claim, active path and authorized set. KServe indexes effective Gateway references. | Enqueue publications and services on the old and new attachments. Discard observations tied to the previous UID. |
 | Ownership metadata changes | ODH reconciles the Gateway and its affected services. | Recheck services on both the previous and current Gateway when the authorization owner changes, even if no model changed. |
 | Preset, default or namespace admission changes | Recompute the effective parent and the tenant's authority. | Require admission on the selected listener. Permission on a sibling listener is insufficient. |
 | Publication revoked, stopped or deleted | MaaS denies further access. AGC withdraws the entry and confirms the new revision. | Recompute affected aliases and groups. Block stale access even if cleanup is delayed. A replacement object must qualify again. |
-| Extension · External provider, grant, credential or trust change | AGC maps the affected bindings to their Gateway attachments. MaaS refreshes the corresponding publications. | Follow affected provider and Secret references, tenant claims and grants. Invalidate only affected acknowledgements. KServe receives no event for provider changes. |
+| External provider, grant, credential or trust change | The [external model ADR](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html#open-points) will define the responsible controller and status. | Recheck affected publications and attachments. Provider changes require no KServe reconciliation. |
 | Worker endpoint changes | The EPP updates worker eligibility. | A worker Pod change alone does not rewrite tenant policy. |
-| Proxy, Policy or serving process changes | The Praxis Gateway Controller rechecks loaded revisions and updates `ConfigurationApplied`. AGC requeues tenants that reference the affected Proxy. | Recheck eligibility on restart, scaling and report expiry. Keep worker endpoint changes separate from Praxis membership changes. |
+| Proxy, policy or serving process changes | Recheck the [active configuration](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#where-the-revisions-come-from) for the affected tenant. The runtime reporting mechanism remains open. | Recheck on restarts, scaling and stale observations. A worker endpoint change alone does not change the Praxis replicas. |
 
 ### What happens on a fresh publication
 
-A pinned UID excludes a replacement service. A live selector can include it immediately. Guard the listener at admission. MaaS must authorize the publication and AGC must verify its configuration before exposure.
+Once the tenant has delegated routing, a new model uses the existing forwarding route. KServe publishes the backend, MaaS authorizes the publication and AGC updates the proxy. A model that reuses a deleted model’s name must qualify again.
 
 ## Withdrawal and recovery
 
-Revocations and tighter limits must take effect on both paths. A replica with an old policy cannot enforce the new rule. The platform needs an independent way to pause affected requests at ingress until every serving replica confirms the update. If the control cannot isolate one model, pause the tenant. No propagation delay is assumed acceptable.
-
-The enforcement mechanism remains open. A successful rollout or a status condition alone cannot stop traffic to a stale process.
+Revocations must take effect on every path that still admits requests. The platform needs a way to keep a stale process from serving affected traffic while the new policy takes effect. How to enforce this during the transition remains open.
 
 | Event | Required reaction | Completion signal |
 |---|---|---|
@@ -1543,35 +1373,35 @@ The enforcement mechanism remains open. A successful rollout or a status conditi
 | A model or Gateway is recreated under the old name. | Reject the stale UID. Resolve ownership and revalidate the publication. Never detach the replacement on the old instruction. | Current identities and generations match the new observation. |
 | A controller restarts during cutover. | Read the actual ingress target, active revisions, route and policy status. Resume the first incomplete action. Hold destructive cleanup on disagreement. | A repeated reconcile makes no further changes once the intended state is observed. |
 
-See the [API and status fields](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html) for the objects involved and the [migration plan](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html) for rollback after retirement.
+See the [API and status fields](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html) and the [recovery procedure](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#recovery-on-praxis).
 
 ## Controller responsibilities
 
-<span class="md-ref" data-image="ownership">![Who owns the service, publication, tenant policy and retirement instructions.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/ownership.png)</span>
+<span class="md-ref" data-image="ownership">![Who verifies the claim, assigns routing and confirms the changes to model routes.](https://raw.githubusercontent.com/bartoszmajsak/kserve-praxis-integration/main/docs/figs/png/ownership.png)</span>
 
-Each controller reports its own observations. Runtime confirmation must cover both routes and policy.
+MaaS reports the Gateway claim. AGC records delegation after verifying Praxis, then checks the resulting routes.
 
 ### Publication and scheduling
 
-- The model owner publishes the service. The tenant admin requests the data plane mode. The network operator verifies listener safety and traffic during the switch.
-- KServe reports the actual backend and reconciles only the managed attachments covered by delegated routing.
-- MaaS validates the tenant claim and publishes routing inputs. It owns authorization and subscription status.
+- The model owner publishes the service. The tenant admin checks the scope. The network operator verifies route precedence and the effect of listener changes on active streams.
+- ODH KServe reports the backend, preserves direct routing during a confirmed 3.6 hold and omits parents on each Gateway assigned to Praxis.
+- MaaS records the exclusive Gateway claim, validates publications and writes the tenant policy.
 
 ### Ingress and enforcement
 
-- AGC writes the proxy configuration and forwarding route. It coordinates the switch once all checks pass.
+- AGC writes the proxy configuration and forwarding route. The platform operator checks the live path on each Gateway replica.
 - The ODH model controller skips tenant inference auth while preserving separately requested Authorino connectivity.
 - Istiod continues to program the Gateway. Praxis applies tenant policy and returns usage for accounting.
 
 ### Benefits
 
-- **Model configuration survives rollback.** The same Gateway ref identifies the tenant and the route spec retains grouping and weights.
-- **KServe stays independent of Praxis.** AGC maps the requested mode and verified prerequisites to a generic routing decision. KServe verifies its own route attachments.
-- **ODH ownership stays constant.** Both MaaS modes use the same opt-out. A proxy rollout does not require each ODH controller to identify the proxy.
+- **Model configuration survives the upgrade.** The same Gateway ref identifies the tenant and the route spec retains grouping and weights.
+- **Upstream KServe stays independent of MaaS.** The ODH distribution translates the verified tenant assignment into a decision for each managed route parent.
+- **ODH ownership stays constant.** MaaS owns authorization in both releases. A proxy rollout does not require each ODH controller to identify the proxy.
 
 ### Why keep the pool
 
-For services with a picker, the `InferencePool` remains the source for endpoint discovery, scheduling priority and rollback. The llm-d picker can discover pods from a selector, but that mode skips the controllers that read `InferenceObjective` and model rewrites. MaaS uses a pool for priority. Consider selector discovery only for deployments that can replace or explicitly forgo those features.
+For services with a picker, the `InferencePool` remains the source for endpoint discovery and scheduling priority. The llm-d picker can discover pods from a selector, but that mode skips the controllers that read `InferenceObjective` and model rewrites. MaaS uses a pool for priority. Consider selector discovery only for deployments that can replace or explicitly forgo those features.
 
 ### Changes in KServe
 
@@ -1579,32 +1409,31 @@ Reconcile the requested parent set independently of workload or scheduler failur
 
 | Change | Today | Scope |
 |---|---|---|
-| Check each effective parent before generating the route. Preserve parents on other Gateways. | KServe copies `sectionName` into a parent reference. | Controller logic and delegation signal |
+| Read the verified [tenant assignment](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#dedicated-gateway) before rendering each managed parent. Keep parents on other Gateways. | KServe copies `sectionName` into a parent reference. | ODH integration with read-only access to `AITenant`. Upstream stays independent of MaaS. |
+| Use the same effective parents when reconciling Istio `DestinationRule` resources. | ODH KServe checks [referenced routes and the route it expects to create](https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L85-L158). | Retain rules required by remaining Istio parents. Remove obsolete rules only after the last dependency is gone. |
 | Report actual detachment separately from acceptance. | For a readable pool without a route, KServe leaves the pool condition unset without Gateway refs. With refs it waits for pool acceptance. | Readiness and status |
 
 ### Changes in MaaS
 
-**Required before live migration.** Demonstrate on the installed version that removing a route or its tenant parent preserves the publication, subscription and priority.
+MaaS and AI Gateway define the eligibility checks for the RHOAI Operator. `maas-controller` translates access rules and subscriptions into the tenant `Policy`. `maas-api` retains key issuance, key validation and subscription selection. The [delegation field and writer](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-signal) remain open.
 
-- `MaaSModelRef` can become pending and the catalog can omit the model.
-- A missing route can yield `BackendNotReady`. If every model is unavailable the subscription becomes `Failed`. `maas-api` then rejects subscription selection and new API keys.
-- Where priority is configured, MaaS can delete the `InferenceObjective` even though the pool and picker remain.
-
-In the proposed path, PPE would use `maas-api` for subscription selection. MaaS must resolve the tenant, model and eligibility from validated publication and backend status, preserve the priority mapping and track enforcement on the active path. Test each outcome with actual requests. Verify [late charges and expiry](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch) for shared budgets.
-
-| Change | Today | Scope |
+| Owner | Current dependency | Required behavior |
 |---|---|---|
-| Validate tenant ownership and publish versioned backend inputs independently of the model route. | The tenant claims the Gateway and the provider reads a route. | Provider and status |
-| Report enforcement for the active path and preserve priority. | Subscription health checks the route. A missing pool alone cannot establish whether the service uses an endpoint picker. | Policy lifecycle |
+| `maas-controller` | Publication can become pending when the [model route disappears](https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/maas-controller/pkg/controller/maas/providers_llmisvc.go#L50-L67). A missing route can also remove the `InferenceObjective`. | Resolve the tenant and backend from the validated publication and service status. Preserve priority and the tenant identity sent to the picker. |
+| `maas-controller` and `maas-api` | Missing routes can cause `BackendNotReady`, failed subscription selection and rejected API keys. | Use readiness of the active policy for subscription health, catalog visibility, selection and key issuance. Verify each after retirement. |
+| `maas-controller` | V2 token limits target model routes. | Report conflicting user-managed routes. Clean up superseded MaaS resources once. Remove RHCL reconciliation for inference and the public API in 3.7. Verify that restarts and new publications cannot recreate retired policies. |
+| Praxis and MaaS | Usage logs rely on V2 identity metadata. Usage dashboards read Limitador metrics. | Praxis supplies authenticated identity and final usage. MaaS owns collection, tenant attribution, the usage schema and dashboard compatibility. Keep V2 telemetry for unaffected routes. |
 
 ### Changes in AGC
 
-Reconcile each tenant’s `Proxy` and forwarding HTTPRoute independently. Coordinate removal of that tenant’s direct routes.
+AGC owns the tenant `Proxy` and forwarding `HTTPRoute`. It checks how traffic reaches Praxis before delegation and verifies the active path as each Gateway replica updates.
 
 | Change | Today | Scope |
 |---|---|---|
-| Render and verify the tenant proxy, forwarding route and applied revision. | The current selection controls the payload processor. | New reconciliation |
-| Verify every affected publication before setting the Gateway annotation. | Gateway access is read-only. | Authorized Gateway writes or a [different mechanism](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#delegation-options) |
+| Reconcile and verify the tenant proxy and forwarding route. | The current selection controls the payload processor. | Proxy and route reconciliation |
+| Remove dependencies on V2 payload callbacks. Verify the original credential reaches Praxis and streams include final usage. | The V2 preprocessor reads the model from the body. The postprocessor removes credentials and requests streaming usage. | AGC and MaaS verify Praxis performs these functions for the tenant. |
+| Verify every affected publication and the forwarding route. Report when removal is safe. Confirm the result from live parents. | Gateway access is read-only. | AGC supplies evidence to MaaS and retains read-only Gateway access. |
+| Keep the portal on RHCL. | AGC reconciles portal routes and their AuthPolicies. | Preserve sign-in and verify portal calls to the migrated API. |
 
 ### Changes in the ODH model controller
 
@@ -1629,17 +1458,17 @@ Publication, authorization and readiness must remain observable after direct rou
 
 | Current dependency | Consequence | Required change |
 |---|---|---|
-| KServe checks pool parents when Gateway refs remain. | The service can stay in `WaitingForGateway` behind a forwarding Gateway. | KServe skips that check only for verified delegation. |
+| KServe checks pool parents when Gateway refs remain. | The service can stay in `WaitingForGateway` behind a forwarding Gateway. | KServe excludes delegated parents from the pool acceptance check. Direct parents still require acceptance. |
 | MaaS looks up the first labeled route. | Publication stalls when that route disappears. | MaaS resolves the tenant from effective references and the backend from service status. |
-| A model route owns its token policy. | Removing a route can remove the budget. A new route can inherit a zero-token limit. | MaaS verifies equivalent enforcement before retiring either policy. |
+| A model route owns its token policy. | Removing the route can delete a counter while earlier requests still need it. | MaaS needs a way to preserve the counter through detachment and apply late charges once. Verify the balance and expiry after cleanup. |
 | ODH derives a model route name for anonymous access. | A missing route can cause retries. An exception on a shared route could affect the whole tenant. | ODH checks authorization ownership before deriving a route name. |
 
 ## Security and privacy considerations
 
-PPE enforces model access and accounts for inference. The API path preserves endpoint permissions and rejects untrusted identity headers. Keep internal authorization calls off the public route.
+Verify the Praxis server identity using the trust configuration for the deployed Gateway. Praxis applies the [MaaS identity rules](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html#identity-and-trust) before routing. Authenticate internal `maas-api` calls using the tenant proxy’s workload identity. Keep them separate from the public API routes.
 
-- Restrict changes to the delegation signal and ownership metadata to trusted controllers. Validate tenant, model and Gateway identities independently of labels.
-- Discard client-supplied identity headers. Authorize the requested model before calling the EPP. Reject unknown models and unauthorized worker targets.
+- Restrict tenant status writes and changes to ownership metadata to trusted controllers. Validate tenant, model and Gateway identities independently of labels.
+- Discard client-supplied identity headers. Authorize the model before calling the EPP. Keep caller credentials out of worker and provider requests. Deny new inference if authorization or the active quota store is unavailable.
 - Verify TLS to the picker and worker independently. Restrict worker ingress and distribute trusted certificates without copying private keys into status. Never place credentials, prompts or completions in routing metadata.
 
 ## References
@@ -1929,19 +1758,19 @@ function withEmbeddedFigures(source) {
       output.className='stage-output';
       output.setAttribute('role','status');
       const states = [
-        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
-        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
-        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+        ['3.6 routes', 'Limitador', 'Serving', 'Model reference', 'direct-route'],
+        ['3.6 or Praxis by replica', 'Charge on the original path', 'Detaching', 'Delegation', 'delegation'],
+        ['Praxis', 'PPE with Redis', 'Removed', 'Forwarding route', 'forwarding-route']
       ];
       function report(stage){
         output.classList.toggle('stage-readout', stage>=0);
         output.replaceChildren();
         if (stage<0) {
-          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          output.textContent='Select a stage to see who routes new requests and charges for inference.';
           return;
         }
         const state=states[stage];
-        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+        ['New requests','Inference quota','Direct routes','Related YAML'].forEach((label,i)=>{
           const field=document.createElement('span');
           field.textContent=label;
           const value=document.createElement(i===3?'a':'strong');
@@ -1954,7 +1783,7 @@ function withEmbeddedFigures(source) {
       const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
       function selectStage(choice) {
         const stage = choice-1;
-        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        const active = stage===0 ? [0] : stage===2 ? [1] : [0,1];
         [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
         overview.querySelectorAll('[data-step]').forEach(box=>{
           box.classList.toggle('focused-step',+box.dataset.step===stage);
@@ -1962,19 +1791,11 @@ function withEmbeddedFigures(source) {
         });
         overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
           const current = Number(box.dataset.branch ?? box.dataset.path);
-          box.classList.toggle('offline-path',route>=0 && current!==route);
-          box.classList.toggle('public-path',route>=0 && current===route);
+          box.classList.toggle('offline-path',!active.includes(current));
+          box.classList.toggle('public-path',stage>=0 && active.includes(current));
         });
-        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
-          path.style.visibility=stage===2?'hidden':'';
-        });
-        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
-          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
-          const removed=['Retired','','Routes removed','Isolate to restore'];
-          labels.forEach((label,i)=>{
-            if(!label.dataset.original) label.dataset.original=label.textContent;
-            label.textContent=stage===2?removed[i]:label.dataset.original;
-          });
+        overview.querySelectorAll('[data-path]').forEach(path=>{
+          path.style.visibility=active.includes(Number(path.dataset.path)) ? '' : 'hidden';
         });
         cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
         report(stage);

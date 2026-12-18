@@ -241,6 +241,11 @@
   .intent .prose:last-child pre { flex:1; background:var(--bg); }
   .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
   .intent .prose:first-child { min-height:116px; }
+  .page .record { border-top:0; padding-top:0; margin-top:-12px; }
+  .record .intent .prose:first-child { min-height:0; }
+  @media (min-width:901px) { .record .intent .prose:first-child { min-height:84px; } }
+  .record .intent pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .record pre mark { max-width:100%; box-sizing:border-box; padding-left:4ch; text-indent:-4ch; }
   .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
   .page .reading-grid .prose h3 { margin:0; }
   .reading-grid a::after { content:""; position:absolute; inset:0; }
@@ -260,6 +265,7 @@
     .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
     .intent .prose:first-child { min-height:0; }
     .intent { padding:14px; }
+    .page .record .intent pre { font-size:clamp(11px,3vw,14px); }
   }
 
   .drain-example { display:grid; min-width:0; gap:15px; }
@@ -356,8 +362,6 @@
   .field-key,.field-comment { color:var(--muted); }
   .field-comment { font-style:italic; }
   .field-value { color:var(--fg); }
-  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
-  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
   .field-row:first-child .field-value { font-weight:600; }
   .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
   .field-board .ref-model { color:var(--gc); }
@@ -727,6 +731,7 @@
   </nav>
   <nav class="group" aria-label="Analysis">
     <a href="context.html">Context</a>
+    <a href="policy-parity.html">MaaS policy parity</a>
     <a href="modes.html">Data plane modes</a>
     <a href="components.html">Component map</a>
     <a href="resources.html">Resources</a>
@@ -1379,19 +1384,19 @@ function withEmbeddedFigures(source) {
       output.className='stage-output';
       output.setAttribute('role','status');
       const states = [
-        ['Direct route', 'Kuadrant', 'Public', 'Model route', 'direct-route'],
-        ['Praxis', 'Verify one charge', 'Retained', 'Final fallback', 'forwarding-route'],
-        ['Praxis', 'PPE', 'Removed', 'Delegation', 'delegation']
+        ['3.6 routes', 'Limitador', 'Serving', 'Model reference', 'direct-route'],
+        ['3.6 or Praxis by replica', 'Charge on the original path', 'Detaching', 'Delegation', 'delegation'],
+        ['Praxis', 'PPE with Redis', 'Removed', 'Forwarding route', 'forwarding-route']
       ];
       function report(stage){
         output.classList.toggle('stage-readout', stage>=0);
         output.replaceChildren();
         if (stage<0) {
-          output.textContent='Select a stage to see the public path, enforcement and direct routes.';
+          output.textContent='Select a stage to see who routes new requests and charges for inference.';
           return;
         }
         const state=states[stage];
-        ['New requests','Target enforcement','Direct routes','Related YAML'].forEach((label,i)=>{
+        ['New requests','Inference quota','Direct routes','Related YAML'].forEach((label,i)=>{
           const field=document.createElement('span');
           field.textContent=label;
           const value=document.createElement(i===3?'a':'strong');
@@ -1404,7 +1409,7 @@ function withEmbeddedFigures(source) {
       const options = ['All stages',...cases.map(row=>row.cells[0].textContent)];
       function selectStage(choice) {
         const stage = choice-1;
-        const route = stage<0 ? -1 : stage===0 ? 0 : 1;
+        const active = stage===0 ? [0] : stage===2 ? [1] : [0,1];
         [...controls.children].forEach((button,n)=>button.setAttribute('aria-pressed',String(n===choice)));
         overview.querySelectorAll('[data-step]').forEach(box=>{
           box.classList.toggle('focused-step',+box.dataset.step===stage);
@@ -1412,19 +1417,11 @@ function withEmbeddedFigures(source) {
         });
         overview.querySelectorAll('[data-branch],[data-path]').forEach(box=>{
           const current = Number(box.dataset.branch ?? box.dataset.path);
-          box.classList.toggle('offline-path',route>=0 && current!==route);
-          box.classList.toggle('public-path',route>=0 && current===route);
+          box.classList.toggle('offline-path',!active.includes(current));
+          box.classList.toggle('public-path',stage>=0 && active.includes(current));
         });
-        overview.querySelectorAll('[data-path="0"]').forEach(path=>{
-          path.style.visibility=stage===2?'hidden':'';
-        });
-        overview.querySelectorAll('[data-branch="0"]').forEach(box=>{
-          const labels=box.querySelectorAll('.d-kind,.d-own,.d-s');
-          const removed=['Retired','','Routes removed','Isolate to restore'];
-          labels.forEach((label,i)=>{
-            if(!label.dataset.original) label.dataset.original=label.textContent;
-            label.textContent=stage===2?removed[i]:label.dataset.original;
-          });
+        overview.querySelectorAll('[data-path]').forEach(path=>{
+          path.style.visibility=active.includes(Number(path.dataset.path)) ? '' : 'hidden';
         });
         cases.forEach((row,i)=>row.classList.toggle('selected-gate',i===stage));
         report(stage);

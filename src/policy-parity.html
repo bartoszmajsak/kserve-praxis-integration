@@ -1,0 +1,120 @@
+<title>MaaS policy parity</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Proposed policy contract · Upstream review 18 December 2026</div>
+  <h1>What MaaS needs from the Praxis Policy Engine</h1>
+  <p class="lede">MaaS defines who can use each model and how much they can spend. In the <a href="migration-adr.html#policy-enforcement">proposed 3.7 data plane</a>, the Praxis Policy Engine (PPE) enforces those rules inside each tenant’s proxy. Every replica must reach the same decision and share the same counters.</p>
+</header>
+
+<section class="summary-flow">
+  <div class="prose">
+    <h2>Policy ownership</h2>
+    <p><code>maas-controller</code> translates <code>MaaSAuthPolicy</code> and <code>MaaSSubscription</code> into a Praxis <code>Policy</code>. The AI Gateway Controller (AGC) writes the <code>Proxy</code> that references it. The Praxis Gateway Controller <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/praxis/proxy_config.go#L381-L396">renders the policy document</a> alongside the proxy configuration.</p>
+  </div>
+  <figure>
+    <div class="scroll">
+      <!-- figure: mode-policy-engine -->
+    </div>
+    <figcaption>Each serving process must confirm the policy it loaded. Praxis authenticates internal calls to maas-api separately from client requests.</figcaption>
+  </figure>
+  <div class="prose">
+    <p>A separate policy ConfigMap written by MaaS could diverge from the referenced <code>Policy</code>. Only the Praxis Gateway Controller writes the mounted configuration.</p>
+    <p>The <a href="migration-adr.html#decision">cluster upgrade</a> determines when enforcement moves. There is no tenant policy-engine selector.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Identity and trust</h2>
+    <p>Praxis resolves the published model from the request before applying model-specific rules. For protected operations, the first applicable credential takes precedence. Check for a MaaS API key first, then an external OIDC token, then a Kubernetes token. Reject a failed check without trying another identity. Keep <code>GET /maas-api/health</code> public.</p>
+    <ul>
+      <li><code>maas-api</code> keeps issuing and validating keys. Existing keys retain their scope, expiry and revocation behavior. PPE does not issue replacement credentials.</li>
+      <li>Authenticate the tenant proxy for internal key validation and subscription selection. Call the tenant’s <code>maas-api</code> Service directly. The <a href="flows.html#maas-api-requests">public API route</a> exposes only its documented operations.</li>
+      <li>Reject client-supplied identity claims in reserved headers. Populate trusted identity and scheduling metadata from the verified caller and selected subscription. Strip caller credentials before contacting workers or providers.</li>
+      <li>Reject requests when the identity provider, subscription lookup or policy required for the decision is unavailable. Verify that denied requests reach no inference backend and incur no token charge.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Authentication and authorization</h2>
+    <p><a href="https://github.com/praxis-proxy/policy/issues/195">Policy #195</a> tracks the required AuthPolicy features. The <a href="https://github.com/praxis-proxy/policy/issues/348">MaaS demo</a> uses mock services. Verify the generated policy against the deployed <code>maas-api</code> before release.</p>
+  </div>
+  <div class="tbl criteria"><table>
+    <thead><tr><th>Capability</th><th>Upstream status</th><th>What MaaS must verify</th></tr></thead>
+    <tbody>
+      <tr><td>API keys</td><td>PPE supports an <a href="https://github.com/praxis-proxy/policy/issues/108">HTTP key directory</a>.</td><td>Verify a key issued on 3.6 and a newly issued key. Check bearer keys and, where enabled, <code>x-api-key</code>. Verify scope and revocation.</td></tr>
+      <tr><td>Credential precedence</td><td><a href="https://github.com/praxis-proxy/policy/pull/448">Conditional authentication</a> merged in PPE. Its MaaS test covers API keys and Kubernetes tokens.</td><td>Test API keys, external OIDC and Kubernetes tokens together. A rejected key must not select another identity.</td></tr>
+      <tr><td>Inference OIDC</td><td>PPE supports <a href="https://github.com/praxis-proxy/policy/pull/391">issuer discovery</a> and <a href="https://github.com/praxis-proxy/policy/blob/843e84bebbabceda982dbf2616d82a560589a27d/crates/builtins/src/plugins/identity_jwt/config.rs#L1163-L1176">audience validation</a>.</td><td>Verify the issuer and inference audience. Require <code>azp</code> to match the configured client ID and enforce group name restrictions. Never disable audience validation. Check <a href="migration.html#final-preflight">legacy configurations</a> before migration.</td></tr>
+      <tr><td>Kubernetes identity</td><td>PPE supports <a href="https://github.com/praxis-proxy/policy/issues/213">TokenReview</a> and <a href="https://github.com/praxis-proxy/policy/issues/214">SubjectAccessReview</a>.</td><td>Verify the cluster audience and permissions. Run access reviews where required.</td></tr>
+      <tr><td>Subscription selection</td><td><a href="https://github.com/praxis-proxy/policy/issues/184">HTTP metadata calls</a> and <a href="https://github.com/praxis-proxy/policy/pull/427">cache revalidation</a> are implemented.</td><td>Check model, user and subscription against <code>maas-api</code>. Keep validation and selection endpoints private. Reject untrusted identity headers.</td></tr>
+      <tr><td>Authorization rules</td><td>PPE supports CEL and Rego v1. MaaS generates <a href="https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/maas-controller/pkg/controller/maas/maasauthpolicy_controller.go#L1018-L1030">Rego v0 rules</a> for RHCL.</td><td>Generate equivalent PPE rules from MaaS resources. Compare access decisions for inference, key management, model discovery and the health endpoint.</td></tr>
+      <tr><td>Policy reloads</td><td>The controller <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/docs/operations.md?plain=1#L58-L71">updates policy content in place</a>. PPE tracks <a href="https://github.com/praxis-proxy/policy/issues/303">plugin initialization on reload</a>.</td><td>Verify ordinary policy and filter changes <a href="flows.html#model-publication">without restarting Pods</a>. Test a revoked grant, a changed limit and an invalid update. Check Secret rotation separately.</td></tr>
+      <tr><td>Scheduling priority</td><td>The <a href="flows.html#changes-in-maas">MaaS integration</a> still needs verification without a model route.</td><td>Derive the inference objective and fairness ID from the selected subscription. Verify both at the endpoint picker.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose"><p>AGC keeps <code>/maas-portal</code> and its sign-in flow on RHCL. Test portal calls to the public MaaS API through Praxis. <a href="https://github.com/praxis-proxy/policy/issues/129">Browser OIDC</a> is separate from inference authentication. Batch is unsupported on MaaS Gateways.</p></div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Token accounting</h2>
+    <p>PPE embeds the Limitador library. Before inference, Praxis <a href="https://github.com/praxis-proxy/praxis/blob/421b9f57453cf0d8bb7a1b2c721640c41d76f21e/crates/filter/src/builtins/http/security/policy/filter.rs#L528-L534">checks the allowance</a> for the resolved model. Praxis must <a href="https://github.com/praxis-proxy/praxis/issues/1833">report final usage</a> so PPE can debit that allowance once. Inference must not call the RHCL Limitador service after migration.</p>
+  </div>
+  <div class="tbl criteria"><table>
+    <thead><tr><th>Capability</th><th>Upstream status</th><th>What the integrated build must prove</th></tr></thead>
+    <tbody>
+      <tr><td>Request and model limits</td><td>PPE supports request counts, <a href="https://github.com/praxis-proxy/policy/pull/405">model-based rate limits</a> and <a href="https://github.com/praxis-proxy/policy/pull/454">HTTP header matching</a>.</td><td>Use the authorized model and subscription. Test aliases, unlimited plans and separate windows. Distinguish request counts from token charges. Exclude model discovery from inference quota.</td></tr>
+      <tr><td>Token debits</td><td>PPE supports <a href="https://github.com/praxis-proxy/policy/pull/417">token checks and reports</a>. Praxis <a href="https://github.com/praxis-proxy/praxis/pull/1852">added settlement</a> for buffered, successful responses. It <a href="https://github.com/praxis-proxy/praxis/blob/421b9f57453cf0d8bb7a1b2c721640c41d76f21e/crates/filter/src/builtins/http/security/policy/filter.rs#L536-L547">requires writable body access</a>.</td><td>Compare reported tokens with the debit. Check missing usage, the buffer limit and <a href="https://github.com/praxis-proxy/praxis/issues/1853">read-only body handling</a>. Detect failed reports independently of the HTTP result.</td></tr>
+      <tr><td>Streaming and cancellation</td><td>Praxis tracks <a href="https://github.com/praxis-proxy/praxis/issues/1854">event streams</a> and <a href="https://github.com/praxis-proxy/praxis/issues/1856">early termination</a> separately. Both are open.</td><td>Reconcile late usage after disconnects, timeouts and resets. A completed stream alone cannot confirm the charge.</td></tr>
+      <tr><td>Shared Redis counters</td><td><a href="https://github.com/praxis-proxy/policy/pull/435">Redis support</a> requires an experimental feature and host-supplied connections. Memory is the default.</td><td>Share one allowance across replicas. Verify it survives Pod replacement even with a single replica. Deny new inference when the required store is unavailable.</td></tr>
+      <tr><td>Concurrent admissions</td><td><a href="https://github.com/praxis-proxy/policy/issues/404">Reserving tokens before inference</a> remains open.</td><td>Measure how far concurrent requests can exceed the remaining allowance before usage arrives. Redis sharing alone cannot bound that excess.</td></tr>
+      <tr><td>Quota exhaustion</td><td>PPE provides denial headers. <a href="https://github.com/praxis-proxy/praxis/issues/1758">Forwarding the full set</a> remains open in Praxis.</td><td>Check HTTP 429, retry timing and the remaining balance. An exhausted request must reach no backend.</td></tr>
+      <tr><td>Usage records</td><td><a href="https://github.com/praxis-proxy/policy/issues/308">PPE accounting telemetry</a> and <a href="https://github.com/praxis-proxy/praxis/issues/1656">Praxis metering</a> have separate trackers.</td><td>Identify the producer for MaaS usage logs. Trace each billable request to one subscription debit and, where enabled, one usage record and the expected dashboard update.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Usage metrics and logs</h2>
+    <p>V2 adds the tenant, subscription and organization to gateway metrics as labels. Praxis metrics carry a <a href="https://github.com/praxis-proxy/praxis/blob/6b99825c2c5bf728179198af12778997291c1a93/crates/core/src/config/metrics.rs#L15-L30">fixed set of labels</a>, and none comes from the request or the identity. <a href="https://github.com/praxis-proxy/praxis/issues/1656">Praxis #1656</a> plans one usage event per upstream call, sent to a collector and a metering service. Any dashboard, alert or report that queries the V2 labels needs another source after the upgrade.</p>
+  </div>
+  <div class="tbl criteria"><table>
+    <thead><tr><th>Capability</th><th>Upstream status</th><th>What MaaS must verify</th></tr></thead>
+    <tbody>
+      <tr><td>Latency by subscription</td><td>An Istio <code>Telemetry</code> adds <a href="https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/maas-controller/pkg/platform/tenantreconcile/postrender.go#L297-L325">tenant, subscription and organization labels</a> to request duration on each tenant Gateway. Praxis has no equivalent label.</td><td>List the dashboards and alerts that query these labels. Decide whether the metering service publishes the same series or the dashboards read its data.</td></tr>
+      <tr><td>Token usage labels</td><td>A Kuadrant <code>TelemetryPolicy</code> adds <a href="https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/maas-controller/pkg/platform/tenantreconcile/postrender.go#L488-L530">subscription, cost center, priority class and organization</a> and, where enabled, user, group and model. The Praxis <a href="https://github.com/praxis-proxy/praxis/blob/6b99825c2c5bf728179198af12778997291c1a93/docs/filters/http/observability/cloud_events.md"><code>cloud_events</code> filter</a> sends identity claims and token counts for each request. It needs a build feature that is off by default, and its documentation describes delivery as best effort.</td><td>Carry cost center and priority class in the event. Compare event totals with PPE debits. Verify what happens to events while the receiver is unavailable.</td></tr>
+      <tr><td>Usage logs</td><td>An <a href="https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/deployment/components/observability/usage-logs/dsci-managed/envoy-otel-access-log.yaml#L52"><code>EnvoyFilter</code></a> exports OpenTelemetry access logs with identity fields when tenant telemetry is enabled. The Praxis <a href="https://github.com/praxis-proxy/praxis/blob/6b99825c2c5bf728179198af12778997291c1a93/docs/filters/http/observability/access_log.md"><code>access_log</code> filter</a> renders a template with allowlisted request headers.</td><td>Record the authenticated subscription and, where enabled, the user from the PPE identity. A header supplied by the client must not set either field.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Reusing Limitador counters</h2>
+    <p>Preserve configured limits. When V2 uses Redis, the preferred approach is to keep the datastore and counter format. <a href="https://github.com/praxis-proxy/policy/issues/349">Policy #349</a> asks for compatible limit definitions. Reusing live balances across the upgrade remains under investigation.</p>
+    <ol>
+      <li>Compare the generated limits. Match the Redis database, key encoding, route-derived Limitador namespace, window, conditions and counter variables. Include both legacy and current subscription identifiers.</li>
+      <li>Run a long 3.6 stream and let a Praxis request finish first. Check that both paths use the intended allowance and apply the <a href="migration.html#token-limits-during-a-tenant-switch">late charge</a> once.</li>
+      <li>Detach the route under load. Limitador can <a href="https://github.com/Kuadrant/limitador/blob/v2.7.1/limitador/src/storage/redis/redis_async.rs#L351-L368">delete the associated Redis keys</a> when a limit disappears. Verify the balance and original expiry at detachment, after the last debit and after cleanup.</li>
+      <li>Restart the controllers and repeat reconciliation. Verify partially spent, exhausted and expiring windows. A retry must preserve new charges.</li>
+    </ol>
+    <p>Shared storage alone cannot establish compatibility or protect a counter during cleanup. If a <a href="migration.html#when-balances-cannot-transfer">one-time reset</a> is necessary, warn admins in preflight. Product and MaaS still need to decide how late 3.6 debits affect a reset if counter reuse proves infeasible.</p>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Release qualification</h2>
+    <p>The <a href="https://github.com/praxis-proxy/policy/releases/tag/v0.9.0">PPE 0.9.0 prerelease</a> includes conditional authentication, HTTP header matching, token accounting and experimental Redis support. The reviewed <a href="https://github.com/praxis-proxy/praxis/blob/421b9f57453cf0d8bb7a1b2c721640c41d76f21e/Cargo.lock#L3354-L3356">Praxis lockfile</a> pins 0.9.0. The <a href="https://github.com/praxis-proxy/ai/blob/195afd9d71920a1dac9d3eaa7d2c49e6adc6ca7a/Cargo.lock#L3901-L3903">Praxis AI lockfile</a> still pins an <a href="https://github.com/praxis-proxy/policy/compare/f66eb93f9630440235ba1c2d0ec9ac537935b21a...843e84bebbabceda982dbf2616d82a560589a27d">earlier revision</a> that predates the Redis change.</p>
+    <p>Record the image digest and enabled features. Verify that the host enables <a href="https://github.com/praxis-proxy/policy/blob/843e84bebbabceda982dbf2616d82a560589a27d/crates/ppe/Cargo.toml#L131-L134"><code>experimental-ratelimit-redis</code></a> and supplies the store. Test the <a href="https://github.com/praxis-proxy/policy/issues/327">combined proxy and engine</a> with real subscriptions and the endpoint picker on each <a href="acceptance.html#release-qualification">supported deployment</a>. The source review alone cannot qualify a release image.</p>
+  </div>
+</section>
+
+</div>

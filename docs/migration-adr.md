@@ -1,151 +1,183 @@
-# Moving a MaaS tenant to standalone Praxis
+# Upgrading MaaS to standalone Praxis
 
-Architecture decision / Proposed / 16 December 2026.
+Architecture decision / Proposed / 18 December 2026.
 
-How can a MaaS tenant move from Envoy + ExtProc to standalone Praxis and safely roll back?
+The upgrade to standalone Praxis is forward-only. All MaaS tenants on a cluster move together. If any tenant cannot migrate, MaaS and AI Gateway stay on 3.6 while other components can upgrade independently.
 
 ## Problem
 
-In Red Hat OpenShift AI (RHOAI) 3.6, Envoy uses a model’s HTTPRoute to select a backend. MaaS attaches the model’s token limit to that same route. With standalone Praxis, the proxy selects the backend and enforces the limit.
+Red Hat OpenShift AI (RHOAI) 3.6 uses Envoy external processors and Red Hat Connectivity Link (RHCL) for inference. Model limits attach to individual routes. Replacing those routes with a single forwarding route requires another way to enforce each model’s access rules and quota.
 
-Removing a model route can interrupt streams, discard the counter before final usage arrives and invalidate a subscription. Restoring the route can send requests to it before its limit takes effect.
+RHOAI 3.7 excludes both the legacy Inference Payload Processor (IPP) and [Praxis as an Envoy external processor](context.md#why-standalone-praxis). Restoring the 3.6 routes alone cannot restore the previous data plane.
+
+## Decision
+
+The RHOAI Operator runs preflight against every `AITenant`, including the default tenant. A failed or incomplete check keeps MaaS and AI Gateway on 3.6. When all tenants pass preflight, the Operator upgrades both components automatically. Once the upgrade starts, recovery proceeds on Praxis. There is no per-tenant opt-in or rollback.
+
+Each tenant has one standalone Praxis deployment. The **Praxis Policy Engine (PPE)** runs inside the proxy and enforces access and quota for the requested model. The Istio Gateway keeps the public URL and forwards inference and the public MaaS API to Praxis. The API retains its own permissions and incurs no inference charge.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="figs/upgrade-preflight-dark.svg"><img src="figs/upgrade-preflight.svg" alt="One blocked tenant keeps MaaS and AI Gateway on 3.6. Once all tenants qualify, they move together. KServe upgrades independently."></picture>
+
+The proposed hold keeps both 3.6 controllers reconciling while KServe upgrades. The Operator’s ability to hold both components and their compatibility with KServe 3.7 still need verification.
+
+### Fresh installs and upgrades
+
+New tenants on the 3.7 stack start on Praxis. For upgrades, the Operator checks every existing tenant while 3.6 still serves requests.
+
+## Upgrade eligibility
+
+Preflight checks whether 3.7 can serve each tenant’s models with the same access rules and configured limits. The RHOAI Operator compares the installation and tenant configuration with the [configurations qualified for the release](acceptance.md#release-qualification).
+
+| Preflight finding | Effect on the upgrade |
+|---|---|
+| Known blocker | A custom `EnvoyFilter` on a tenant Gateway blocks the upgrade for the cluster. The administrator must remove the custom filter before retrying. This check excludes filters installed by platform controllers. |
+| Under review | [Candidate checks](migration.md#candidate-checks) cover unmanaged resources, tenants still using IPP, dashboards that depend on subscription labels, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open. |
+| Advance notice | If a [one-time usage reset](migration.md#when-balances-cannot-transfer) is necessary, preflight warns admins which subscriptions could receive extra tokens in the current window. |
+
+The Operator reports all blockers together. Each entry names the tenant and resource, explains the incompatibility and gives the [corrective action](migration.md#blocked-preflight).
+
+Until traffic moves, the platform must recheck affected configurations or prevent conflicting changes. Stops and access revocations take effect immediately. Once the upgrade starts, resolve new blockers on 3.7 and repeat the affected [readiness checks](#praxis-readiness-for-automatic-cutover) before delegating routing.
+
+The [external model ADR](https://github.com/opendatahub-io/architecture-decision-records/pull/191) covers who configures provider routes. A provider spike will test how MaaS verifies each attachment once its direct route is gone.
+
+## Policy enforcement
+
+KServe publishes backend and scheduler details. `maas-controller` writes the tenant `Policy` from MaaS access rules and subscriptions. The AI Gateway Controller (AGC) writes the tenant `Proxy` that references the policy. The Praxis Gateway Controller (embedded in AIGW for 3.7) renders both into the [runtime configuration](policy-parity.md#policy-ownership).
+
+Praxis resolves the requested model, verifies identity and applies the subscription rules before contacting a backend. `maas-api` continues to issue keys and select subscriptions. Only trusted callers may use its [internal endpoints](policy-parity.md#identity-and-trust). Praxis rejects the request if authentication, authorization or the quota check fails.
+
+Keep the 3.6 policies and counters until every billable request admitted on that path has a confirmed final charge.
+
+### Policy requirements
+
+- **Identity.** Honor the scope and revocation of existing MaaS API keys. Enforce OpenID Connect client binding and validate Kubernetes tokens.
+- **Quota.** PPE must enforce each subscription’s model limits across all replicas using shared Redis counters. Charge final usage once per billable request, including streamed responses.
+- **Policy reloads.** Every serving replica must apply access revocations and limit changes without a Pod restart.
+- **Shared listener.** MaaS and AI Gateway must [verify isolation](acceptance.md#shared-listener-qualification) before sharing a listener. Requests to Praxis must bypass Authorino and the Limitador service. The portal and other protected routes must retain enforcement.
+
+See the [detailed assessment](policy-parity.md) of PPE capabilities and the remaining verification steps.
 
 ## Migration goals
 
-**Target experience.** The tenant admin selects the data plane. Controllers switch traffic in either direction without downtime or manual routing changes. Active requests finish on their original path. Each subscription retains its remaining tokens and expiry.
+Preserve the tenant URL, model IDs, credentials, permissions, scheduling priority and configured limits. Finish admitted requests and charge each billable request once.
 
-**Minimum guarantees.** Preserve the tenant URL, model IDs, scheduling priority, tenant isolation and authorization rules in both directions. Charge each billable request exactly once, including late usage. Any quota reset requires explicit product approval and documentation.
+Preserve each subscription’s remaining token allowance and original expiry where possible. [Reusing Limitador’s Redis counters](policy-parity.md#reusing-limitador-counters) is under investigation. If balances cannot carry over, a one-time usage reset on upgrade is acceptable with [advance notice](#upgrade-eligibility).
 
-**Initial procedure.** Aim for live cutover. Require a verified maintenance window for retirement. Document the expected interruption and recovery steps for each operation.
+Move clients using `/<namespace>/<name>/v1/...` to the tenant URL with the model ID in the request body before migration.
 
-**Non-goals.** Replacing Istio, changing ordinary ODH Gateways and supporting legacy per-model paths are outside this proposal.
+## Non-goals
 
-**Client prerequisite.** Before cutover, identify clients using `/<namespace>/<name>/v1/...` and move them to the tenant URL with the model ID in the request body.
+- MaaS Gateways do not currently support Batch. Batch workloads stay on their existing Gateway API path.
+- `/maas-portal` stays on RHCL. AGC retains its routes and authentication policies. Migration leaves RHCL installed for any remaining consumers.
+- Non-MaaS Gateways, including the default ODH Gateway `openshift-ai-inference`, keep their existing routes.
 
-## Tenant data plane modes
+## Upgrade and recovery
 
-Under the [approved integration ADR](decision.md), KServe reports backends, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. This proposal keeps the customer’s Istio Gateway and HTTPS listener. The tenant admin selects one data plane for all publications.
+Once every tenant passes preflight, the RHOAI Operator automatically upgrades MaaS and AI Gateway to 3.7. The existing routes continue serving requests while the controllers prepare Praxis. Traffic moves only after all tenants pass the [readiness checks](#praxis-readiness-for-automatic-cutover).
 
-For a [mixed tenant](external-models.md), every active publication must qualify. One unsupported provider or KServe service holds the tenant. Resolve it or withdraw it through the normal publication process before retrying.
+Before AGC attaches the forwarding route under load, the platform team must verify that the [effective listener drain](migration.md#listener-drain-decision) exceeds the enforced maximum request lifetime by a safety margin or that active requests are isolated from the listener change.
 
-| Proposed mode | Request path |
-|---|---|
-| `EnvoyExtProc` | In the RHOAI 3.6 data plane, Envoy routes requests and calls external processors. Kuadrant enforces MaaS policy. |
-| `PraxisStandalone` | Praxis enforces policy through the Praxis Policy Engine (PPE), routes inference to workers and sends API calls to `maas-api`. |
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="figs/requests-dark.svg"><img src="figs/requests.svg" alt="The RHOAI 3.6 and proposed MaaS data planes use the same Gateway, endpoint picker and workers."></picture>
-
-For models with an endpoint picker (EPP), the caller changes from Envoy to Praxis.
-
-### Model owner and KServe
-
-- Keep the existing `MaaSModelRef`. KServe manages the workload and any configured pool and picker.
-
-### Platform controllers
-
-- MaaS writes the tenant `Policy`. AGC owns the `Proxy` configuration and forwarding route.
-
-**New tenants** would default to `PraxisStandalone` on a verified unused Gateway. They can skip direct routes. Later authorized publications inherit the tenant mode.
-
-**Existing tenants** keep `EnvoyExtProc` on upgrade. Moving to Praxis requires explicit opt-in. The same rule applies to new tenants claiming a Gateway that already serves traffic.
-
-## When does the admin authorize retirement?
-
-Both options start when the admin sets `AITenant.spec.dataPlane.mode` to `PraxisStandalone`. Cutover ends after verification. The original routes stay available for rollback.
-
-| Option | Admin decision | Trade-off |
+| Stage | Required action | If a check fails |
 |---|---|---|
-| A · One edit | The mode change authorizes both operations. The platform schedules retirement after the agreed rollback period. | Fits a platform-managed maintenance schedule. The admin commits before seeing Praxis in production. |
-| B · Two edits | The mode change authorizes cutover only. The admin reviews errors, latency and charges, then sets `directRoutes: Retired` when ready. | The admin controls the observation period. Both paths must stay operational until the second edit, potentially for weeks. |
+| Preflight | Confirm [eligibility](migration.md#final-preflight) for every tenant against the current inventory. | Keep MaaS and AI Gateway on 3.6. Report all blockers together. |
+| Prepare Praxis | `maas-controller` creates the tenant’s `Policy`. AGC creates the `Proxy` that references it. The Praxis Gateway Controller creates the proxy `Deployment` and `Service`. AGC creates the forwarding `HTTPRoute` to that Service. Each `NetworkPolicy` owner allows the proxy to reach the required services. Verify routing, access, endpoint selection, charges and portal isolation on every serving replica. | Keep the direct routes in place. Correct the 3.7 configuration and repeat the checks. |
+| Delegate routing | AGC records delegation in each tenant’s status. ODH KServe detaches the matching Gateway parent from each managed model route. AGC removes direct provider routes and MaaS removes its direct API route. | Retry incomplete changes on 3.7. Preserve completed assignments and never repeat a quota reset. |
+| Switch and drain | Each Gateway replica sends new requests to Praxis as it applies the change. Monitor active requests on every route that shares the listener. | Identify replicas still using direct routes. Reconcile the affected routes and keep the 3.6 processors and counters available. |
+| Verify completion | Verify that every Gateway replica sends new requests to Praxis, all 3.6 requests have finished and each billable request has exactly one final charge. | Retain the resources needed to finish requests and record usage. Retry verification on 3.7. |
 
-Both options require a [verified maintenance window](migration.md#retirement-during-maintenance). The [API sketches](api.md#retirement-authorization) show how the same first edit would work under each design.
+## Cleanup of obsolete resources
 
-### Requested and active modes
+The tenant and Gateway remain in place, so replacing the controllers can leave [orphaned 3.6 resources](migration.md#orphaned-resources). After [verifying forwarding, request completion and final charges](migration.md#cleanup-criteria), each 3.7 controller removes the obsolete resources it owns. They must stay absent on subsequent reconciliations.
 
-In this [proposed API](api.md#tenant-decision), the admin requests Praxis while Envoy is still serving. MaaS reports the active mode after verification.
+Examples include the payload processors’ `EnvoyFilter` and `DestinationRule` resources and the Gateway’s `Telemetry` for [per-subscription latency metrics](policy-parity.md#usage-metrics-and-logs). Retain resources used by `/maas-portal` or other consumers. Report objects with uncertain ownership for review and leave them in place.
+
+## Tenant status and route delegation
+
+The Open Data Hub (ODH) build of KServe watches `AITenant` status to determine which direct routes to manage. Model owners and Gateway administrators keep their existing configuration. Upstream KServe stays independent of MaaS.
+
+### Route delegation
+
+1. **Verify the claim.** `maas-controller` reports which tenant holds the exclusive claim on a Gateway. ODH KServe matches the Gateway namespace and name and checks `GatewayClaimed=True` for the current tenant generation. The claim alone never authorizes detachment.
+2. **Delegate routing.** After all tenants pass the [readiness checks](#praxis-readiness-for-automatic-cutover), AGC verifies forwarding and sets [`AITenant.status.dataPlane.mode: Praxis`](api.md#delegation-signal). This authorizes detachment. Gateway replicas can still be serving 3.6 traffic.
+3. **Detach and verify.** ODH KServe reads tenant status and omits the matching parent on every reconciliation. AGC verifies the live routes and traffic on each Gateway replica.
+
+KServe keeps the other parents and deletes its route only when none remain. It retains the pool and endpoint picker. Only Gateways that still use the pool directly must [accept it](api.md#readiness-and-acknowledgement).
+
+### Proposed tenant status
+
+MaaS reports the Gateway claim. AGC sets `status.dataPlane.mode` to `Praxis` when route owners can detach. Tenant status should also show which checks are pending, why a check failed and whether every serving Envoy replica forwards new tenant inference requests to Praxis.
 
 ```yaml
 kind: AITenant
 metadata:
   name: acme
   namespace: ai-tenants
-spec:
-  gateway:
-    name: acme-gw
-  dataPlane:
-    mode: PraxisStandalone
+  generation: 8
 status:
+  gatewayRef:
+    name: acme-gw
+    namespace: openshift-ingress
+  conditions:
+    - type: GatewayClaimed
+      status: "True"
+      observedGeneration: 8
   dataPlane:
-    activeMode: EnvoyExtProc
+    mode: Praxis
 ```
 
-After cutover, MaaS reports `activeMode: PraxisStandalone` and `directRoutes: Retained`. The admin can still request `EnvoyExtProc` to reverse the switch.
+### Missing status and recovery
+
+**Missing tenant status must never cause ODH KServe to recreate a direct route.** If KServe cannot verify the Gateway claim or determine whether the upgrade has started, it leaves the route’s Gateway parent unchanged.
+
+After a restore, keep routes isolated until the platform verifies the upgrade state and live attachments. A replacement Gateway requires [fresh verification](api.md#dedicated-gateway) even under the same name.
+
+### Delegation options
+
+| Delegation signal | Trade-off |
+|---|---|
+| Tenant status **(proposed)** | Reuses the exclusive claim. ODH KServe needs a read-only watch and a way to verify whether the 3.6 controllers still govern MaaS. |
+| Gateway annotation | AGC would need permission to patch customer Gateways. If an editor removes the annotation, KServe could mistake its absence for a 3.6 hold and restore a direct route before AGC reapplies the annotation. |
+| Annotation with admission checks | An admission policy can prevent removal on update. A replacement Gateway can still be created without the annotation. The platform would also need to check creation against a separate record of delegation before KServe attaches any routes. |
+| Operator-managed Gateway list | Duplicates tenant claims. Every new or moved tenant would require a synchronized KServe configuration change. |
+| Dedicated delegation object | Supports [finer selection](api.md#optional-routing-policy) but introduces another API and lifecycle for a decision that covers the whole Gateway. |
+| Restrict routes on the listener with `allowedRoutes` | KServe still creates a direct `HTTPRoute` for the model. The Gateway accepts the forwarding route to Praxis and rejects the direct route. Model owners see a rejected route even when inference succeeds through Praxis. |
 
 ## Praxis readiness for automatic cutover
 
-**Before automatic cutover, every serving Praxis process must confirm that the intended routing and policy revisions are active.** A replica running an older configuration could still serve a withdrawn model or allow access that MaaS has revoked.
+**Production cutover requires a current report from every serving Praxis process confirming the intended routes and policy.** A stale or missing report blocks delegation. Use probes for rehearsal only. Neither probes nor [rollout conditions](https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims) establish what every process has loaded.
 
-The [reviewed conditions](https://github.com/praxis-proxy/gateway-controller/blob/df4addc0bca48315155f53c073038506854eb5b6/docs/status-reference.md#non-claims) report rollout and publication. Ready replicas can enforce different rules during a [policy update](cutover.md#policy-changes-during-scale-up).
-
-[Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46) proposes reporting the active configuration revision of each instance, including referenced policies. This ADR proposes how to combine those reports on the `Proxy`.
-
-| Scope | Proposed requirement |
-|---|---|
-| Acceptance tests | Test each Praxis Pod after a fresh rollout with fixed inputs. Repeat after any policy, configuration or membership change. |
-| Automatic cutover | AGC waits for the proposed [`ConfigurationApplied=True`](api.md#where-the-revisions-come-from) condition on the Proxy. The Praxis Gateway Controller aggregates fresh reports from all serving processes. |
-| After cutover | Recheck after edits, restarts and scaling. Compatible updates can use the last verified configuration. For restrictions, the platform must independently [stop affected traffic](flows.md#withdrawal-and-recovery) until every serving replica enforces the change. |
-
-Missing, stale or conflicting reports block automatic cutover. AGC checks Gateway routing, accounting and listener drain separately.
-
-## Migration and rollback
-
-The target is one Gateway listener with a forwarding HTTPRoute to Praxis. **Test switching traffic before removing any direct routes.** A temporary forwarding match could preserve the original routes and counters for rollback. [Kuadrant still charged forwarded traffic](cutover.md#single-listener-fallback) in the experiment. The test must establish which system enforces each limit.
-
-The [catch-all alone](walkthrough.md#tenant-migration) makes each detachment a switch when direct matches take precedence. It cannot preserve the direct counter for late usage today. More specific matches win only within the applicable hostname scope.
-
-AGC records [separate operation IDs](api.md#operation-status) for cutover and retirement. After a verified switch, publication resumes for models supported on both paths. Elapsed time alone never triggers removal.
-
-| Stage | Action and reason |
-|---|---|
-| Rehearse | Before moving production traffic, simulate a failed switch in an isolated deployment. Reverse the temporary match. Then test recovery after retirement by restoring routes, limits and balances. Verify access, stream completion and charges before reopening traffic. |
-| Before attachment | Treat the first forwarding route as a traffic change. Verify [hostname scope, policy isolation, listener drain and rollback](migration.md#before-attaching-a-route) before applying it. Confirm that [subscriptions, keys and scheduling](flows.md#changes-in-maas) work without direct routes. Stopped and revoked models must stay unavailable. |
-| Switch | Move new requests to Praxis. Retain the original routes and test Limitador as the only counter for both paths. Verify every model and API path on every Gateway replica. A [partial switch](migration.md#failure-during-the-switch) blocks retirement. |
-| Retire | In a verified [maintenance window](migration.md#retirement-during-maintenance), pause new requests, drain both paths and settle all usage. Transfer balances and verify PPE enforcement. Retire the direct routes as a batch. Test the catch-all with the Gateway default in place before resuming traffic. |
-| Roll back | The admin requests `EnvoyExtProc`. While the original routes and accounting remain intact, verify both and withdraw the temporary match. Once either changes, [isolate traffic](migration.md#recovery-after-retirement) and restore accounting and routes together. |
-
-**Why retirement needs a pause.** Praxis requests can still debit Limitador after the last direct request finishes. Removing the route can erase that counter and expose forwarded requests to the [Gateway’s zero-token default](cutover.md#policy-selection-on-one-listener). Keep automatic retirement disabled. The platform must verify isolation, settlement and enforcement for each maintenance window.
+[Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46) proposes per-instance reports. AGC would verify [current revisions](api.md#where-the-revisions-come-from) alongside routing, access and accounting. Ordinary policy changes must take effect [without restarting Pods](acceptance.md#preflight-and-deployment-checks). Recheck after edits, restarts and scaling.
 
 ## Trade-offs
 
-Keeping both stacks for the migration release would allow operators to retain a tested rollback path. Supporting both requires product approval and testing for the full release. Recreating a deleted route still requires a safe recovery procedure.
+Using PPE for MaaS inference avoids maintaining two implementations of access and quota enforcement in 3.7. The portal and Batch keep their Kuadrant policies. One incompatible tenant keeps MaaS and AI Gateway on 3.6 for the whole cluster.
 
-Changing one model’s route can interrupt streams for other models on the same listener. Live listener updates require a [supported drain](migration.md#listener-drain-decision) longer than the maximum enforced request lifetime plus a safety margin. Otherwise isolate live traffic or use a maintenance window.
+On a MaaS Gateway, attaching the forwarding route or detaching a model route changes the Kuadrant filter configuration. Envoy drains the listener’s old filter chain. With [Gateway-level Kuadrant policies](cutover.md#gateway-level-kuadrant-policies) and the default 45-second drain, each change interrupted all four 65-second streams.
 
-In the [longer drain test](cutover.md#longer-drain-on-one-listener), all four streams finished but the direct counter disappeared before final usage arrived. The token policy requires the model route as its target. Removing the owner reference alone cannot preserve that policy.
+In a [separate test without Gateway authorization](cutover.md#longer-drain-on-one-listener), an experimental 120-second drain let all four 95-second streams finish after route removal. The direct counter still disappeared before final usage arrived.
 
 ## Alternatives considered
 
-| Alternative | When it helps | Cost or limitation |
+| Alternative | Why it was considered | Limitation |
 |---|---|---|
-| Catch-all with route removal | Use the final forwarding route for the switch itself. | Each removal can split the tenant and discard the direct counter. Requires route-independent accounting and a protected way to restore routes. |
-| Second listener | Rehearse on the same Gateway. | Shared filters can [drain both listeners](cutover.md#kuadrant-on-the-direct-listener-only). Keeping the URL requires a separate switch. |
-| Independent proxies | Isolate live traffic during retirement. | Requires extra capacity and a [stable entry point](migration.md#deferred-cleanup-or-independent-proxies) to switch backends. |
-| Weighted requests | Limit initial traffic through Praxis. | Splitting a subscription across independent counters can increase the caller’s allowance. |
+| Per-tenant migration with rollback | Let eligible tenants move independently. | RHOAI 3.7 omits the old processors. Both stacks would need to apply every access revocation and preserve the same subscription balance throughout a rollback. |
+| Second listener or independent proxies | Rehearse or isolate traffic while keeping the client URL. | Listeners can share filters. [Independent proxies](migration.md#deferred-cleanup-or-independent-proxies) require capacity and a stable entry point. |
+| [Planned pause](migration.md#planned-pause) | Consider an interruption if neither live approach preserves active requests. | The platform needs a tested way to stop new admissions, finish outstanding calls and confirm charges before making disruptive changes. The duration depends on the last active request. |
 
 ## Open questions
 
-Validate the chosen procedure and its recovery steps on the target platform against the [acceptance tests](acceptance.md).
-
-| Owner | Decision needed |
+| Area | Decision needed |
 |---|---|
-| Product and platform operations | Can the platform schedule retirement under the original request, or must the admin opt in again? What retention period, notice and maximum interruption are acceptable? |
-| Praxis and networking | Can a [Praxis pause](migration.md#pausing-new-requests) cover every affected request during route changes? What protects paths that still reach Envoy directly? |
-| Praxis and AGC | How should the Praxis Gateway Controller aggregate the instance reports proposed in [Praxis enhancements #46](https://github.com/praxis-proxy/enhancements/issues/46)? When do reports expire? How will the platform enforce revocations and tighter limits while replicas disagree? |
-| Praxis, AGC and MaaS | Are a fresh rollout and per-replica tests sufficient for supervised cutover while [runtime confirmation](#praxis-readiness-for-automatic-cutover) is unavailable? |
-| MaaS and AGC | Can Limitador charge every path exactly once during coexistence? Can a [policy on the forwarding route](migration.md#policy-continuity) preserve valid traffic once PPE takes over? |
-| MaaS product and engineering | Can the Redis and Limitador migration preserve [remaining tokens and expiry](migration.md#token-limits-during-a-tenant-switch) in both directions? The investigation is ongoing. If it cannot, would a documented reset be acceptable? |
-| Networking | What enforces an absolute request lifetime? How can AGC verify that bound, effective drain and active routes on every Gateway replica? The managed OpenShift controller does not support drain tuning through Gateway annotations. |
-| KServe and AGC | How can KServe recover [Gateway enrollment](api.md#dedicated-gateway) if annotations disappear, report applied delegation and avoid `WaitingForGateway` for delegated parents? Which [alternative](api.md#delegation-options) covers a Gateway AGC cannot modify? |
-| MaaS and platform | Who owns [migration and rollback](migration.md#cutover-and-rollback)? Can product and engineering commit to supporting both stacks for the entire migration release? |
+| Eligibility | Which [candidate findings](migration.md#candidate-checks) can the Operator detect? Which should block the upgrade, and what can an administrator do about each? |
+| Upgrade start | Can the Operator keep MaaS and AI Gateway on 3.6 while other components upgrade? How can it recheck or prevent conflicting changes between the final scan and upgrade start? |
+| Forwarding | How can AGC [verify forwarding through Envoy](migration.md#verifying-the-candidate) while direct routes take precedence? |
+| Runtime confirmation | How will Praxis identify each serving process and expire reports after configuration or replica changes? |
+| Drain and cleanup | How will the platform retain the 3.6 processors and counters? Who verifies that all serving Envoy replicas forward to Praxis, earlier requests have finished and final usage is recorded? |
+| Recovery | After a restart or restore, how can ODH KServe distinguish a 3.6 hold from an upgrade in progress if tenant status is missing? |
 
-See the [proposed API](api.md), [controller responsibilities](flows.md#controller-responsibilities), [migration procedure](migration.md) and [test results](cutover.md).
+## References
+
+- [Approved KServe integration](decision.md)
+- [Migration walkthrough](walkthrough.md)
+- [Controller responsibilities](flows.md#controller-responsibilities)
+- [Acceptance tests](acceptance.md)

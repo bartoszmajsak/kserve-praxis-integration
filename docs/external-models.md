@@ -2,28 +2,28 @@
 
 Praxis data plane, MaaS.
 
-The [approved ADR](decision.md) covers KServe models. The [migration proposal](migration-adr.md) moves a mixed tenant only after every KServe publication and external provider passes its checks. AGC handles provider routing independently of KServe.
+The [approved ADR](decision.md) covers KServe models. The [migration proposal](migration-adr.md) moves a mixed tenant only after every KServe publication and external provider passes its checks. The [external model ADR](https://github.com/opendatahub-io/architecture-decision-records/pull/191) covers provider routing independently of KServe.
 
 | Topic | Summary | Detail |
 |---|---|---|
 | Today | Envoy connects to the provider | `ai-gateway-controller` chooses the provider in a Praxis `ext_proc` filter and returns the choice to Envoy through an HTTPRoute. Istio objects configure the TLS. |
 | With Praxis | The proxy can connect to the provider | Praxis can connect to a provider over TLS, inject its credential and translate some API formats today. Weights work in one filter only, and failover is missing. |
-| Open | Which component writes the routing | The decision covers KServe models. For external models the documents name three different writers. The proposal assigns AGC as the sole writer of the tenant Proxy. |
+| Open | Provider routing and status | The external model ADR must settle who configures provider routes. A spike will test how MaaS verifies an attachment after the direct route is removed. |
 
 ## Two backends behind one URL
 
 Consider a tenant publishing `llama` through KServe and `orca` through an external provider. The client sends the model ID in the request body. The proposed production path sends both models to Praxis. In the [AGC test](cutover.md#policy-isolation-on-two-listeners), `orca` stayed on the direct path with a synthetic provider. Standalone provider translation and accounting remain unverified. The ID determines which access rules, accounting and upstream behavior apply.
 
-| Step | Local · llama | External · orca |
+| Responsibility | Local · llama | External · orca |
 |---|---|---|
 | Publish | Owner references an `LLMInferenceService`. | Owner references an `ExternalModel` with one or more `ExternalProvider` bindings. |
-| Prepare | KServe reports the backend, pool and picker. AGC configures Praxis to call the picker when the service uses one. | AGC validates provider references, grants, credentials, trusted certificate authorities, weights, target model, request path and API format. |
-| Before promotion | Envoy enforces MaaS policy with Kuadrant and calls the EPP. | On the Praxis external processing path, Envoy and its filters enforce access, select the provider and translate the request. Istio handles upstream transport. |
-| After promotion | The Praxis Policy Engine (PPE) checks access and limits. Praxis calls the picker and streams to the selected worker. | PPE checks access and limits. Praxis selects an eligible binding, translates the request, injects provider credentials and calls the provider over TLS. |
+| Prepare | KServe reports the backend, pool and picker. AGC configures Praxis to call the picker when the service uses one. | Validate provider references, grants, credentials, trusted certificate authorities, weights, target model, request path and API format. |
+| Routing on 3.6 | Envoy enforces MaaS policy with Kuadrant and calls the EPP. | On the Praxis external processing path, Envoy and its filters enforce access, select the provider and translate the request. Istio handles upstream transport. |
+| Routing on 3.7 | The Praxis Policy Engine (PPE) checks access and limits. Praxis calls the picker and streams to the selected worker. | PPE checks access and limits. Praxis selects an eligible binding, translates the request, injects provider credentials and calls the provider over TLS. |
 | Settle usage | Associate worker usage with the publication and subscription. | Translate streamed and final usage back to the client format. Charge the published ID once, even when the upstream model name differs. |
-| Retire | KServe confirms removal of the scoped direct parent. | AGC removes its own matching direct attachment. Preserve shared provider configuration, credentials and other Gateway attachments while referenced. |
+| Switch routes | ODH KServe detaches the matching Gateway parent. | AGC detaches its provider route from the delegated Gateway. Preserve other attachments and the credentials and configuration needed by in-flight requests. |
 
-An external-only tenant would use the same mode and cutover checks without involving KServe. AGC owns provider routing. For mixed tenants, verify both owners’ results. An unsupported binding holds the entire tenant on its current path.
+KServe participates only for local models. One incompatible provider blocks preflight for the cluster. Once the upgrade starts, [recover on Praxis](migration.md#recovery-on-praxis) and retain the dependencies of requests already in progress.
 
 ## What the owner declares
 
@@ -63,31 +63,31 @@ spec:
 
 AGC resolves the upstream and its credential. Keep credential data out of the publication and its status.
 
-`ExternalModel.spec.gatewayRefs` identifies the Gateway only. AGC verifies the listener and pins the direct provider route to `serve`. With a catch-all on the same listener, verify the direct match wins before removal and Praxis selects the intended provider afterward.
+`ExternalModel.spec.gatewayRefs` names the Gateway. Check the effective listener and direct matches before adding the catch-all. After detachment, verify that Praxis selects the intended provider.
 
 ## What a shared route breaks
 
 Today a per-model route connects attachment permission, readiness and policy. Removing the route breaks all three. The shared route only proves that requests can reach the proxy.
 
-| Dependency today | Proposed replacement |
+| Dependency today | Required behavior after migration |
 |---|---|
 | For an additional cross-namespace attachment, AGC waits for Gateway acceptance before copying credentials and publishing provider entries. | Preserve that authorization boundary. Independently validate the namespace’s right to attach, tenant claim, provider grants and current publication before resolving or projecting credentials. Define a trusted admission decision for standalone operation. A shared forwarding route cannot grant every model namespace access. |
-| MaaS uses a ready per-Gateway route and validates its parent. | Use the validated tenant claim and the exact Gateway entry. Preserve the stable public endpoint and published ID. Keep the existing provider route until AGC verifies the provider through Praxis. Report standalone `RuntimeReady` only after actual provider and runtime checks. |
-| MaaS finds a model route for a token limit. | Resolve the tenant, publication and subscription in the proxy policy. Confirm model-specific denials, usage and the agreed behavior of separate token counters before retiring the old rule. Keep `GovernanceAttached` separate from provider reachability. |
+| MaaS verifies a per-Gateway route and its parent. | Verify permission and routing separately for each attachment. Preserve other tenants’ routes to the same provider. |
+| MaaS uses a model route to apply token limits. | Keep accounting for earlier calls available while PPE starts charging new ones. Associate both with the published ID and the correct subscription. |
 
-### Who reports what
+### Attachment status
 
-Use the existing `ExternalModel.status.gateways[]` entry and its generation-aware conditions. `httpRouteRef` is optional. Overlay distribution and aggregate readiness cannot establish serving on one listener.
+`ExternalModel.status.gateways[]` can identify a Gateway without an `httpRouteRef`. A missing reference alone says nothing about permission to attach or provider availability.
 
-AGC would report `ProviderBindingsReady` and `DirectRouteRetired` on that Gateway entry, with the observed Gateway UID and listener scope. A revoked grant yields `ProviderBindingsReady=False` with `ReferenceDenied`. An outstanding deletion keeps `DirectRouteRetired=False` with `ParentStillAttached`. Keep runtime confirmation on the Proxy and migration progress on the tenant. Expand the MaaS watch beyond changed route names.
+Leave the status contract open until a provider spike verifies how MaaS can distinguish an authorized attachment from a pending or revoked one. Test revoking one grant while another tenant keeps access to the same provider.
 
-## Provider checks before promotion
+## Provider checks before delegation
 
-AGC would own the tenant `Proxy` for both model kinds. MaaS would own the `Policy`. Verify the provider path independently before switching a mixed tenant.
+Verify provider access separately from KServe backend health. Include a provider shared across tenants and a binding that crosses namespaces.
 
-- **Credentials and trust.** Test provider and per-binding auth, rotation, egress, private CA and TLS identity. Existing CA paths refer to the Gateway environment. Praxis supports file sources in its own namespace at the reviewed revision. Verify authorized projection, refresh, withdrawal and cleanup for each dependent tenant.
+- **Credentials and trust.** Confirm the provider receives its configured credential and no caller credential. Test per-binding auth, rotation, egress, private CA and TLS identity. Existing CA paths refer to the Gateway environment. Praxis supports file sources in its own namespace at the reviewed revision. Verify authorized projection, refresh, withdrawal and cleanup for each dependent tenant.
 - **Provider behavior.** Compare paths, target model, header handling, API conversion and streamed errors. Preserve zero-weight exclusions and positive weight ratios. Reject unsupported bindings. Avoid automatic replay of potentially billable requests.
-- **Revocation and rollback.** Change only a provider Secret, CA or grant. Reconcile all affected bindings and recheck the proxy load. Deny a revoked binding across both paths. Verify current credentials and balances on retained routes before switching back. If routes have been retired, use [isolated recovery](migration.md#recovery-after-retirement).
+- **Revocation and recovery.** Change only a provider Secret, CA or grant. Reconcile affected bindings and recheck each serving process. Verify that a revoked binding remains denied through [recovery on Praxis](migration.md#recovery-on-praxis).
 
 No provider call was exercised by the [listener spike](cutover.md). The [external model proposal](https://github.com/opendatahub-io/architecture-decision-records/pull/191) gives the background. The cross-namespace replacement check and proxy support for each required provider remain open.
 
@@ -99,7 +99,7 @@ The component that chooses the provider is the same in both setups, a Praxis fil
 
 Today a Praxis `ext_proc` server chooses the provider, and Envoy connects to it. With Praxis as the proxy the same filters run in-process, and the proxy connects to the provider. The right column follows the AGC draft and what Praxis offers today. It is not built.
 
-### Today: who does what, and why
+### Envoy with external processing
 
 - The user writes the `ExternalProvider`, the `ExternalModel` and the credential Secret, and publishes the model with a `MaaSModelRef`.
 - MaaS writes the `AuthPolicy` and the `TokenRateLimitPolicy` on the route, and takes the status of the `MaaSModelRef` from the route.
@@ -108,13 +108,13 @@ Today a Praxis `ext_proc` server chooses the provider, and Envoy connects to it.
 - Praxis runs as two `ext_proc` servers. One reads the model name, the other chooses the provider, translates and adds the credential.
 - Envoy, configured by Istio, connects to the provider.
 
-### With Praxis: who does what, and why
+### Standalone Praxis
 
 - The tenant Gateway forwards to the proxy of the tenant. It no longer carries the routing of a model.
 - Praxis chooses the provider, adds the credential, translates and connects to the provider, all in one process. No `ext_proc` call is involved.
-- Which component writes the routing data and the upstream clusters is open. The AGC draft names AGC.
-- How the MaaS policies for external models are enforced in the proxy is open.
-- AFAICT the HTTPRoute, the `ExternalName` Service, the `ServiceEntry`, the `DestinationRule` and the `EnvoyFilter` objects are no longer needed.
+- The external model ADR must assign ownership of provider routes and upstream clusters.
+- PPE must apply the subscription to the published model ID. Verify final usage after response translation.
+- Keep the 3.6 transport resources until outstanding requests finish and their charges settle. Preserve other Gateway attachments.
 
 ## External models today
 
@@ -143,7 +143,7 @@ An external model is a model at a provider outside the cluster, such as OpenAI o
 
 ## Dependencies on Gateway API and Istio
 
-Every object AGC writes for the transport exists to return the choice of the provider to Envoy, or to let Envoy reach the provider. AFAICT none of them has a function when the proxy opens the connection itself. One upstream cluster per provider in the proxy configuration takes their place.
+In the 3.6 path, Envoy connects to the selected provider. With standalone Praxis, a provider needs an upstream cluster in the proxy. The following resources may still serve other Gateway attachments.
 
 | Object | Why it exists | Written by |
 |---|---|---|
@@ -163,9 +163,9 @@ AGC describes two modes for Praxis ([`praxis-dataplane-evolution.md:15-22`](http
 - AGC is named as the component that would ["Compile Gateway / KServe / ExternalModel intent into Praxis runtime config"](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L202).
 - No code for standard mode was found in AGC or in MaaS.
 
-## What Praxis offers today
+## Provider capabilities at the reviewed revisions
 
-When Praxis is the proxy and not an `ext_proc` server, most of the request path to an external provider exists. Failover and egress through an HTTP proxy do not.
+These findings describe the linked upstream revisions. Qualify the deployed builds for each tenant’s provider configuration, including failover and egress through an HTTP proxy where required.
 
 | Capability | State | Detail |
 |---|---|---|
@@ -174,7 +174,7 @@ When Praxis is the proxy and not an `ext_proc` server, most of the request path 
 | Translate API formats | Available for some pairs | AGC already uses the filters that translate Chat Completions to the Anthropic API ([`extproc.go:579-586`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/tenant/extproc.go#L579-L586)). |
 | Choose between providers by weight | Available in one filter | `intelligent_route` supports `weightedRandom` with an overlay ([`intelligent_route.md:201-204`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/intelligent_route.md?plain=1#L201-L204)). `model_to_provider` maps a model to one upstream and has no weight ([`model_to_provider.md:26-31`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/model_to_provider.md?plain=1#L26-L31)). |
 | Fail over to another provider | Missing | `intelligent_route` does not retry another candidate. An experimental `iterative_request_router` for provider failover exists and is off by default ([`build-features.md:166`](https://github.com/praxis-proxy/praxis/blob/2212314b12a4536774f41ed4e1aec1619d403459/docs/operating/build-features.md?plain=1#L166)). |
-| Count tokens from provider responses | Available, the limit is experimental | `token_count` reads usage from streaming and non-streaming responses of five providers ([`token_count.md:10`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/token_count.md?plain=1#L10)). `token_rate_limit` is experimental and off by default ([`token_rate_limit.md:10`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/token_rate_limit.md?plain=1#L10)). |
+| Count tokens from provider responses | Usage extraction available | `token_count` can read streaming and non-streaming usage for five providers ([`token_count.md:10`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/token_count.md?plain=1#L10)). Verify [PPE enforcement](policy-parity.md#policy-ownership) and one final debit per billable request separately. |
 | Reach the provider through an HTTP CONNECT proxy | Missing | We found no setting for an upstream proxy. The `forward-proxy` feature is for clients that use Praxis as their proxy ([`build-features.md:169`](https://github.com/praxis-proxy/praxis/blob/8e91faaa05ca53721eac3a723977bb53d6f09e82/docs/operating/build-features.md?plain=1#L169)). It is requested in [`praxis#1589`](https://github.com/praxis-proxy/praxis/issues/1589). |
 
 - `intelligent_route` selects a cluster and does not define it ([`intelligent_route.md:38-40`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/intelligent_route.md?plain=1#L38-L40)). Every provider needs an upstream cluster in the proxy configuration, and a reload of the overlay cannot add one ([`:626-628`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/intelligent_route.md?plain=1#L626-L628)).
@@ -187,15 +187,15 @@ The control-plane design in `gateway-controller` covers external providers with 
 - The design maps `ExternalProvider` and `ExternalModel` to `ModelProvider` and `Model` as ["Near 1:1"](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md?plain=1#L550), and calls it a candidate for MaaS to delegate. It lists the question as open ([`api.md:621`](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api.md?plain=1#L621)).
 - Weighting and failover between providers are out of scope of the first API version ([`api-v1alpha1.md:386-387`](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/docs/design/api-v1alpha1.md?plain=1#L386-L387)).
 
-## Recommended control plane
+## One option for provider routing
 
-The recommended arrangement keeps a single writer for the `Proxy` of a tenant. AGC writes the routing and the upstream clusters of external models, as it does for KServe models. It already resolves the providers, so no other controller has to read that result. The arrangement is a recommendation and has not been agreed.
+In this example AGC resolves providers and writes their routes alongside KServe routes in the tenant `Proxy`. This keeps one writer for the ordered filter chain. The [external model ADR](https://github.com/opendatahub-io/architecture-decision-records/pull/191) will determine which controller owns provider configuration.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="figs/external-control-plane-dark.svg"><img src="figs/external-control-plane.svg" alt="Custom resources of an external model with ai-gateway-controller as the writer of the Proxy"></picture>
 
-AGC is the only writer of the `Proxy`. It also writes the status of the `ExternalModel` and the copy of the credential Secret. MaaS writes the `Policy`, and the user writes the rest. The marks are explained in [Alternatives](alternatives.md).
+This option assigns provider routing, attachment status and credential projection to AGC. MaaS writes the `Policy`. The [diagram key](alternatives.md) explains the symbols.
 
-### Who does what, and why
+### Responsibilities in this example
 
 - The user writes the `ExternalProvider`, the `ExternalModel`, the credential Secret and the `MaaSModelRef`, as today.
 - AGC resolves the providers of an `ExternalModel` into its status: the host, the port, the TLS settings, the credential reference and the weight. It computes this today in a resolver that has no access to the cluster ([`resolver.go:1-2`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/resolver/resolver.go#L1-L2)). It also copies the credential Secret into the tenant namespace, as it does today ([`attachment.go:72`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/pkg/controller/attachment.go#L72)).
@@ -203,7 +203,7 @@ AGC is the only writer of the `Proxy`. It also writes the status of the `Externa
 - MaaS writes the `Policy` of the tenant from the subscriptions and the auth policies.
 - `gateway-controller` renders and deploys the proxy, and the proxy connects to the provider.
 
-### Why this arrangement
+### Why consider AGC
 
 - **One writer per `Proxy`.** The filters of a chain are ordered, so two controllers that compose one chain depend on the output of each other.
 - **The same writer as for KServe models.** The decision for KServe models names AGC as the writer of the `Proxy`.
@@ -212,21 +212,21 @@ AGC is the only writer of the `Proxy`. It also writes the status of the `Externa
 ### What it does not solve
 
 - Weights need the overlay file in the proxy, because inline candidates of `intelligent_route` cannot carry weights ([`intelligent_route.md:201-204`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/intelligent_route.md?plain=1#L201-L204)). A `Proxy` has no field for a mounted file.
-- At the earlier API revision, a `Proxy` exposed Secret keys as environment variables only. AFAICT an environment variable does not follow a Secret rotation without a restart.
+- At the earlier API revision, a `Proxy` exposed Secret keys as environment variables only. A running container needs a restart to read an updated Secret through an environment variable.
 - The alternative that is also consistent is `maas-controller` as the single writer of the `Proxy`, with AGC publishing the resolved providers in the status of the `ExternalModel`. The draft decision for external models describes it ([`architecture-decision-records#191`](https://github.com/opendatahub-io/architecture-decision-records/pull/191)). It needs a status contract for every external model and moves the order of the filter chain away from the controller that owns the filters.
 - Later both kinds can move to `ModelProvider` and `Model`, rendered by `gateway-controller`.
 
 ## Open points
 
-The decision for KServe models has AGC write the routing into the `Proxy` of the tenant. No document settles the same for external models. The points below list what is undefined.
+The external model ADR covers controller responsibilities. The provider spike must verify attachment, credentials and request handling for each supported configuration.
 
-- **Which component writes the routing of external models.** The AGC draft names AGC, the draft decision for external models names `maas-controller`, the Praxis design suggests that MaaS delegates to `ModelProvider` and `Model`, and the decision covers KServe models only. A `Proxy` with two writers is not workable. AGC is the recommended writer, as described above.
-- **What MaaS reads for an external model without the HTTPRoute.** The status of the `MaaSModelRef` and the targets of the policies come from that route today.
+- **Provider configuration.** The proposals differ on whether AGC or `maas-controller` supplies provider routes directly or through separate resources. The design needs a single writer for each tenant `Proxy`.
+- **Attachment status.** Verify how MaaS can establish `MaaSModelRef` availability and target the correct policy after the per-model route disappears.
 - **How the credential reaches the proxy.** Today the kubelet projects the Secret as a file into the `ext_proc` pod. The earlier `Proxy` revision documented here exposed Secret keys as environment variables only ([`proxy_types.go:41-43`](https://github.com/praxis-proxy/gateway-controller/blob/f6a12554d9294130010ed16abea775657914bb6f/api/proxy/v1alpha1/proxy_types.go#L41-L43)).
 - **How a private CA is trusted.** An `ExternalProvider` defines it in Istio terms, as a Secret in the Gateway namespace or a file mounted in the Gateway ([`externalprovider_types.go:65-69`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/api/inference/v1alpha1/externalprovider_types.go#L65-L69)). Praxis needs the CA as a file in its own pod.
 - **Weights and failover.** Weights between providers work today. The Praxis design leaves them out of the first API version, and failover exists in neither.
 - **How a new provider is added.** It needs a new upstream cluster, so it is a change of the proxy configuration and not only of the routing data.
-- **Token limits.** Today MaaS attaches a `TokenRateLimitPolicy` to the HTTPRoute of the model ([`maassubscription_controller.go:811-816`](https://github.com/opendatahub-io/models-as-a-service/blob/e0afdbc2fba21070ec56e67a340f221bc448e3be/maas-controller/pkg/controller/maas/maassubscription_controller.go#L811-L816)), and Limitador counts the tokens of each response. Without that route the limit has no target. In Praxis the `token_count` filter reads the usage of one provider format ([`token_count.md:16`](https://github.com/praxis-proxy/ai/blob/a59c9270258a68c68f45419ef02d3f5a0a195fdd/docs/filters/token_count.md?plain=1#L16)), so a model with providers of different formats needs one filter per format, and the filter that enforces a limit is experimental. The AGC draft leaves the design open ([`praxis-dataplane-evolution.md:204`](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/docs/praxis-dataplane-evolution.md?plain=1#L204)).
+- **Provider usage.** Verify final token counts for streams and translated responses. Include a [late 3.6 debit](migration.md#token-limits-during-a-tenant-switch) after Praxis accepts its first request. Charge each request once against the published ID.
 - **Egress through an HTTP proxy.** Praxis has no upstream proxy setting, which matters for clusters that reach providers only through a proxy.
 
 ## Not verified

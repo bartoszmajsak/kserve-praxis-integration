@@ -46,7 +46,7 @@ MaaS targets the Gateway with an `AuthPolicy` and each model HTTPRoute with a `T
 
 The Praxis Policy Engine reads the tenant `Policy` to check access and quota for `llama`. The Gateway forwards requests to Praxis through a single HTTPRoute.
 
-During migration, the [old route’s limit can still apply](cutover.md#policy-selection-on-one-listener) to forwarded requests. Verify that [each billable request is charged once](migration.md#token-limits-during-a-tenant-switch).
+Before [cleanup](migration.md#cleanup-criteria), confirm the final 3.6 charges. Verify the configured limit and either the remaining balance or the announced reset in PPE.
 
 </details>
 
@@ -109,7 +109,7 @@ Proposed
 
 ## [Tenant migration](migration-adr.md)
 
-Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.
+One ineligible tenant keeps MaaS and AI Gateway on 3.6. When all tenants qualify, they move to Praxis automatically. Clients keep their URL and model IDs.
 
 <details>
 <summary>All documentation</summary>
@@ -133,6 +133,7 @@ Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retir
 ### Analysis
 
 - [Context](context.md)
+- [MaaS policy parity](policy-parity.md)
 - [Data plane modes](modes.md)
 - [Component map](components.md)
 - [Resources](resources.md)

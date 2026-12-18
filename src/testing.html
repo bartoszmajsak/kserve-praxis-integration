@@ -311,7 +311,7 @@
 
   <div class="prose">
     <h3>Migration scenarios</h3>
-    <p>The original audit identified seven migration scenarios. Four had no test in the reviewed suites. The <a href="migration.html">proposed procedure</a> also requires checking policy isolation and stream completion during both removal and restoration.</p>
+    <p>The original audit identified seven migration scenarios, including rollback with both paths installed. Four had no test in the reviewed suites. The proposed 3.7 <a href="acceptance.html#upgrade-and-recovery">acceptance tests</a> cover the cluster-wide hold, the automatic upgrade and recovery on Praxis. The <a href="migration.html">procedure</a> also requires checking policy isolation and stream completion before removing routes.</p>
   </div>
 
   <div class="tbl">
@@ -465,7 +465,7 @@
 <section>
   <div class="prose">
     <h2>Limitations at the audited revisions</h2>
-    <p>The table records dependencies at the time of the audit. The <a href="cutover.html#controller-rehearsal">later controller test</a> exercised deployment and policy changes. It did not verify the full MaaS subscription lifecycle.</p>
+    <p>The table records dependencies at the time of the audit. The <a href="cutover.html#controller-rehearsal">later controller test</a> exercised deployment and policy changes. It did not verify the full MaaS subscription lifecycle. See the <a href="policy-parity.html#token-accounting">updated policy assessment</a> for model limits, header matching and Redis support.</p>
   </div>
 
   <div class="tbl">

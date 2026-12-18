@@ -241,6 +241,11 @@
   .intent .prose:last-child pre { flex:1; background:var(--bg); }
   .intent:first-child .prose:last-child pre { border-left-color:var(--gw); }
   .intent .prose:first-child { min-height:116px; }
+  .page .record { border-top:0; padding-top:0; margin-top:-12px; }
+  .record .intent .prose:first-child { min-height:0; }
+  @media (min-width:901px) { .record .intent .prose:first-child { min-height:84px; } }
+  .record .intent pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .record pre mark { max-width:100%; box-sizing:border-box; padding-left:4ch; text-indent:-4ch; }
   .page .reading-grid .prose { position:relative; gap:9px; border:1px solid var(--line); border-radius:9px; padding:18px 20px; background:var(--panel); }
   .page .reading-grid .prose h3 { margin:0; }
   .reading-grid a::after { content:""; position:absolute; inset:0; }
@@ -260,6 +265,7 @@
     .page .intent-pair,.page .reading-grid { grid-template-columns:1fr; }
     .intent .prose:first-child { min-height:0; }
     .intent { padding:14px; }
+    .page .record .intent pre { font-size:clamp(11px,3vw,14px); }
   }
 
   .drain-example { display:grid; min-width:0; gap:15px; }
@@ -356,8 +362,6 @@
   .field-key,.field-comment { color:var(--muted); }
   .field-comment { font-style:italic; }
   .field-value { color:var(--fg); }
-  .page .field-card[data-resource=delegation] pre { font-size:clamp(11px,1.16cqw,13px); }
-  .field-card[data-resource=delegation] .linked { text-indent:-4ch; padding-left:calc(16px + 4ch); }
   .field-row:first-child .field-value { font-weight:600; }
   .field-board .ref-gateway,.field-board .ref-tenant { color:var(--agc); }
   .field-board .ref-model { color:var(--gc); }
@@ -1224,7 +1228,7 @@
           <p>The Praxis Policy Engine reads the tenant <code>Policy</code> to check access and quota for <code>llama</code>. The Gateway forwards requests to Praxis through a single HTTPRoute.</p>
         </div>
       </div>
-      <div class="flow-result"><p>During migration, the <a href="cutover.html#policy-selection-on-one-listener">old route’s limit can still apply</a> to forwarded requests. Verify that <a href="migration.html#token-limits-during-a-tenant-switch">each billable request is charged once</a>.</p></div>
+      <div class="flow-result"><p>Before <a href="migration.html#cleanup-criteria">cleanup</a>, confirm the final 3.6 charges. Verify the configured limit and either the remaining balance or the announced reset in PPE.</p></div>
     </details>
     <details id="request-picker">
       <summary>Who calls the endpoint picker (EPP)?</summary>
@@ -1416,7 +1420,7 @@
   <div class="prose">
     <p class="decision-status">Proposed</p>
     <h2><a href="migration-adr.html">Tenant migration</a></h2>
-    <p>Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.</p>
+    <p>One ineligible tenant keeps MaaS and AI Gateway on 3.6. When all tenants qualify, they move to Praxis automatically. Clients keep their URL and model IDs.</p>
   </div>
 </div>
 <div class="resources">
@@ -1433,6 +1437,7 @@
 <li><a href="external-models.html">External models</a></li>
 <li><a href="migration-edition.html">Migration doc edition</a></li></ul></div>
 <div><h3>Analysis</h3><ul><li><a href="context.html">Context</a></li>
+<li><a href="policy-parity.html">MaaS policy parity</a></li>
 <li><a href="modes.html">Data plane modes</a></li>
 <li><a href="components.html">Component map</a></li>
 <li><a href="resources.html">Resources</a></li>
@@ -1497,7 +1502,7 @@ MaaS targets the Gateway with an `AuthPolicy` and each model HTTPRoute with a `T
 
 The Praxis Policy Engine reads the tenant `Policy` to check access and quota for `llama`. The Gateway forwards requests to Praxis through a single HTTPRoute.
 
-During migration, the [old route’s limit can still apply](https://bartoszmajsak.github.io/kserve-praxis-integration/cutover.html#policy-selection-on-one-listener) to forwarded requests. Verify that [each billable request is charged once](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#token-limits-during-a-tenant-switch).
+Before [cleanup](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#cleanup-criteria), confirm the final 3.6 charges. Verify the configured limit and either the remaining balance or the announced reset in PPE.
 
 &lt;/details&gt;
 
@@ -1560,7 +1565,7 @@ Proposed
 
 ## [Tenant migration](https://bartoszmajsak.github.io/kserve-praxis-integration/migration-adr.html)
 
-Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retiring the old routes requires a separate maintenance window.
+One ineligible tenant keeps MaaS and AI Gateway on 3.6. When all tenants qualify, they move to Praxis automatically. Clients keep their URL and model IDs.
 
 &lt;details&gt;
 &lt;summary&gt;All documentation&lt;/summary&gt;
@@ -1584,6 +1589,7 @@ Clients keep their URL and model IDs. The goal is a live switch to Praxis. Retir
 ### Analysis
 
 - [Context](https://bartoszmajsak.github.io/kserve-praxis-integration/context.html)
+- [MaaS policy parity](https://bartoszmajsak.github.io/kserve-praxis-integration/policy-parity.html)
 - [Data plane modes](https://bartoszmajsak.github.io/kserve-praxis-integration/modes.html)
 - [Component map](https://bartoszmajsak.github.io/kserve-praxis-integration/components.html)
 - [Resources](https://bartoszmajsak.github.io/kserve-praxis-integration/resources.html)

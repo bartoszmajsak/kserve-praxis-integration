@@ -346,51 +346,23 @@ def mode_maas_extproc():
     )
 
 
-@figure("mode-policy-engine", "Request path in the draft that replaces Kuadrant with the Praxis policy engine")
-def mode_policy_engine():
-    return request_path_of_mode(
-        "m3",
-        "Request path in the draft that replaces Kuadrant with the Praxis policy engine. The Envoy of the "
-        "Gateway calls one Praxis deployment over ext_proc, which reads the model name, runs the policy engine "
-        "and the payload filters, and asks maas-api for the key and the subscription. No Kuadrant filter is on "
-        "the path. The ext_proc filter of the pool and the router with the HTTPRoute of the model are as today.",
-        "ALTERNATIVE PROPOSAL: THE PRAXIS POLICY ENGINE IN PLACE OF KUADRANT", "gw",
-        [("Gateway (Envoy, deployed by Istio)", "gw", [
-            ("ext_proc filter", "ai-gateway-controller",
-             "calls one Praxis deployment; the draft does not describe the Envoy side", "", "ext",
-             ("ext_proc", "Praxis ext_proc", "one per tenant",
-              "model name, policy engine, payload filters", "px", "ext")),
-            (None, None, "no Kuadrant filter on the inference path", "", None,
-             (None, "maas-api", "MaaS", "asked by the policy engine: key, subscription", "", "hex")),
-            ("ext_proc filter of the pool", "Istio adds it",
-             "where it runs relative to the Praxis filter is not described", "", "ext", EPP),
-            ("Router and the HTTPRoute of the model", "KServe writes the route",
-             "as today: Envoy follows the route and connects to the pod", "", "route", None),
-        ], None)],
-        "to the picked pod, or the Service",
-        [("tile", "px", "Praxis"),
-         ("group", "gw", "the Envoy of the Gateway and its filters, in order"), *MODE_LEGEND],
-    )
-
-
 @figure("mode-proxy", "Request path with Praxis as the proxy behind the tenant Gateway")
 def mode_proxy():
     return request_path_of_mode(
         "m4",
         "Request path with Praxis as the proxy behind the tenant Gateway. The Envoy of the Gateway has one "
-        "forwarding route to the Service of the Praxis proxy of the tenant. The proxy runs a policy filter, "
-        "selects the backend by the model name in the body, asks the EPP over ext_proc and connects to the "
-        "picked pod or to the workload Service.",
+        "forwarding route to the Service of the tenant proxy. Praxis resolves the requested model, "
+        "checks access and quota, asks the EPP for a worker and connects to the picked pod.",
         "DECIDED: PRAXIS AS THE PROXY BEHIND THE TENANT GATEWAY", "px",
         [("Tenant Gateway (Envoy, deployed by Istio)", "gw", [
             ("Router and one forwarding route", "ai-gateway-controller writes the route",
              "every model request of the tenant, to the Service of the proxy", "", "route", None),
-        ], "HTTP to the Service of the proxy"),
+        ], "HTTPS to the proxy Service"),
          ("Praxis proxy of the tenant (deployed by gateway-controller)", "px", [
+            ("Model resolution", "ai-gateway-controller configures routing",
+             "resolve the published model name from the request body", "px", "route", None),
             ("Policy filter", "maas-controller writes the Policy",
-             "authentication and token limits, inside the proxy process", "px", "shield", None),
-            ("Routing by model name", "ai-gateway-controller writes it",
-             "reads the model from the body and selects the backend of that model", "px", "route", None),
+             "PPE verifies identity, model access and quota before worker selection", "px", "shield", None),
             ("EPP client", "a Praxis filter",
              "for the request paths that KServe reports as going through the EPP", "px", "ext", EPP),
             ("Upstream connection", "Praxis",

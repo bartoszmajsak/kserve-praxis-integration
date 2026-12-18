@@ -165,6 +165,16 @@ CHROME = """\
 """
 
 
+CODE_MARKS = """
+  pre mark {
+    display: inline-block; vertical-align: top; min-width: 100%;
+    background: color-mix(in srgb, var(--px) 18%, var(--panel));
+    box-shadow: inset 3px 0 var(--px); border-radius: 4px;
+    color: var(--fg); font-weight: 600;
+  }
+"""
+
+
 def switch(name, label, choices):
     """A group of radio buttons drawn as one control. It is hidden in the markup and
     shown by its script."""
@@ -210,6 +220,10 @@ def markdown_view(markdown, body):
     require(names == re.findall(r'<svg data-figure="([^"]+)"', body),
             "Markdown images do not match the page figures")
     source = images.sub(r'<span class="md-ref" data-image="\1">\g<0></span>', html.escape(markdown, quote=False))
+    # Mirror whole highlighted lines without changing the copyable Markdown.
+    for block in re.findall(r"<mark>([^<]+)</mark>", body):
+        lines = html.escape(html.unescape(block), quote=False)
+        source = source.replace(f"\n{lines}\n", f"\n<mark>{lines}</mark>\n")
     toggle = (
         '<button type="button" class="md-embed">Copy with images</button>'
         '<label class="md-images"><input type="checkbox" checked>Show figures</label>'
@@ -241,6 +255,8 @@ def document(title, description, font_links, css, body, nav, current, markdown=N
     css = css.removesuffix(diagrams)
     if current == INDEX:
         css += asset("playback.css")
+    if "<mark>" in body:
+        css += CODE_MARKS
     view_script = asset("markdown.js") + VIEW_CONTROL if markdown else ""
     fonts = "".join(link + "\n" for link in font_links)
     plain = html.escape(description.replace("`", ""))

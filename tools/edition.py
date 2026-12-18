@@ -37,7 +37,7 @@ HEADER = (
 # Group and how it is impacted. Key contacts and dates are filled in by hand.
 STAKEHOLDERS = (
     ("Model Serving (KServe)",
-     "Publishes complete status for a service without a route and the request paths that go through the EPP, and skips the HTTPRoute for a Gateway that is in front of a Praxis proxy."),
+     "KServe publishes backend and request path information even without a route. The ODH build reads tenant status and omits only delegated Gateway parents."),
     ("Models-as-a-Service (MaaS)",
      "Reads the service status in place of the HTTPRoute, writes the routing into the <code>Proxy</code> of the tenant and generates the Praxis <code>Policy</code>. It has the larger share of the work."),
     ("AI Gateway (Praxis)",
@@ -139,6 +139,8 @@ def compose(bodies):
         inner(chosen, "Decision", "<h2>How</h2>"),
         inner(section(decision, "Benefits"), "Benefits", "<h3>Benefits</h3>"),
         inner(kserve, "Changes in upstream KServe", "<h3>Changes in upstream KServe</h3>"),
+        inner(section(decision, "Changes in the ODH build of KServe"), "Changes in the ODH build of KServe",
+              "<h3>Changes in the ODH build of KServe</h3>"),
         inner(maas, "Changes in MaaS", "<h3>Changes in MaaS</h3>"),
         inner(section(decision, "Changes in ai-gateway-controller"), "Changes in ai-gateway-controller",
               "<h3>Changes in ai-gateway-controller</h3>"),

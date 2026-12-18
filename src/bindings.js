@@ -5,7 +5,7 @@
   const diagram = section.querySelector('figure');
   const alternative = Boolean(examples.querySelector('.policy'));
   const roles = {
-    tenant:'Tenant admin · proposed', delegation:'AGC · proposed', publication:'Model owner', local:'Model owner',
+    tenant:'Tenant admin', delegation:'MaaS and AGC', publication:'Model owner', local:'Model owner',
     external:'Model owner', gateway:'Network operator', service:'Generated Service',
     forward:'AGC · generated', provider:'AGC · generated', policy:'AGC · proposed'
   };
@@ -17,10 +17,10 @@
   const yaml = key => source(key).querySelector('pre code').textContent;
   const identity = key => yaml(key).split('\nspec:')[0];
   const gw = ['Gateway','gateway','- name: acme-gw','gateway','name: acme-gw'];
-  const direct = ['Direct','serve','sectionName: serve','gateway','- name: serve'];
+  const direct = ['Listener','serve','sectionName: serve','gateway','- name: serve'];
   const views = {
     tenant: {
-      title:'Gateway claim', prompt:'Which Gateway does the tenant claim?',
+      title:'Gateway claim', prompt:'Which Gateway does the tenant request?',
       left:['tenant'], right:['gateway'],
       lines:[
         ['Gateway','gateway','    name: acme-gw','gateway','name: acme-gw']
@@ -35,8 +35,8 @@
       ]
     },
     local: {
-      title:'Model', prompt:'Where does KServe attach the direct route?',
-      left:['local'], right:['gateway'], lines:[gw,direct]
+      title:'Model', prompt:'Which Gateway does the service reference?',
+      left:['local'], right:['gateway'], lines:[gw, ['Namespace','model','namespace: openshift-ingress','gateway','namespace: openshift-ingress']]
     },
     forward: {
       title:'HTTPRoute', prompt:'How does the catch-all reach Praxis on the same listener?',
@@ -49,12 +49,11 @@
       ]
     },
     handoff: {
-      title:'Delegation', prompt:'Which listener still serves llama after KServe detaches the direct route?',
-      left:['local','delegation'], right:['forward'],
+      title:'Delegation', prompt:'Which Gateway parent does ODH KServe remove from the model route?',
+      left:['delegation'], right:['local'],
       lines:[
-        ['Gateway','gateway','- name: acme-gw','forward','- name: acme-gw'],
-        ['Namespace','model','namespace: openshift-ingress','forward','namespace: openshift-ingress'],
-        ['Listener','serve','sectionName: serve','forward','sectionName: serve']
+        ['Gateway','gateway','    name: acme-gw','local','- name: acme-gw'],
+        ['Namespace','model','    namespace: openshift-ingress','local','namespace: openshift-ingress']
       ]
     },
     policy: {
@@ -63,7 +62,7 @@
       lines:[['Gateway','gateway','name: acme-gw','gateway','name: acme-gw'],direct]
     },
     external: {
-      title:'ExternalModel', prompt:'Extension · Which Gateway serves the provider route?',
+      title:'ExternalModel', prompt:'Which Gateway serves the provider route?',
       left:['external'], right:['provider'],
       lines:[
         ['Gateway','gateway','- name: acme-gw','provider','- name: acme-gw'],
@@ -84,7 +83,7 @@
     ['Tenant', ['tenant']],
     ['Publication', ['publication','local']],
     ['Routing', ['forward','handoff']],
-    ['Extension', ['external']]
+    ['Providers', ['external']]
   ];
   // The static table stays in the print and Markdown editions.
   const comparison=section.querySelector('.scope-test');
@@ -159,7 +158,7 @@
   frame.after(hint);
 
   function excerpt(key, side) {
-    if (side==='right' && (key==='local'||key==='tenant')) return identity(key);
+    if (side==='right' && board.dataset.topic==='publication') return identity(key);
     if (key==='policy' && step!==0) {
       const spec=yaml(key);
       return spec.slice(0,spec.indexOf('  targetRefs:'))+steps[step][1]+spec.slice(spec.indexOf('  gatewayRef:'));
@@ -176,7 +175,7 @@
       const row=el('span','field-row');
       const [head,comment]=raw.split('#');
       const split=head.indexOf(':')+1;
-      if ((key === 'delegation' && raw.includes('inference-routing')) || (key === 'tenant' && raw.includes('mode:'))) {
+      if (key === 'delegation' && /(?:dataPlane:|mode: Praxis|type: GatewayClaimed|status: "True")/.test(raw)) {
         row.classList.add('linked','ref-trial');
       }
       row.append(el('span','field-key',head.slice(0,split)));
@@ -259,8 +258,8 @@
     const description = source(topic === 'handoff' ? 'delegation' : topic).querySelector('p');
     notes.replaceChildren(description.cloneNode(true));
     if (topic==='policy') {
-      const link=el('a','','Example conditions');
-      link.href='#policy-status-example';
+      const link=el('a','','What the policy could report');
+      link.href='#checks-for-the-policy-alternative';
       notes.firstChild.replaceChildren(steps[step][3]+' ',link);
     }
     for (const button of menu.querySelectorAll('button')) button.setAttribute('aria-pressed',String(button.dataset.topic===topic));

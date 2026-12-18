@@ -5,22 +5,24 @@
 ## Architecture decisions
 
 - **Approved integration.** The [KServe integration ADR](docs/decision.md) keeps `MaaSModelRef` as the publication API. KServe reports the backend, MaaS defines policy and the AI Gateway Controller (AGC) configures routing. See the [alternatives](docs/alternatives.md).
-- **Proposed migration.** The [migration ADR](docs/migration-adr.md) describes moving an existing tenant to standalone Praxis behind the same Gateway. The [walkthrough](docs/walkthrough.md) connects the tenant request to the Gateway, model publications and routes.
+- **Proposed migration.** The [migration ADR](docs/migration-adr.md) proposes a cluster-wide preflight for MaaS and AI Gateway. If all tenants qualify, they move to Praxis automatically. The [walkthrough](docs/walkthrough.md) connects the tenant Gateway claim to model publications and routes.
 
 Both decisions have short editions for design reviews, one for [integration](docs/doc-edition.md) and one for [migration](docs/migration-edition.md).
 
 ## Migration details
 
 - [API and status](docs/api.md) and [controller responsibilities](docs/flows.md) explain what each controller writes, observes and verifies.
-- [Migration and rollback](docs/migration.md) covers stream completion, token accounting and route retirement. [External models](docs/external-models.md) covers the additional checks for providers in a mixed tenant.
+- [Upgrade and recovery](docs/migration.md) covers stream completion, token accounting and route retirement. [External models](docs/external-models.md) covers the additional checks for providers in a mixed tenant.
 
 ## Analysis
+
+[MaaS policy parity](docs/policy-parity.md) shows how the tenant proxy enforces access and quota. It separates upstream PPE support from the checks required on the release image, including reuse of Limitador counters.
 
 [Why standalone Praxis](docs/context.md#why-standalone-praxis) compares the payload processing calls that would go away with the extra forwarding hop through Praxis. Compare [data plane modes](docs/modes.md), then use the [component map](docs/components.md), [resources](docs/resources.md), [features](docs/features.md) and [code map](docs/code-map.md) to trace the dependencies in the [architecture assessment](docs/assessment.md).
 
 ## Testing
 
-- [Acceptance tests](docs/acceptance.md) define what cutover and rollback must preserve on the target platform.
+- [Acceptance tests](docs/acceptance.md) cover the 3.6 hold, independent KServe upgrades and forward recovery on Praxis.
 - [Spike results](docs/cutover.md) document what the experiments on kind demonstrated and what remains open.
 - [Coverage audit](docs/testing.md) estimates which scenarios the MaaS test suites covered at the revisions reviewed.
 
