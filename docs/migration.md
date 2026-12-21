@@ -33,13 +33,14 @@ The RHOAI Operator checks every tenant. The AI Gateway Operator deploys both `ma
 
 These findings come from a review of controller code and the 3.6 guidance. They still need validation on an upgrade. Administrators may need to confirm dependencies outside the cluster, such as dashboard queries.
 
-| Finding under review | Why it matters |
-|---|---|
-| Generated resources marked `opendatahub.io/managed=false` | They may contain local changes that the new controllers cannot reproduce. |
-| `payload-processing-type: ipp` on a `MaasTenantConfig` | The tenant may rely on a legacy processor feature that Praxis handles differently. |
-| Dashboards using subscription labels | Queries may lose [per-subscription metrics](policy-parity.md#usage-metrics-and-logs) when the 3.6 telemetry configuration is removed. |
-| Restrictive `NetworkPolicy` | A rule that admits the Gateway may exclude the tenant proxy. The upgrade may need an administrator to change the policy. |
-| Manually installed `batch-auth` and `batch-ratelimit` policies | These policies from the 3.6 Batch guide may still apply to Gateway traffic. Batch stays on its existing path. |
+| Finding under review | Why it matters | How it can be detected |
+|---|---|---|
+| Generated resources marked `opendatahub.io/managed=false` | They may contain local changes that the new controllers cannot reproduce. | An annotation scan. The tenant Gateway and `payload-processing-plugins` carry the annotation by design. |
+| `payload-processing-type: ipp` on a `MaasTenantConfig` | The tenant may rely on a legacy processor feature that Praxis handles differently. | The annotation on `MaasTenantConfig`. |
+| Dashboards using subscription labels | Queries may lose [per-subscription metrics](policy-parity.md#usage-metrics-and-logs) when the 3.6 telemetry configuration is removed. | Outside the cluster. An administrator has to confirm it. |
+| Restrictive `NetworkPolicy` | A rule that admits the Gateway may exclude the tenant proxy. The upgrade may need an administrator to change the policy. | A heuristic over the policies that select model and `maas-api` pods. |
+| Manually installed `batch-auth` and `batch-ratelimit` policies | These policies from the 3.6 Batch guide may still apply to Gateway traffic. Batch stays on its existing path. | By name. The 3.6 Batch path still needs them, so they cannot be removed before the upgrade. |
+| External provider on a cluster with a cluster-wide proxy | Praxis cannot connect to a provider [through an HTTP proxy](external-models.md#egress-and-the-cluster-wide-proxy). | The status of `proxies.config.openshift.io/cluster` and the `ExternalProvider` endpoints. A transparent proxy is not visible there. |
 
 ### Changes during preflight
 
@@ -47,7 +48,37 @@ The AI Gateway Operator reconciles the cluster-scoped `AIGateway/default-aigatew
 
 A tenant, Gateway, publication or grant can change after the last scan. A watch event may arrive too late. Until cutover, recheck affected configurations or temporarily refuse conflicting writes. Before upgrade start, a new blocker keeps both components on 3.6. During preparation, it delays delegation while the issue is corrected on 3.7. Apply stops and revocations immediately.
 
-The platform’s shared upgrade gates require admin acknowledgment and can block other modules. A [hold](#blocked-preflight) must let KServe upgrade while both 3.6 controllers continue reconciling. Verify how to retain those controllers and their dependencies before relying on the hold.
+The platform’s shared upgrade gates require admin acknowledgment and can block other modules. A [hold](#blocked-preflight) must let KServe upgrade while both 3.6 controllers continue reconciling. Verify how to retain those controllers and their dependencies before relying on the hold. [Preflight and hold in the operators](#preflight-and-hold-in-the-operators) describes what the operator code provides today.
+
+## Preflight and hold in the operators
+
+The hold belongs to the platform operator: it leaves the AI Gateway module on 3.6 while a tenant is blocked, and the other modules upgrade. We read the platform operator and the AI Gateway Operator (AGO) at the linked commits to see what a hold and a preflight can build on. Neither exists today, and nothing was run.
+
+| Component | Exists today | Missing for the hold |
+|---|---|---|
+| Platform operator, module rollout | A tracker per module. The tracker controller [defers a module](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/platformmodules/platformmodule_controller_actions.go#L83-L111) until the earlier runlevels are ready. KServe is at runlevel 31 and AI Gateway at [runlevel 32](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/builtin/handlers.go#L74-L84). | An input that defers one module for another reason, and a rule that the runlevels after it treat a held module as settled. |
+| Platform operator, upgrade gates | An administrator acknowledges a gate in the [`odh-upgrade-acks`](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/pkg/controller/gates/gates.go#L24-L33) ConfigMap. An open gate [blocks provisioning for every module](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/pkg/controller/provision/gates_action.go#L86-L136). | It cannot hold MaaS and AI Gateway alone, so it does not fit this hold. |
+| Platform operator, reporting | The `DataScienceCluster` [mirrors the `AIGateway` conditions](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/modules_controller_actions.go#L617-L655). The `DSCInitialization` [records the operator release](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/dscinitialization/dscinitialization_controller.go#L192-L204). | A reason that says the module is held. A held cluster would report release 3.7. The operator also has no read access to tenant kinds. |
+| AGO | It reconciles `AIGateway/default-aigateway`. Its role may read [tenants](https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/config/rbac/role.yaml#L555-L565) and [`EnvoyFilter` objects](https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/config/rbac/role.yaml#L615-L625). Its upgrade step [calls an empty function](https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/internal/controller/aigateway/aigateway_upgrade.go#L27-L53). | A set of checks, [watches](https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/internal/controller/aigateway/aigateway_controller.go#L192-L233) on tenant kinds, and a step in front of the apply of MaaS and AGC. |
+
+### How the hold would work
+
+With the module deferred, the 3.6 AGO Deployment stays in place with its 3.6 manifests, so it keeps reconciling the 3.6 `maas-controller` and AGC. We infer this from the deferral, which leaves the Deployment untouched. An AGO image carries [one set of operand manifests](https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/Dockerfile#L31-L53), which is why the hold has to be decided outside AGO.
+
+A 3.6 pod cannot run 3.7 checks. The checks can run in the platform operator, in a check-only run of the 3.7 AGO image that the tracker controller starts before it rolls the Deployment, or in a 3.6 z-stream that publishes a condition. The second keeps the tenant checks with the team that owns the tenant kinds. The findings then belong on the module tracker, because the `AIGateway` status keeps its 3.6 schema while the module is held.
+
+The AI Gateway module is [configured from the `DataScienceCluster`](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/types.go#L328-L339), and its rollout is decided by the tracker controller, so the input for the hold belongs there. The [ownership analysis](control-planes.md#gaps) lists the hold as a gap.
+
+### Version skew during a hold
+
+KServe 3.7 runs next to MaaS and AI Gateway 3.6 for as long as the hold lasts. We compared the 3.6 and 3.7 branches of the downstream platform operator.
+
+- The `AIGateway` type is the same on [3.6](https://github.com/red-hat-data-services/rhods-operator/blob/bd3cfeba0fe572ecb1d49e63933650c5ba5b508a/api/components/v1alpha1/aigateway_types.go) and [3.7](https://github.com/red-hat-data-services/rhods-operator/blob/13842b63e4289ecb7ef66217f42c53a6f138ea8e/api/components/v1alpha1/aigateway_types.go), so the 3.7 platform operator writes a spec the 3.6 AGO understands.
+- The install mechanism differs. In 3.6 the `Platform` controller [renders and applies](https://github.com/red-hat-data-services/rhods-operator/blob/bd3cfeba0fe572ecb1d49e63933650c5ba5b508a/internal/controller/modules/modules_controller.go#L51-L76) the module operators itself. In 3.7 it creates trackers, and a one-time step [deletes the 3.6 operator objects](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/modules_controller_actions_legacy.go#L64-L130) once [every tracker reports 3.7](https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/modules_controller_actions_legacy_gate.go#L18-L55).
+- Under a hold the AI Gateway tracker does not report 3.7, so that step waits and the 3.6 operator objects of all modules stay. This is safe, and administrators should be told.
+- A hold that lets the held module count as upgraded would delete the 3.6 AGO Deployment and its RBAC. The hold has to keep that step waiting, or exclude the module from it.
+- While the module is held, no controller renders the 3.6 operator manifests, so the AGO Deployment and its RBAC are not restored if someone changes them (inferred).
+- Not checked: the 3.7 dashboard against the 3.6 `maas-api`, and a cluster that is still held when the next minor release arrives.
 
 ## Prerequisites
 
