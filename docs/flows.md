@@ -198,6 +198,60 @@ Publication, authorization and readiness must remain observable after direct rou
 | A model route owns its token policy. | Removing the route can delete a counter while earlier requests still need it. | MaaS needs a way to preserve the counter through detachment and apply late charges once. Verify the balance and expiry after cleanup. |
 | ODH derives a model route name for anonymous access. | A missing route can cause retries. An exception on a shared route could affect the whole tenant. | ODH checks authorization ownership before deriving a route name. |
 
+## Controller work by stage
+
+We mapped what each reconciler has to do for the switch and for the removal of the 3.6 objects, from the code at the linked commits. None of it exists yet. AGC still treats `ext_proc` as the data plane, and no controller writes a tenant `Policy`, a forwarding route or `status.dataPlane`. Nothing was run.
+
+| Stage | `maas-controller` | AGC | ODH KServe | ODH model controller |
+|---|---|---|---|---|
+| Before the upgrade, safe on 3.6 | Add `status.dataPlane` to `AITenant` and keep AGC's value across status writes. Compute model, subscription, access policy and tenant readiness without the per-model route and the `ext_proc` filter. | Add a durable stage input that replaces the `ext_proc` selection. Register the Praxis types. | Compare the complete parent list. Report status for delegated parents. Add the `AITenant` watch with read-only access. | Stop failing the anonymous route `AuthPolicy` reconcile when the route is gone. |
+| Prepare | Write the tenant `Policy`. Exempt the forwarding route from the Gateway `AuthPolicy` and the zero-token default. Admit the proxy to `maas-api`. | Write the tenant `Proxy`, its `NetworkPolicy` and the forwarding route. Exempt the forwarding route from the Gateway-wide `ext_proc` filters. | Admit the proxy in strict `NetworkPolicy` objects. | Treat a claimed tenant Gateway as not managed for its Gateway `AuthPolicy`. |
+| Delegate | Delete the direct `maas-api` route. Stop creating per-model `TokenRateLimitPolicy` objects. Keep `InferenceObjective` objects without the route. | Evaluate readiness over all tenants. Set `status.dataPlane`. Detach external model routes. | Omit the delegated Gateway from the managed route. Delete the route when no parent remains. Keep live parents when the evidence is missing or stale. | None. |
+| Drain and verify | Keep the 3.6 objects. | Keep the `ext_proc` path with a recorded drain start. Verify each Gateway replica. | Keep the three `DestinationRule` objects. | None. |
+| Cleanup | Delete the payload processor objects, the telemetry objects, leftover per-model policies and the `maas-api` backend TLS policy. Delete the Gateway policies last. Record completion per tenant. | Delete listener-level filters first, then the route-level filter, then the `ext_proc` workloads. Keep the credential copies the proxy reads and the portal objects. | Delete the three `DestinationRule` objects. Narrow `NetworkPolicy` peers. | Delete owned route policies whose route is gone. Keep the Authorino TLS `EnvoyFilter`. |
+
+### Findings that cross controllers
+
+- Readiness is computed from objects the switch removes. MaaS tenant readiness requires the [`payload-processing` `EnvoyFilter`](https://github.com/opendatahub-io/models-as-a-service/blob/129dd820801f130fa8ee22656f2e2c634d232b6a/maas-controller/pkg/platform/tenantreconcile/pipeline.go#L648-L700), and model readiness requires the per-model route. This rework has to ship before delegation, and it is safe on 3.6.
+- The forwarding route needs two exemptions before it carries a request. The Gateway `AuthPolicy` and the zero-token default apply to every route on the Gateway, and the `ext_proc` filters are inserted for the whole Gateway and [fail closed](https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/config/manifests/praxis-extproc/overlays/odh/envoy-filter.yaml#L21-L36). MaaS owns the first exemption and AGC the second.
+- The per-model `TokenRateLimitPolicy` is deleted at delegation, not at cleanup, because the model route owns it. Keeping the counters through the drain needs another owner before the detach, or the [reset](migration.md#token-limits-during-a-tenant-switch) is taken at the detach.
+- The [`DestinationRule` reconcile](https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/router_platform_networking_odh.go#L85-L158) in ODH KServe follows the same parents as the route. Filtering the parents for the route would delete the three rules in the same reconcile, during the drain, so it needs the unfiltered parents until verification.
+- Cleanup deletes listener-level `EnvoyFilter` objects on a Gateway that carries Praxis traffic by then. That is a listener change and starts the [listener drain](migration.md#listener-drain-decision), so MaaS and AGC should delete in one window.
+- The [ownership analysis](control-planes.md#gaps) covers the findings about the delegation record, the status writer, the KServe parent comparison and the order of AGC's deletes.
+
+### Irreversible steps
+
+The upgrade only moves forward, so each of these steps needs its evidence before it runs.
+
+| Step | Controller | Why the 3.6 state cannot be restored |
+|---|---|---|
+| Set `status.dataPlane.mode: Praxis` | AGC | KServe detaches on it, and the route and its token policy are deleted. |
+| Delete the managed route | KServe | The token policy and its counters are deleted with it. |
+| Detach external model routes | AGC | Provider traffic moves to the proxy. |
+| Delete listener-level filters | AGC and MaaS | The listener is rebuilt. The `ext_proc` workloads must still exist at that moment. |
+| Delete the Gateway `AuthPolicy` | MaaS | A route left on the Gateway would be unauthenticated. It is the last Kuadrant step. |
+
+### Release order
+
+Each release has to be safe if the next one never ships: status first, writers second, destructive steps last.
+
+| Order | Content | Depends on |
+|---|---|---|
+| 1. Status that reports what is observed | MaaS: `status.dataPlane` in the type and CRD and kept across writes, skipped objects reported, eligibility per tenant. AGC: tenant conditions, cleanup in a safe order with leftovers reported. KServe: exact parent comparison and the `AITenant` watch. AGO: the checks in report-only mode. | Nothing. It changes no behaviour and can ship in a 3.6 z-stream. |
+| 2. Praxis writers | MaaS: the tenant `Policy` and its status, the forwarding route exempt from Gateway policies, readiness by mode. AGC: the `Proxy`, the forwarding route, its `NetworkPolicy` and the `ext_proc` exemption. | The status contract on `AITenant`. |
+| 3. Delegation | Readiness over all tenants, a recheck of the blockers per tenant, proof that each proxy serves the policy, the durable record, then the mode. KServe detaches. | The KServe comparison fix and watch. Proof per proxy pod from Praxis. |
+| 4. Verification and cleanup | A fact that detachment was verified, deletes in a safe order, leftovers reported per tenant. | Delegation. |
+| 5. Removal of reversible paths | The selection of the earlier payload processor and its handover fallback, AGC's cleanup when a tenant stops selecting Praxis, and route creation for the older `ExternalModel` kind. | Ships with the Praxis writers. |
+
+### Open pull requests that change this work
+
+States as of 2026-12-18.
+
+- [MaaS 2021](https://github.com/opendatahub-io/models-as-a-service/pull/2021) reverts the Batch path exemption and the Batch creation limit. If it merges, Batch is no longer served on tenant Gateways in 3.7.
+- [AGC 312](https://github.com/opendatahub-io/ai-gateway-controller/pull/312), a draft, embeds the Praxis core and creates a placeholder `Proxy` with a static response.
+- [ODH KServe 2162](https://github.com/opendatahub-io/kserve/pull/2162) edits the precondition and `DestinationRule` code that the detach uses.
+- [KServe 6391](https://github.com/kserve/kserve/pull/6391) splits the managed route into several, so the detach would have to cover each of them.
+
 ## Security and privacy considerations
 
 Verify the Praxis server identity using the trust configuration for the deployed Gateway. Praxis applies the [MaaS identity rules](policy-parity.md#identity-and-trust) before routing. Authenticate internal `maas-api` calls using the tenant proxy’s workload identity. Keep them separate from the public API routes.
