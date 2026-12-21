@@ -1,0 +1,224 @@
+<title>Control planes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<div class="page">
+
+<header class="prose">
+  <div class="eyebrow">Analysis · repositories reviewed 2026-12-21</div>
+  <h1>Control plane ownership</h1>
+  <p class="lede">Five control planes take part in serving a MaaS tenant. Ownership of objects is sound: each object has one writer. Ownership of status and of decisions is not, and the upgrade to standalone Praxis puts its one irreversible signal into the status that two controllers share.</p>
+</header>
+
+<div class="answers">
+  <div>
+    <span class="q">Objects</span>
+    <span class="a">One writer each, with two documented exceptions</span>
+    <p>The exceptions are status and metadata of <code>AITenant</code> and <code>MaasTenantConfig</code>. The <a href="assessment.html">assessment</a> covers the request path and the conventions between components.</p>
+  </div>
+  <div>
+    <span class="q">Status</span>
+    <span class="a">Reported per kind, aggregated for tenants only</span>
+    <p><code>Ready</code> means accepted. Enforcement, the state of each serving pod and the tenant result of AGC are reported nowhere.</p>
+  </div>
+  <div>
+    <span class="q">3.7 plan</span>
+    <span class="a">Eight gaps before the switch can be safe</span>
+    <p>Most concern who records a decision and who can prove a step is complete. None needs a new kind.</p>
+  </div>
+</div>
+
+<section>
+<div class="prose"><h2>How the judgements were made</h2>
+<p>Three reviews read the code at the commits linked below, one each for controller mechanics, API design and operations. We reread the statements marked as such. Nothing was run on a cluster, so every statement about 3.7 behaviour is an inference from 3.6 code and from the <a href="migration-adr.html">migration decision</a>. A gap is something wrong or unsafe as designed. A risk works and is fragile.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Who writes what</h2>
+<p>The platform operator installs module operators and writes their configuration object. <code>ai-gateway-operator</code> (AGO) installs <code>maas-controller</code> and <code>ai-gateway-controller</code> (AGC) from pinned manifests. MaaS owns the tenant and what a caller may do. AGC owns what runs in the request path of the tenant Gateway. KServe owns the model.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: control-plane-owners -->
+</div>
+<figcaption>Objects and status by writer in 3.6, and the four objects with more than one writer.</figcaption>
+<div class="who">
+<div><h3>Operators</h3><ul>
+<li><code>opendatahub-operator</code> turns the <code>DataScienceCluster</code> into the <code>Platform</code> object, one tracker per module and the <code>AIGateway</code> spec, because it is the only component that knows the release.</li>
+<li>AGO applies the operand manifests and reports on <code>AIGateway</code> status, because the operands are pinned to its build.</li>
+</ul></div>
+<div><h3>Controllers</h3><ul>
+<li><code>maas-controller</code> writes tenant and model status and the Kuadrant policies, because access and quota are MaaS concepts.</li>
+<li>AGC writes the payload processing workloads, the <code>EnvoyFilter</code> objects and the external model objects, because it renders the Praxis configuration.</li>
+<li>The KServe controllers write the service status, routes and pools, and depend on neither of the others.</li>
+</ul></div>
+</div>
+</figure>
+<div class="tbl"><table>
+<thead><tr><th>Object</th><th>Writers</th><th>What keeps them apart</th><th>Judgement</th></tr></thead>
+<tbody>
+<tr><td><code>AITenant</code> status</td><td><code>maas-controller</code>, and AGC for the portal URL and one condition</td><td>A rule in an <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/config/self/rbac/clusterrole.yaml#L32-L40">RBAC comment</a> and one <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/aitenant_controller.go#L2163-L2191">merge function</a> in MaaS that restores the fields it knows by name. AGC patches under an <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/consumerportal/portalstatus.go#L90-L129">optimistic lock with a UID and generation check</a>.</td><td>Works for two named fields. A field MaaS does not name is replaced on its next write.</td></tr>
+<tr><td><code>MaasTenantConfig</code> metadata</td><td><code>maas-controller</code> and AGC</td><td>An annotation protocol with compare-and-swap claims. A tenant admin <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/aitenant_controller.go#L1134-L1139">may update the object</a>.</td><td>Works. It has no schema, and it is deleted by the 3.7 plan.</td></tr>
+<tr><td><code>ExternalModel</code> status</td><td>AGC, or the payload processor while it serves the tenant</td><td>The selection annotation and the handover state.</td><td>Works. The object does not show which controller wrote the status.</td></tr>
+<tr><td>Envoy filter chain of the Gateway</td><td>Istio, Kuadrant, AGC, <code>odh-model-controller</code></td><td>Patch priorities and filter names.</td><td>Checked by none of the four. Described in the <a href="assessment.html#objects-with-more-than-one-writer">assessment</a>.</td></tr>
+<tr><td><code>AIGateway</code></td><td><code>opendatahub-operator</code> writes the spec, AGO the status</td><td>The spec and status split of the API.</td><td>Sound.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>AGC reports nothing for a tenant, and that follows from the split. Its tenant reconciler reconciles <code>MaasTenantConfig</code>, which MaaS owns, and its design states that it <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/reconciler.go#L55-L74">never writes <code>AITenant</code></a> apart from the portal fields. The result of the largest set of objects AGC creates is visible in annotations, logs and two Events.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>What reacts to what</h2>
+<p>A controller reacts to another one through an object the other writes. Most of these reactions are watched. Two rest on a weak signal today, and the two that the 3.7 plan depends on have no reader yet.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: control-plane-reactions -->
+</div>
+<figcaption>The object that carries each change from its writer to the controller that reconciles on it.</figcaption>
+<div class="who">
+<div><h3>Explicit contracts</h3><ul>
+<li>The platform operator and AGO exchange the <code>AIGateway</code> spec, its conditions and a release.</li>
+<li>MaaS reads the route reference in <code>ExternalModel</code> status, a typed field AGC writes.</li>
+</ul></div>
+<div><h3>Weak or missing</h3><ul>
+<li>AGO reads one aggregate from MaaS and treats missing data as healthy.</li>
+<li>MaaS reads that Kuadrant accepted a policy, not that it is enforced.</li>
+<li>KServe has no read of <code>AITenant</code>, and AGC has no read of <code>Proxy</code> or <code>Policy</code> status.</li>
+</ul></div>
+</div>
+</figure>
+<div class="tbl"><table>
+<thead><tr><th>Reader</th><th>Reads</th><th>From</th><th>Starts a reconcile</th><th>Weakness</th></tr></thead>
+<tbody>
+<tr><td><code>opendatahub-operator</code></td><td><code>AIGateway</code> conditions and release</td><td>AGO</td><td>Yes</td><td>The DSC <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/modules_controller_actions.go#L617-L655">mirrors the conditions</a> and never compares the module release.</td></tr>
+<tr><td>AGO</td><td><code>Config/default</code>: <code>Ready</code>, <code>TenantsHealthy</code></td><td><code>maas-controller</code></td><td>Yes</td><td>A missing object, CRD or condition <a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/internal/controller/aigateway/aigateway.go#L571-L653">counts as healthy</a>. AGO watches no tenant kind.</td></tr>
+<tr><td>AGC</td><td><code>MaasTenantConfig</code> annotations</td><td><code>maas-controller</code></td><td>Yes</td><td>The handover protocol. Reversible by design, removed in 3.7.</td></tr>
+<tr><td>AGC</td><td><code>AITenant</code> status</td><td><code>maas-controller</code></td><td>Partly</td><td>The <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/reconciler.go#L149-L171">predicate</a> admits <code>gatewayRef</code> and <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/aitenant.go#L54-L86">deploy readiness</a> only. A change of <code>GatewayClaimed</code> alone is dropped.</td></tr>
+<tr><td><code>maas-controller</code></td><td><code>ExternalModel</code> <code>status.gateways[].httpRouteRef</code></td><td>AGC</td><td>Yes</td><td>A typed contract. Sound.</td></tr>
+<tr><td><code>maas-controller</code></td><td>Route labels and parents of a model</td><td>KServe</td><td>Yes</td><td>A convention. The 3.7 plan removes the parent that MaaS reads.</td></tr>
+<tr><td><code>maas-controller</code></td><td><code>Accepted</code> of each Kuadrant policy</td><td>Kuadrant</td><td>Yes</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L397-L424">Accepted</a> is read, <code>Enforced</code> is not.</td></tr>
+<tr><td><code>maas-api</code></td><td><code>MaaSSubscription</code> status</td><td><code>maas-controller</code></td><td>Informer</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-api/internal/subscription/selector.go#L1404-L1433">Authorizes inference</a> from it, without a generation.</td></tr>
+<tr><td>KServe</td><td><code>AITenant</code> status</td><td>MaaS and AGC</td><td>Planned</td><td>Optional watches are <a href="https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go#L49-L105">registered at start only</a>, and KServe is deployed <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/builtin/handlers.go#L74-L84">one runlevel before</a> AI Gateway.</td></tr>
+<tr><td>AGC</td><td><code>Proxy</code> and <code>Policy</code> status</td><td>Praxis controller</td><td>Planned</td><td>No reader exists. <code>Ready</code> reports the rollout and <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/docs/status-reference.md?plain=1#L247-L285">explicitly not</a> what each proxy loaded.</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<div class="prose"><h2>Status reporting</h2>
+<p>Status exists at three levels, and only the tenant level is aggregated upwards. An administrator who reads the <code>DataScienceCluster</code> sees whether tenants are ready. Whether a model is served, and whether its policy is enforced, has to be read on the model kinds one by one.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: status-reporting -->
+</div>
+<figcaption>Status by level, the reads between levels, and what no status reports.</figcaption>
+<div class="who">
+<div><h3>Upwards</h3><ul>
+<li><code>Config/default</code> reads the <code>Ready</code> condition of each tenant and names at most five tenants in a message.</li>
+<li>AGO builds the <code>AIGateway</code> conditions from that aggregate and from the operand Deployments.</li>
+<li>The platform operator mirrors those conditions into the <code>DataScienceCluster</code>.</li>
+</ul></div>
+<div><h3>Not reported</h3><ul>
+<li>Enforcement: MaaS reads <code>Accepted</code>, and <code>maas-api</code> authorizes from the result.</li>
+<li>Each serving pod: a rollout is checked, not what each pod loaded. External models are the exception, AGC reads the overlay revision from each pod.</li>
+<li>The tenant data plane of AGC, and the models of a tenant as a whole.</li>
+</ul></div>
+</div>
+</figure>
+</section>
+
+<section>
+<div class="prose"><h2>Changes for 3.7</h2>
+<p>The plan keeps the split and moves the request path: MaaS writes the Praxis <code>Policy</code>, AGC the <code>Proxy</code> and one forwarding route, and KServe stops attaching model routes to the tenant Gateway. Each control plane gains work, and the hold is new work in the platform operator. The tiles marked red need a design answer first.</p></div>
+<figure>
+<div class="scroll">
+<!-- figure: control-plane-changes -->
+</div>
+<figcaption>Additions, changes and deletions by control plane. The note in each header says which.</figcaption>
+<div class="who">
+<div><h3>New responsibilities</h3><ul>
+<li>The platform operator holds one module and reports why. It has no such input today.</li>
+<li>AGO runs the tenant checks. It watches no tenant kind today.</li>
+<li>AGC decides the delegation and proves that each proxy serves the policy.</li>
+<li>KServe reads a MaaS kind for the first time.</li>
+</ul></div>
+<div><h3>Contracts to agree first</h3><ul>
+<li>Which fields of <code>AITenant</code> status AGC owns, and how the MaaS writer preserves them.</li>
+<li>Where the delegation is recorded outside status.</li>
+<li>What <code>Ready</code> means on Praxis and what <code>maas-api</code> reads.</li>
+</ul></div>
+</div>
+</figure>
+<div class="tbl"><table>
+<thead><tr><th>Stage</th><th>Owner in the plan</th><th>What says it is done</th><th>Exists today</th></tr></thead>
+<tbody>
+<tr><td>Preflight</td><td><code>opendatahub-operator</code> holds, the check code is undecided</td><td>An eligibility condition and a list of findings</td><td>No. The only input that defers a module is the <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/platformmodules/platformmodule_controller_actions.go#L83-L111">runlevel check</a>.</td></tr>
+<tr><td>Prepare Praxis</td><td><code>maas-controller</code> writes the <code>Policy</code>, AGC the <code>Proxy</code> and the forwarding route</td><td>Tenant conditions written by AGC, proof from each proxy pod</td><td>Draft <a href="https://github.com/opendatahub-io/ai-gateway-controller/pull/312">AGC 312</a> creates a placeholder <code>Proxy</code>. No tenant status.</td></tr>
+<tr><td>Delegate routing</td><td>AGC decides, KServe acts</td><td><code>status.dataPlane.mode: Praxis</code> with a current Gateway claim</td><td>No field, no writer, no reader.</td></tr>
+<tr><td>Switch and drain</td><td>KServe detaches parents, Envoy drains</td><td>No route but the forwarding route has the tenant Gateway as parent</td><td>No. KServe <a href="https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/router.go#L641-L653">does not detect a removed parent</a>.</td></tr>
+<tr><td>Verify completion</td><td>AGC</td><td>A second fact that detachment was verified</td><td>No. The proposed API has one value, set before detachment.</td></tr>
+<tr><td>Cleanup</td><td>Each controller deletes the 3.6 objects it owns</td><td>Leftovers reported per tenant</td><td>Ownership checks exist. AGC <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/reconciler.go#L1713-L1728">stops at the first error</a>.</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<div class="prose"><h2>Gaps</h2>
+<p>Gaps one to three have one cause: the signal that authorizes an irreversible step lives in a status that has two writers and no memory. Four and five follow from removing the Kuadrant logic in one release. Seven is the hold.</p></div>
+<div class="tbl criteria"><table>
+<thead><tr><th></th><th>Gap</th><th>Applies to</th><th>Smallest change</th><th>Basis</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>The delegation decision is stored only in status.</strong> <code>status.dataPlane.mode</code> records a decision. The <code>Proxy</code> and the forwarding route exist before it, so nothing on the cluster lets a controller recompute it. An absent value has to mean both "held on 3.6" and "delegated, status lost". After a restore or an overwritten write, KServe would attach model routes again after the 3.6 policies are gone.</td><td>3.7 plan</td><td>AGC records the decision on an object it owns and that a restore returns, such as a label on the forwarding <code>HTTPRoute</code>. The status field becomes a projection of that record, with an explicit value for "not delegated".</td><td>Three reviews agree. <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/api/maas/v1alpha1/aitenant_types.go#L168-L194">Type read</a>, consequence inferred.</td></tr>
+<tr><td>2</td><td><strong>The MaaS status writer removes fields it does not name.</strong> <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/aitenant_controller.go#L2163-L2191"><code>updateAITenantStatus</code></a> assigns the whole status and restores <code>consumerPortal</code> and foreign conditions. AGO applies both operands in <a href="https://github.com/opendatahub-io/ai-gateway-operator/blob/75c03df51b2c2612c52595affd9e7fe1d3560043/internal/controller/aigateway/aigateway_controller.go#L257-L260">one action</a>, so a 3.6 <code>maas-controller</code> can still hold its lease while AGC 3.7 writes the mode, and each of its writes would drop it.</td><td>3.7 plan, mechanism in code today</td><td>Start from the live read and copy only MaaS-owned fields onto it. Mark <code>conditions</code> as a map list. Add a transition rule that keeps <code>Praxis</code> one-way. AGC writes only when a condition that only a 3.7 MaaS writes is current.</td><td>Read in code, reread by us. The rollout sequence is inferred.</td></tr>
+<tr><td>3</td><td><strong>The KServe trigger joins two facts that share no version.</strong> <code>GatewayClaimed</code> carries the tenant generation. The mode carries neither a generation nor a Gateway. After a tenant moves to another Gateway both can be true about different Gateways, and KServe would detach routes before a forwarding route exists. AGC gates on <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/aitenant.go#L54-L86"><code>Ready</code></a>, KServe on the claim.</td><td>3.7 plan</td><td><code>status.dataPlane</code> carries <code>observedGeneration</code> and the namespace, name and UID of the Gateway. The writer of the mode uses the predicate KServe uses.</td><td>Read in code, consequence inferred.</td></tr>
+<tr><td>4</td><td><strong>The 3.6 request path has no reconciler before delegation.</strong> The plan keeps the 3.6 routes serving until every tenant passes readiness and removes the Kuadrant writers from the 3.7 controllers. In that period a lowered limit or a revoked group does not reach the path that serves requests, and one tenant that cannot finish preparation keeps the whole cluster there.</td><td>3.7 plan</td><td>Keep the 3.6 writers active per tenant until that tenant is delegated and delete the code one release later. Otherwise report such edits as not enforced, set a deadline with an alert and document the manual action.</td><td>Inferred from the decision. No 3.7 code exists.</td></tr>
+<tr><td>5</td><td><strong>No controller owns the default deny on the tenant Gateway after cleanup.</strong> In 3.6 <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/deployment/base/maas-controller/policies/gateway-default-deny.yaml#L28-L50"><code>gateway-default-deny</code></a> and the Gateway <code>AuthPolicy</code> cover every route. After cleanup enforcement exists only behind the forwarding route. Any other route on the Gateway, from KServe after a lost status or from a user, would reach a model without identity or quota.</td><td>3.7 plan</td><td><code>maas-controller</code> keeps one static Gateway-level deny policy, and the forwarding and portal routes carry their own policy.</td><td>Inferred. That such a route is served unauthenticated was not run.</td></tr>
+<tr><td>6</td><td><strong>No step of the removal is reported as complete.</strong> Three controllers delete 3.6 objects. Each can prove that it owns what it deletes. None can prove that the step before it finished, because KServe has read-only access and reports nothing, and the mode is set before detachment.</td><td>3.7 plan</td><td>Each deleting controller lists the routes on the tenant Gateway immediately before its delete. AGC publishes a second fact, "detachment verified", and the Gateway policy goes last.</td><td>Read in code for the ownership checks, the sequence is inferred.</td></tr>
+<tr><td>7</td><td><strong>The hold has no decider and no place to report.</strong> The platform operator has <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/platformmodules/platformmodule_controller_actions.go#L83-L111">no input that holds one module</a> and no read access to tenant kinds. The AI Gateway module is <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/types.go#L328-L339">configured from the DSC</a>, not the DSCI. While held only 3.6 pods run, and they cannot run 3.7 checks or write a 3.7 status schema. The DSCI would <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/dscinitialization/dscinitialization_controller.go#L192-L204">report release 3.7</a>.</td><td>3.7 plan</td><td>The module tracker controller runs the 3.7 AGO image as a check-only Job and reads the result. Findings and an eligibility condition go on <code>PlatformModule/aigateway</code>, with a "held" reason mirrored to <code>Platform</code>, DSCI and DSC. Missing or unknown means held.</td><td>Read in code, reread by us.</td></tr>
+<tr><td>8</td><td><strong>KServe cannot act on the signal reliably.</strong> Optional watches are <a href="https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/controller_setup_odh.go#L49-L105">registered at start</a>, so on a fresh install or when AI Gateway is enabled later KServe has no informer for <code>AITenant</code>. Route parents are compared with <a href="https://github.com/opendatahub-io/kserve/blob/671e867f8f399c40dfc2ea1219036ba32b5f8103/pkg/controller/v1alpha2/llmisvc/router.go#L641-L653"><code>DeepDerivative</code></a>, so a removed parent is not a change.</td><td>3.7 plan, mechanism in code today</td><td>A watch that does not depend on the CRD at start. An exact comparison of managed parents and a delete path for a route with no parent left.</td><td>Read in code, reread by us.</td></tr>
+<tr><td>9</td><td><strong><code>Ready</code> means accepted, and <code>maas-api</code> authorizes from it.</strong> <code>MaaSSubscription</code> is active when its limits are <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L397-L424">accepted</a>, and <code>MaaSAuthPolicy</code> stays active after enforcement is lost. The Praxis conditions prove publication and rollout, so mapping them onto <code>Ready</code> would carry the gap into 3.7.</td><td>Today</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/pull/2010">MaaS 2010</a> for access. Condition types that name what was observed, with enforcement <code>Unknown</code> until each proxy reports.</td><td>Read in code.</td></tr>
+<tr><td>10</td><td><strong>AGC cleanup can leave a fail-closed filter without a server.</strong> The cleanup deletes <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/reconciler.go#L1739-L1775">workloads before filters</a> and <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/tenant/reconciler.go#L1713-L1728">stops at the first error</a>. In 3.7 it runs for every tenant in the same period.</td><td>Today, larger in 3.7</td><td>Delete the filters first, continue past an error and report leftovers per tenant.</td><td>Read in code, reread by us.</td></tr>
+</tbody></table></div>
+<div class="prose"><p>The API review proposes one further step for the first three gaps: <code>maas-controller</code> writes <code>status.dataPlane</code> in the same update as <code>GatewayClaimed</code>, copying the record from AGC's route. Every 3.7 status write would then carry an explicit mode, and gap three would not arise. This changes the writer named in the decision, so it is listed here as an open choice.</p></div>
+</section>
+
+<section>
+<div class="prose"><h2>Risks</h2>
+<p>These work as designed and fail under a condition the plan can meet.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Risk</th><th>Detail</th><th>Basis</th></tr></thead>
+<tbody>
+<tr><td>The cleanup of 3.6 operator objects cannot tell modules apart</td><td>The one-time migration <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/modules_controller_actions_legacy.go#L64-L130">deletes every 3.6 object of 18 kinds</a> once <a href="https://github.com/opendatahub-io/opendatahub-operator/blob/fb533adf79cc3fc775a92497c1a471780e72e51a/internal/controller/modules/modules_controller_actions_legacy_gate.go#L18-L55">every tracker reports 3.7</a>. Under a hold it waits, which is safe. A hold that lets the held module count as done would delete the 3.6 <code>ai-gateway-operator</code>.</td><td>Read in code, reread by us</td></tr>
+<tr><td>Nothing bounds a hold</td><td>Without OLM <code>Upgradeable</code> the next minor can be installed on a held cluster, and the 3.6 cleanup is marked for removal once upgrades from 3.6 end.</td><td>Read in code, consequence inferred</td></tr>
+<tr><td>The proxy image is not in the related image chain</td><td>The Praxis controller reads <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/aigateway/image.go#L17-L31"><code>RELATED_IMAGE_PRAXIS</code></a> and falls back to a public registry. The platform operator does not pass it. A disconnected cluster would not finish preparation.</td><td>Read in code</td></tr>
+<tr><td>Handover annotations are an API without a schema</td><td>Names and values are defined in both repositories, and an unrecognized value selects Praxis. The 3.7 plan deletes the protocol. No new signal between controllers should go into an annotation on the other controller's object.</td><td>Read in code</td></tr>
+<tr><td>Aggregates are read without a generation and open on missing data</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/self_deployment_controller.go#L1324-L1392"><code>TenantsHealthy</code></a> reads tenant <code>Ready</code> without a generation and names tenants only in a message. Acceptable for health, wrong as an upgrade gate.</td><td>Read in code</td></tr>
+<tr><td>AGC tests against a copy of the MaaS CRD</td><td>The copy lacks <code>consumerPortal</code>, the field AGC writes. With a mismatch in the pinned pair the API server would accept a mode write and store nothing.</td><td>From the API review, not reread by us</td></tr>
+<tr><td><code>maas-controller</code> reads the parent KServe removes</td><td>Model readiness and the tenant of a model without a tenant reference come from the route parent. The replacement has to run before the first mode write.</td><td>From the controller review, not reread by us</td></tr>
+<tr><td>The stages can be followed in logs only</td><td>AGC has no tenant status, and none of the three controllers that execute the switch registers a metric of its own.</td><td>Read in code</td></tr>
+<tr><td>A restore brings back tenants that never passed the checks</td><td>Preflight runs before the module rollout. The recheck in AGC before each mode write is the only gate for a restored tenant.</td><td>Inferred</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<div class="prose"><h2>Sound parts of the design</h2>
+<p>The criticism above does not apply to these, and the fixes build on them.</p></div>
+<div class="tbl"><table>
+<thead><tr><th>Property</th><th>Why it holds</th></tr></thead>
+<tbody>
+<tr><td>One writer per object</td><td>Every generated object has one controller that writes its spec. The exceptions are status and metadata of two tenant kinds, and both are documented.</td></tr>
+<tr><td>The platform operator and AGO have an explicit contract</td><td><code>AIGateway</code> spec and status, a release echo and a tracker per module. The platform operator compares generations.</td></tr>
+<tr><td>KServe does not depend on MaaS or AGC today</td><td>It watches none of their kinds. The 3.7 plan adds the first dependency, and it is read-only.</td></tr>
+<tr><td>Deletes prove ownership</td><td>MaaS and AGC delete by derived name, label, field manager and a UID or resourceVersion precondition.</td></tr>
+<tr><td>The pattern for a second status writer exists</td><td>AGC's portal writer <a href="https://github.com/opendatahub-io/ai-gateway-controller/blob/59c8aa03ab306f0bd3882700669d3d02fbb2dff4/pkg/consumerportal/portalstatus.go#L90-L129">checks UID and generation and patches under a lock</a>. The same pattern fits tenant conditions.</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<div class="prose"><h2>Not verified</h2>
+<ul>
+<li>Nothing was run. No 3.7 code exists for the Praxis <code>Policy</code> writer, the forwarding route, the mode write, the hold or the KServe read, in any repository or open pull request we found.</li>
+<li>That a route on the tenant Gateway without a policy is served unauthenticated after cleanup.</li>
+<li>That the 3.6 MaaS branch has no <code>GatewayClaimed</code> condition, which the API review reports for the downstream branch.</li>
+<li>How a restore tool treats status on these kinds.</li>
+<li>Whether the 3.6 AGO service account can read everything a check-only run needs.</li>
+</ul></div>
+</section>
+
+</div>

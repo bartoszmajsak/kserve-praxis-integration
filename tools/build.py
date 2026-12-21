@@ -33,6 +33,7 @@ from errors import BuildError, require
 from layout import FlowFig
 from figures import FIGURES
 import migration_figures  # register the migration diagrams
+import ownership_figures  # register the control plane diagrams
 
 ROOT = Path(__file__).resolve().parent.parent
 GENERATED = ("docs", "site", "build/artifact")
@@ -78,6 +79,7 @@ PAGES = (
     Page("features", "Settings and limitations across KServe, MaaS and AGC.", ANALYSIS),
     Page("code-map", "Repository entry points and call sequences at the revisions reviewed.", ANALYSIS),
     Page("assessment", "Shared ownership, implicit dependencies and possible improvements.", ANALYSIS),
+    Page("control-planes", "Which operator and controller owns each object and status, what reacts to what, and what 3.7 changes.", ANALYSIS),
     Page("acceptance", "Preflight blockers, version compatibility, upgrade and recovery on Praxis.", TESTING),
     Page("cutover", "Measured stream completion, policy reloads, counter changes and test limitations.", TESTING),
     Page("testing", "Historical audit of MaaS test scenarios and gaps in the end-to-end suites.", TESTING),

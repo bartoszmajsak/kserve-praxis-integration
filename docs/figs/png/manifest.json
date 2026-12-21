@@ -1,5 +1,8 @@
 {
   "bindings": "9548f66a66cffc4fa19b8f93d87e78e15c74f19a5ea166d2516b25068e63cbac",
+  "control-plane-changes": "fa9bacd41b7632c06e0811af285574dfdc823f177187f0f4f7e97979110ebbe8",
+  "control-plane-owners": "096cabb5d906bcd5470b40c60eae861c40b4c450d5183635d85534f9e01ae0d3",
+  "control-plane-reactions": "2ebe8157035641784e2d5ccbed74d9c2f91c6de577b479313d9ef466e42241c2",
   "drain": "8f1de73b48712998a5873c20f4ede91526adfe4a35167103b5b95c96e21a661e",
   "external-control-plane": "462786d2556fb5a7248145fcba53eada95f153af116071249f0d2531f4dc0e7c",
   "external-request-path": "8aeca3d73bcfd7ab3977187906839b033f9cb2e26568ed5882d66ec805cd1b23",
@@ -25,6 +28,7 @@
   "same-listener": "6121a1ce4e5db7a7e9f25b12631129fa8aff0f78f4d81ca5ee40fd19979b78df",
   "scopes": "079f35a639b67a188ade71bccada9e5a07ab98154503d2394e96ee7584ef5b16",
   "standalone": "4df77b0901e77faaea2e5dfe0b3ec442821c22b9410d1efd4cd772f84354152d",
+  "status-reporting": "793a7e923b6f31abbdea40f0d5fdfd5874f9ca51fe89081e74ff46dcf658387f",
   "stream-completion": "5b17e8ae23aa8944689e7c4b61a9ac3ceb812da1d8580d83a915dc28861799b1",
   "tenant-handoff": "0f8dc329a32dde3972c6a1f3facde856d25253ecd2a24c2a4310115cd1a3faae",
   "upgrade-preflight": "d958765db487af8568c12f973e784800b89a6f3d9f9f18f9ff99ab92ce3b4a76"

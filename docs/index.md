@@ -140,6 +140,7 @@ One ineligible tenant keeps MaaS and AI Gateway on 3.6. When all tenants qualify
 - [Features](features.md)
 - [Code map](code-map.md)
 - [Assessment](assessment.md)
+- [Control planes](control-planes.md)
 
 ### Testing
 
