@@ -128,6 +128,7 @@ One ineligible tenant keeps MaaS and AI Gateway on 3.6. When all tenants qualify
 - [Flows](flows.md)
 - [Procedure](migration.md)
 - [External models](external-models.md)
+- [External models work plan](external-models-plan.md)
 - [Migration doc edition](migration-edition.md)
 
 ### Analysis

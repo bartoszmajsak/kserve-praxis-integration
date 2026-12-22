@@ -26,21 +26,22 @@ The RHOAI Operator checks every tenant. The AI Gateway Operator deploys both `ma
 | Finding | Who acts | Required response |
 |---|---|---|
 | Unqualified deployment | Release engineering and QE | Report the missing capability or unverified build. Keep MaaS and AI Gateway on 3.6. An admin cannot correct a missing product feature by editing a tenant. |
-| Custom `EnvoyFilter` on a tenant Gateway | Gateway administrator | Resolve the dependency and remove the named custom filter before retrying. Leave platform filters in place. |
+| Custom or locally modified `EnvoyFilter` on a tenant Gateway | Gateway administrator | Remove the custom filter or restore the modified platform filter to the configuration the 3.6 controller generates for this tenant. Leave unchanged platform filters in place. |
 | Planned [usage reset](#when-balances-cannot-transfer) | RHOAI Operator | Warn admins during preflight. Identify affected subscriptions and explain that resetting usage can increase the remaining allowance until the current window expires. |
 
 ### Candidate checks
 
-These findings come from a review of controller code and the 3.6 guidance. They still need validation on an upgrade. Administrators may need to confirm dependencies outside the cluster, such as dashboard queries.
+These findings come from a review of controller code and the 3.6 guidance. They still need validation on an upgrade.
 
 | Finding under review | Why it matters | How it can be detected |
 |---|---|---|
-| Generated resources marked `opendatahub.io/managed=false` | They may contain local changes that the new controllers cannot reproduce. | An annotation scan. The tenant Gateway and `payload-processing-plugins` carry the annotation by design. |
+| Custom or locally modified Kuadrant `AuthPolicy`, `TokenRateLimitPolicy` or `RateLimitPolicy` | Rules defined only in Kuadrant may be missing from the Praxis policy generated from MaaS resources. | Review policies targeting the tenant Gateway or its inference routes, including policies without a management annotation. Compare their rules with the access and limits configured in MaaS. |
+| Resources marked `opendatahub.io/managed=false` | The controller may have skipped updates to a filter or policy. Some resources, such as the `payload-processing-plugins` ConfigMap, carry this annotation by default. | Compare the live configuration with what the 3.6 controller generates for the tenant. |
 | `payload-processing-type: ipp` on a `MaasTenantConfig` | The tenant may rely on a legacy processor feature that Praxis handles differently. | The annotation on `MaasTenantConfig`. |
-| Dashboards using subscription labels | Queries may lose [per-subscription metrics](policy-parity.md#usage-metrics-and-logs) when the 3.6 telemetry configuration is removed. | Outside the cluster. An administrator has to confirm it. |
+| Dashboards and alerts that use the Prometheus `subscription` label | Queries for [token usage or Gateway latency by subscription](policy-parity.md#usage-metrics-and-logs) may return no data. The default MaaS and Portal dashboards use Loki usage logs. | Check `Config.spec.usageMetricsDashboard` for the optional legacy dashboard. Review custom PromQL queries in the cluster. Administrators can identify external dashboards and alerts. |
 | Restrictive `NetworkPolicy` | A rule that admits the Gateway may exclude the tenant proxy. The upgrade may need an administrator to change the policy. | A heuristic over the policies that select model and `maas-api` pods. |
 | Manually installed `batch-auth` and `batch-ratelimit` policies | These policies from the 3.6 Batch guide may still apply to Gateway traffic. Batch stays on its existing path. | By name. The 3.6 Batch path still needs them, so they cannot be removed before the upgrade. |
-| External provider on a cluster with a cluster-wide proxy | Praxis cannot connect to a provider [through an HTTP proxy](external-models.md#egress-and-the-cluster-wide-proxy). | The status of `proxies.config.openshift.io/cluster` and the `ExternalProvider` endpoints. A transparent proxy is not visible there. |
+| External provider on a cluster with a cluster-wide proxy | Praxis cannot connect to a provider [through an HTTP proxy](external-models-plan.md#egress-and-the-cluster-wide-proxy). | The status of `proxies.config.openshift.io/cluster` and the `ExternalProvider` endpoints. A transparent proxy is not visible there. |
 
 ### Changes during preflight
 

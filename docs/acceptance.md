@@ -47,7 +47,7 @@ Keep requests running across the [upgrade boundary](migration.md#upgrade-boundar
 
 | Exercise | Pass criterion |
 |---|---|
-| Blocked preflight | Apply a custom `EnvoyFilter` to one tenant Gateway and leave another tenant unverified. The Operator reports both blockers and remedies, identifies the custom filter and excludes platform filters. Every tenant continues serving on 3.6 with its existing allowance. |
+| Blocked preflight | Apply a custom `EnvoyFilter` to one tenant Gateway and leave another tenant unverified. Repeat with a locally modified platform filter. The Operator reports both blockers and remedies in each run and excludes unchanged platform filters. All tenants retain their existing allowances on 3.6. |
 | Independent upgrade | Run KServe 3.7 with MaaS and AI Gateway 3.6. Restart the Operator and controllers. Verify that publications and direct routes still reconcile on 3.6 and pool acceptance remains required. Confirm that the Operator keeps both controllers on 3.6 and reports a hold even when `dataPlane` is absent. |
 | Concurrent changes | After the final scan, attempt to add a tenant and change another tenant’s subscription. Delay watch events and restart the Operator. Each change must be rechecked before upgrade start or refused. Revocations still take effect immediately. |
 | Automatic start | Correct the last blocker. Once the updated inventory qualifies, the upgrade starts automatically without a tenant opt-in. |

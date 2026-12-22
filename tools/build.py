@@ -71,6 +71,7 @@ PAGES = (
     Page("flows", "Model and API requests, controller reconciliation, watches and recovery.", MIGRATION),
     Page("migration", "Preflight, listener drain, quota transfer and recovery for operators.", MIGRATION),
     Page("external-models", "Provider routing, credentials, admission and checks for mixed tenants.", MIGRATION),
+    Page("external-models-plan", "Work per owner, egress analysis and unverified points for external models.", MIGRATION),
     Page("context", "Why standalone Praxis, how the request path changes and what the Gateway API Inference Extension still provides.", ANALYSIS),
     Page("policy-parity", "What PPE supports, what Praxis still needs and how MaaS verifies access and token balances.", ANALYSIS),
     Page("modes", "How Gateway API, Envoy external processing and standalone Praxis route requests.", ANALYSIS),

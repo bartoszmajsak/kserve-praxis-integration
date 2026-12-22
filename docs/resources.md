@@ -61,7 +61,7 @@ What odh-model-controller and MaaS write around a KServe model on a tenant Gatew
 
 ## An external model
 
-For an external model the roles are reversed: AGC writes the route and MaaS reads the result from status. The objects and the request path are described in [External models](external-models.md). What follows is the part MaaS depends on.
+For an external model the roles are reversed: AGC writes the route and MaaS reads the result from status. What follows is the 3.6 arrangement: the part MaaS depends on, then the objects and the request steps. [External models](external-models.md) describes the path with standalone Praxis.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="figs/resources-external-status-dark.svg"><img src="figs/resources-external-status.svg" alt="Objects of an external model by namespace, with the status AGC writes and MaaS reads"></picture>
 
@@ -74,6 +74,37 @@ The objects of an external model by namespace. AGC writes the route next to the 
 - AGC then writes the phase, the route and `Ready` on the `ExternalModel`, with one entry per Gateway ([`attachment.go:736-744`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/controller/attachment.go#L736-L744)).
 - maas-controller looks the model up in the `inference.opendatahub.io` group first and in its own deprecated kind second ([`providers_external.go:77`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L77)). It copies the route into the `MaaSModelRef` and attaches the same `TokenRateLimitPolicy` as for a KServe model, in the namespace of the route. A model attached to several Gateways needs `spec.tenantRef` on the `MaaSModelRef` ([`providers_external.go:327-350`](https://github.com/opendatahub-io/models-as-a-service/blob/781174786ecd6a981c8ba71ac1f9b737fee11a6c/maas-controller/pkg/controller/maas/providers_external.go#L327-L350)).
 - AGC renders an API key as a bearer token or as a header and rejects the types `sigv4` and `oauth2` ([`envelope.go:511-524`](https://github.com/opendatahub-io/ai-gateway-controller/blob/90795f9baf65f84426e0da296702512ebe633984/pkg/envelope/envelope.go#L511-L524)). It mounts the Secret into the Praxis server and does not read it.
+
+### Objects of an external model
+
+An external model is a model at a provider outside the cluster, such as OpenAI or Anthropic. The objects and the request steps that follow were read in AGC at [`02aa443`](https://github.com/opendatahub-io/ai-gateway-controller/commit/02aa4430a07c484a76f5dbcb338ebd726fa48863) and in the MaaS repository at [`e0afdbc`](https://github.com/opendatahub-io/models-as-a-service/commit/e0afdbc2fba21070ec56e67a340f221bc448e3be).
+
+- `ExternalProvider` and `ExternalModel` are in the group `inference.opendatahub.io/v1alpha1`. Their Go types are in AGC.
+- An `ExternalProvider` holds the provider type, its hostname and a reference to the credential Secret. An `ExternalModel` holds the model name that clients use and one or more provider references, each with a target model, an API format and a weight.
+- AGC reconciles both kinds ["into the tenant-local ExtProc overlay, credential projections, and Envoy-owned provider transport"](https://github.com/opendatahub-io/ai-gateway-controller/blob/02aa4430a07c484a76f5dbcb338ebd726fa48863/DESIGN.md?plain=1#L21-L23).
+
+Each object that the two controllers write has one purpose on the request path.
+
+| Object | Why it exists |
+|---|---|
+| HTTPRoute `external-model-<model>` | It carries the provider selection back to Envoy through a header match, and it is the target of the token limit that maas-controller writes. |
+| `ExternalName` Service | It gives the HTTPRoute a backend for the provider. |
+| `ServiceEntry` | It lets Envoy resolve and reach the host of the provider. |
+| `DestinationRule` | It originates TLS to the provider, with SNI and an optional CA. |
+| Two `EnvoyFilter` objects | They insert the two `ext_proc` filters around the Kuadrant filter and enable them per route. |
+| `AuthPolicy` and `TokenRateLimitPolicy` | The `TokenRateLimitPolicy` attaches to the HTTPRoute of the model, and the `AuthPolicy` to the Gateway. |
+
+### Request steps of an external model
+
+A request passes five steps in the Gateway. The provider is selected at random or by weight. The Praxis servers never connect to the provider: they select it, and Envoy forwards the request.
+
+| Step | Where | What happens |
+|---|---|---|
+| 1 | Gateway, before Kuadrant | A Praxis `ext_proc` server reads the model name from the request body into the header `X-Gateway-Model-Name`. |
+| 2 | Gateway, Kuadrant | Authorino enforces the `AuthPolicy` of the Gateway, and Limitador enforces the `TokenRateLimitPolicy` that maas-controller wrote on the HTTPRoute of the model. |
+| 3 | Gateway, after Kuadrant | A second Praxis `ext_proc` server, one Deployment per tenant, runs `intelligent_route`, the translation filters when translation is enabled, and `credential_inject`. It selects the provider from the `routing-overlay` ConfigMap and reads the credential from a Secret that the kubelet mounts into the Pod. [An external model is attached](#an-external-model-is-attached) counts it as the third Praxis server. |
+| 4 | Gateway, Envoy | The filter sets the header `X-AI-Routing-Candidate`, and Envoy selects the route again. A rule of the HTTPRoute `external-model-<model>` matches the header and points at the `ExternalName` Service for the provider. |
+| 5 | Gateway, Envoy | Envoy opens the TLS connection to the provider. The `ServiceEntry` makes the host reachable, and the `DestinationRule` sets the TLS mode, the SNI and an optional CA. |
 
 ## What reacts to what
 

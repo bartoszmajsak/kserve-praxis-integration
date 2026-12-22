@@ -63,6 +63,67 @@
 
 <section>
   <div class="prose">
+    <h2>Granularity of limits and policy objects</h2>
+    <p>The limit has the same granularity before and after the upgrade: a token budget for one subscription on one model, in a time window. The object that carries it differs. On 3.6 MaaS writes one <code>TokenRateLimitPolicy</code> per model. With Praxis the limits of all models of a tenant are entries in one document, in one <code>Policy</code>. MaaS at <code>4e7bcfe</code> has no code that writes a <code>Policy</code>, so the right column describes the <code>Policy</code> API of the Praxis Gateway Controller at <code>500718e</code> and the ownership described above.</p>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Aspect</th><th><code>TokenRateLimitPolicy</code> on 3.6</th><th>Praxis <code>Policy</code></th></tr></thead>
+    <tbody>
+      <tr><td>Number of objects</td><td>One per model, <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L763">named <code>maas-trlp-&lt;model&gt;</code></a>, in the namespace of the route.</td><td>One per tenant. The object holds <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/api/praxis/v1alpha1/policy_types.go#L25-L29">one document as a YAML string</a>.</td></tr>
+      <tr><td>Target</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L916-L921">The HTTPRoute of the model</a>.</td><td>None. A filter chain of the tenant <code>Proxy</code> references the <code>Policy</code>.</td></tr>
+      <tr><td>Where a model appears</td><td>The object stands for the model.</td><td><a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/examples/ollama-model-routing/policy.yaml#L45-L52">An entry under <code>routes</code></a> in the document.</td></tr>
+      <tr><td>Where a subscription appears</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L869-L875">One limit per distinct rate</a> among the subscriptions of the model, and <a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L210-L222">one shared limit</a> for the unlimited ones.</td><td>A limit in the <code>ratelimit/limitador</code> plugin of the document, with conditions on the model and the identity and a counter key. The policy engine <a href="https://github.com/praxis-proxy/policy/blob/08fc5d3858060bd050ce99babcf3283fd0cfec13/docs/content/guides/rate-limiting.md#L171-L205">counts tokens</a> when the plugin sets <code>unit: tokens</code>, behind the build feature <code>experimental-ratelimit</code>. The <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/docs/design/api-v1alpha1.md#L415-L444">Praxis design</a> for a <code>Model</code> API with token budgets is marked as speculative (<a href="https://github.com/praxis-proxy/policy/issues/308">policy#308</a>), and no <code>Model</code> type exists at the reviewed revision.</td></tr>
+      <tr><td>Lifetime</td><td><a href="https://github.com/opendatahub-io/models-as-a-service/blob/4e7bcfe4e3d34e71e26b3b2ece3ea7512b2837d7/maas-controller/pkg/controller/maas/maassubscription_controller.go#L911">Owned by the route</a> and deleted with it. Limitador can then delete the counters.</td><td>Independent of any route. MaaS has to remove an entry when the publication or the subscription is deleted.</td></tr>
+      <tr><td>Effect of a change</td><td>Kuadrant copies every limit into the Wasm configuration of the Gateway.</td><td>The controller <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/praxis/proxy_controller.go#L1133-L1139">updates the mounted document in place</a> and the proxy reloads it, while the mount layout is unchanged.</td></tr>
+      <tr><td>Status</td><td>One status per policy, so one per model.</td><td><a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/api/praxis/v1alpha1/policy_types.go#L138-L154">One <code>Accepted</code> condition</a> for the whole document.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose"><ul>
+    <li>Every change to a subscription or a publication of the tenant rewrites the same document. <code>maas-controller</code> stays its only writer.</li>
+    <li>The document is accepted or rejected as a whole, so a status per model needs another source. What the proxy enforces while a new document is rejected was not checked.</li>
+    <li>Whether several <code>Policy</code> objects in one filter chain could divide the document by model was not checked.</li>
+  </ul></div>
+  <div class="prose">
+    <h3>Size limit of the tenant configuration</h3>
+    <p>On RHOAI 3.5 the Wasm configuration of a Gateway could grow past the size limit of etcd, because Kuadrant <a href="https://github.com/Kuadrant/kuadrant-operator/blob/v1.5.3/internal/wasm/utils.go#L268-L340">copies every limit</a> into it once for each route match, listener and hostname. The Praxis Gateway Controller has no such multiplier: it <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/praxis/proxy_config_test.go#L1621-L1624">stores each document once</a> for a proxy. <strong>It has a hard limit instead.</strong> The rendered proxy configuration and the sum of all policy documents of a proxy <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/praxis/configmap_size.go#L15-L30">must each fit in 1 MiB</a>, the limit of a ConfigMap.</p>
+    <ul>
+      <li>Over the limit the controller <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/praxis/proxy_controller.go#L244-L252">publishes neither ConfigMap</a> and <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/pkg/controller/praxis/configmap_size.go#L32-L48">sets <code>Programmed</code> to false</a> with the reason <code>ConfigMapSizeLimitExceeded</code>. The proxy keeps the last configuration that fit.</li>
+      <li>From then on no change for that tenant takes effect: a new model, a new subscription, a changed limit or a revoked one.</li>
+      <li>A request for a model that the running configuration does not know is denied. We ran the Praxis AI runtime <a href="https://github.com/praxis-proxy/ai/releases/tag/v0.15.1">0.15.1</a>, the latest release, on a configuration that the controller rendered for one model. A request for another model returned HTTP 403 with the code <code>llm.no_route</code> from the policy filter, which <a href="https://github.com/praxis-proxy/gateway-controller/blob/500718ebf0b44a7f7a08218de9b3289714e4838e/api/praxis/v1alpha1/policy_types.go#L115-L118">denies a model without a policy route</a>. With a wildcard route in the document it returned HTTP 404 from <code>intelligent_route</code>. Without a key both returned HTTP 401.</li>
+      <li>A revoked grant or a lowered limit stays in force, because the earlier document keeps running. This follows from the first point and was not run, and neither was the controller rejecting an update on a cluster.</li>
+      <li>Both ConfigMaps grow with the tenant. The proxy configuration gains an upstream cluster and a routing entry for each model, and the document gains an entry for each model and a rule for each subscription on it.</li>
+      <li>The growth depends on how <code>maas-controller</code> writes the rules. One rule for each pair of subscription and model is the shape MaaS wrote on 3.5, and it grows with every subscription. Grouping subscriptions by rate, as <a href="https://github.com/opendatahub-io/models-as-a-service/pull/1537">MaaS #1537</a> did for the <code>TokenRateLimitPolicy</code>, makes it grow with the number of distinct rates.</li>
+      <li>Dividing the document over several <code>Policy</code> objects does not help, because the limit applies to their sum.</li>
+      <li>MaaS has to report the failed <code>Proxy</code> condition on the tenant.</li>
+    </ul>
+    <h3>Measured headroom</h3>
+    <p>We ran the render and the size check of the Praxis Gateway Controller at <code>500718e</code> over generated tenants with 1 to 2,000 models and 1 to 20 subscriptions on each model. The documents follow the <a href="https://github.com/praxis-proxy/policy/blob/08fc5d3858060bd050ce99babcf3283fd0cfec13/docs/content/guides/rate-limiting.md">rate limiting guide</a> of the policy engine at <code>08fc5d3</code>. The engine did not load them, so the numbers are sizes only.</p>
+    <ul>
+      <li>The proxy configuration takes 460 bytes for each model, with one upstream cluster and one routing entry. It reaches the limit at 2,278 models.</li>
+      <li>The document takes 258 bytes for each model, for its route and its authorization rule. What each subscription adds depends on how the limits are written.</li>
+    </ul>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>How the limits are written</th><th>Bytes for each subscription on a model</th><th>Models at 5 subscriptions each</th><th>Models at 10</th><th>Models at 20</th></tr></thead>
+    <tbody>
+      <tr><td>One limit for each subscription and model</td><td>245</td><td>707</td><td>387</td><td>203</td></tr>
+      <tr><td>One limit for each model and rate, as MaaS #1537 groups a <code>TokenRateLimitPolicy</code></td><td>62, and about 170 for each limit</td><td>971</td><td>819</td><td>624</td></tr>
+      <tr><td>One limit for each rate of the tenant, with the pairs listed by name</td><td>69</td><td>1,736</td><td>1,104</td><td>639</td></tr>
+      <tr><td>One limit for each rate of the tenant, with the pairs listed by a 16-character ID</td><td>19</td><td>2,278, limited by the proxy configuration</td><td>2,278, limited by the proxy configuration</td><td>1,641</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose">
+    <ul>
+      <li>Written as one limit for each pair, a tenant reaches the limit at about 4,000 pairs of subscription and model. Listing the pairs by a short ID under one limit for each rate raises that to about 32,000.</li>
+      <li>The generated names are 28 characters for a model and 37 for a subscription key. Each model has three groups in its authorization rule, and the tenant has three distinct rates. Longer names and more groups lower the numbers.</li>
+      <li>The tenants have KServe models only. External providers, guardrails and translation filters add to the proxy configuration and were not generated.</li>
+      <li>Not tested: whether the policy engine accepts a condition that lists thousands of pairs, what it costs for each request, and how Praxis loads a configuration of this size.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
     <h2>Token accounting</h2>
     <p>PPE embeds the Limitador library. Before inference, Praxis <a href="https://github.com/praxis-proxy/praxis/blob/421b9f57453cf0d8bb7a1b2c721640c41d76f21e/crates/filter/src/builtins/http/security/policy/filter.rs#L528-L534">checks the allowance</a> for the resolved model. Praxis must <a href="https://github.com/praxis-proxy/praxis/issues/1833">report final usage</a> so PPE can debit that allowance once. Inference must not call the RHCL Limitador service after migration.</p>
   </div>

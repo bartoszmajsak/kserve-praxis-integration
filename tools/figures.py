@@ -103,21 +103,21 @@ def request_path():
 
 # --- external-models -------------------------------------------------------------
 
-@figure("external-request-path", "Request path of an external model today and with Praxis as the proxy")
+@figure("external-request-path", "Request path of an external model on 3.6 and with standalone Praxis")
 def external_request_path():
     f = Fig(
         "f4", 1040, 588,
-        "Request path of an external model, as stacks of layers. Today the request goes through the Istio "
-        "Gateway, where two ext_proc filters call Praxis servers around Kuadrant, an HTTPRoute matches the chosen "
-        "provider, and Envoy connects to the provider with a ServiceEntry and a DestinationRule. With Praxis as "
-        "the proxy, the tenant Gateway forwards to the proxy, which chooses the provider, adds the credential and "
+        "Request path of an external model, as stacks of layers. On 3.6 the request goes through the Istio "
+        "Gateway, where two ext_proc filters call Praxis servers around Kuadrant, the per-model route matches the selected "
+        "provider, and Envoy connects to the provider with a ServiceEntry and a DestinationRule. With standalone "
+        "Praxis, the tenant Gateway forwards to the tenant proxy, which selects the provider, adds the credential and "
         "connects to the provider through an upstream cluster.",
     )
     W, TW = 476, 452
     L, R = 16, 548
 
     # left column: today
-    f.title(L, 20, "TODAY: ENVOY CONNECTS TO THE PROVIDER", "gw")
+    f.title(L, 20, "ON 3.6: ENVOY CONNECTS TO THE PROVIDER", "gw")
     cx = L + W / 2
     f.plain(cx - 60, 36, 120, 36, "Client")
     f.edge([(cx, 72), (cx, 104)])
@@ -125,32 +125,32 @@ def external_request_path():
     x = L + 12
     f.tile(x, 128, TW, 54, "ext_proc filter, before Kuadrant", "calls Praxis",
            ["reads the model name from the request body"], icon="ext")
-    f.tile(x, 190, TW, 54, "Kuadrant", "MaaS writes the policies",
-           ["auth and token limits on the HTTPRoute of the model"], icon="shield")
+    f.tile(x, 190, TW, 54, "Kuadrant", "maas-controller writes them",
+           ["auth on the Gateway, token limits on the per-model route"], icon="shield")
     f.tile(x, 252, TW, 54, "ext_proc filter, after Kuadrant", "calls Praxis",
-           ["chooses the provider and adds the credential"], icon="ext")
+           ["selects the provider and adds the credential"], icon="ext")
     f.tile(x, 314, TW, 54, "HTTPRoute, one per model", "AGC writes it",
-           ["matches the chosen provider, to an ExternalName Service"], icon="route")
+           ["matches the selected provider, to an ExternalName Service"], icon="route")
     f.tile(x, 376, TW, 54, "ServiceEntry, DestinationRule", "AGC writes them",
            ["host, TLS, SNI and CA of the provider"], accent="warn", icon="hex")
 
-    # right column: Praxis as the proxy, following the AGC draft
-    f.title(R, 20, "WITH PRAXIS (DRAFT): THE PROXY CONNECTS TO THE PROVIDER", "px")
+    # right column: standalone Praxis
+    f.title(R, 20, "WITH STANDALONE PRAXIS: THE TENANT PROXY CONNECTS", "px")
     cx = R + W / 2
     f.plain(cx - 60, 36, 120, 36, "Client")
     f.edge([(cx, 72), (cx, 104)])
     x = R + 12
     f.tile(x, 104, TW, 54, "Tenant Gateway", "forwards only",
-           ["one route to the proxy of the tenant"], icon="hex")
+           ["one forwarding route to the tenant proxy"], icon="hex")
     f.edge([(cx, 158), (cx, 190)])
-    f.group(R, 190, W, 278, "Praxis proxy, one per tenant", "px")
-    f.tile(x, 214, TW, 54, "Policy slot", "open for external models",
+    f.group(R, 190, W, 278, "Tenant proxy, one per tenant", "px")
+    f.tile(x, 214, TW, 54, "Policy", "maas-controller writes it",
            ["auth and token limits"], icon="shield")
-    f.tile(x, 276, TW, 54, "intelligent_route", "writer is open",
-           ["chooses the provider by model name and weight"], icon="route")
-    f.tile(x, 338, TW, 54, "credential_inject, translation", "in-process",
-           ["adds the credential, translates the API format"], icon="ext")
-    f.tile(x, 400, TW, 54, "Upstream cluster, one per provider", "writer is open",
+    f.tile(x, 276, TW, 54, "intelligent_route", "AGC writes it",
+           ["selects the provider by model name and weight"], icon="route")
+    f.tile(x, 338, TW, 54, "Credential and translation", "in-process",
+           ["PPE adds the credential, filters translate the API format"], icon="ext")
+    f.tile(x, 400, TW, 54, "Upstream cluster, one per provider", "AGC writes it",
            ["host, TLS, SNI and CA of the provider"], accent="warn", icon="hex")
 
     # the piece that moves
@@ -176,33 +176,160 @@ def external_request_path():
     return f
 
 
+@figure("external-steps-today", "The five steps of a request to an external model on 3.6 and the objects each step needs")
+def external_steps_today():
+    from layout import Column, FlowFig
+    f = FlowFig("xs", "A request to an external model on 3.6 passes five steps in the Gateway. First a Praxis ext_proc "
+                "server reads the model name. Kuadrant then enforces access at the Gateway and token limits on the per-model "
+                "route. A second ext_proc server selects the provider and adds the credential. Envoy selects the route "
+                "again by a header, and then opens the TLS connection to the provider. The EnvoyFilter objects, the "
+                "Kuadrant policies, the HTTPRoute, the ExternalName Service, the ServiceEntry and the DestinationRule "
+                "are not used by standalone Praxis. The per-model route has five functions: provider selection, "
+                "policy target, readiness, consent and the request timeout.")
+    gone = "warn"
+    steps = [
+        ("1 Model name", [
+            ("ext_proc server", "Praxis", ["reads the model from the", "body into a header"], ""),
+            ("EnvoyFilter", "AGC", ["inserts the filter before", "Kuadrant"], gone)]),
+        ("2 Access and limits", [
+            ("Authorino, Limitador", None, ["enforce access and", "token limits"], ""),
+            ("Policies", "maas-controller", ["token limit on the route,", "AuthPolicy on the Gateway"], gone)]),
+        ("3 Provider selection", [
+            ("ext_proc server", "Praxis", ["selects the provider,", "translates, adds the", "credential"], ""),
+            ("Routing overlay", "AGC", ["ConfigMap with providers", "and weights"], ""),
+            ("Credential copy", "AGC", ["Secret mounted as a file"], ""),
+            ("EnvoyFilter", "AGC", ["inserts the filter after", "Kuadrant"], gone)]),
+        ("4 Route to the provider", [
+            ("Envoy", None, ["selects the route again", "by the header"], ""),
+            ("HTTPRoute", "AGC", ["one per model, matches", "the selected provider"], gone),
+            ("Service", "AGC", ["ExternalName, a backend", "for the route"], gone)]),
+        ("5 Connection", [
+            ("Envoy", None, ["opens TLS to the provider"], ""),
+            ("ServiceEntry", "AGC", ["makes the host reachable"], gone),
+            ("DestinationRule", "AGC", ["TLS mode, SNI and an", "optional CA"], gone)]),
+    ]
+    f.edge([(16, 22), (1024, 22)])
+    f.pill(520, 22, "one request, left to right")
+    floors = []
+    for i, (title, tiles) in enumerate(steps):
+        col = Column(f, 16 + i * 204, 192, top=48, inset=8)
+        col.begin(title)
+        for kind, owner, subs, accent in tiles:
+            col.tile(kind, owner, subs, accent)
+        col.end()
+        floors.append(col.floor())
+    y = max(floors) + 30
+    carried = [
+        ("Provider selection", "step 4", ["the header match returns the", "selection to Envoy"]),
+        ("Policy target", "step 2", ["maas-controller attaches the", "token limit to it"]),
+        ("Readiness", "maas-controller", ["a model is ready when the Gateway", "accepted its per-model route"]),
+        ("Timeout and consent", "AGC", ["300 s request timeout, consent by", "the listener allowedRoutes"]),
+    ]
+    f.group(16, y, 1008, 108, "Functions of the per-model route")
+    for i, (kind, owner, subs) in enumerate(carried):
+        f.tile(30 + i * 250, y + 24, 236, 70, kind, owner, subs, gone)
+    f.fit(y + 108)
+    f.legend([
+        ("tile", gone, "not used by standalone Praxis"),
+        ("tile", "", "stays or runs in the tenant proxy"),
+        ("group", "", "step of the request"),
+        (None, "", "label on the right of a tile: who writes or runs it"),
+    ])
+    return f
+
+
+@figure("external-steps-praxis", "The five steps of a request to an external model with standalone Praxis, and what each step still needs")
+def external_steps_praxis():
+    from layout import Column, FlowFig
+    f = FlowFig("xp", "A request to an external model with standalone Praxis passes five steps. The tenant Gateway "
+                "forwards it to the tenant proxy. Inside the tenant proxy, the policy engine checks access and limits, "
+                "intelligent_route selects the provider, filters add the credential and translate the format, and an "
+                "upstream cluster opens the TLS connection to the provider. Praxis has these filters and the cluster "
+                "settings at the reviewed revisions. The provider configuration, the credential copy, the readiness "
+                "conditions and the tenant Policy are assigned to AGC and maas-controller and have no code yet. Final "
+                "usage, the policy target and credential injection depend on PPE. The object that carries the "
+                "credential reference, a private CA, egress through a cluster-wide proxy and the request timeout are "
+                "pending decisions.")
+    plan, gap, dep = "next", "warn", "now"
+    steps = [
+        ("1 To the tenant proxy", [
+            ("Tenant Gateway", None, ["Envoy forwards every", "request of the tenant"], ""),
+            ("Forwarding route", "AGC", ["one per tenant, to the", "tenant proxy"], plan)]),
+        ("2 Access and limits", [
+            ("Policy engine", "Praxis", ["checks the key, the", "subscription and limits"], ""),
+            ("Policy", "maas-controller", ["one per tenant, no", "route as target"], plan),
+            ("Final usage", "PPE", ["one debit per request", "is not verified"], dep)]),
+        ("3 Provider selection", [
+            ("Route filter", "Praxis", ["intelligent_route selects", "the provider by weight"], ""),
+            ("Provider routing", "AGC", ["in the tenant Proxy,", "weights in a mounted file"], plan)]),
+        ("4 Credential and format", [
+            ("Filters", "Praxis", ["PPE adds the credential,", "filters translate formats"], ""),
+            ("Credential copy", "AGC", ["Secret in the tenant", "namespace, as a file"], plan),
+            ("Credential reference", None, ["in the Proxy or in the", "Policy: pending"], gap)]),
+        ("5 Connection", [
+            ("Upstream cluster", "AGC", ["one per provider: host,", "TLS and SNI"], plan),
+            ("Private CA", None, ["no field on the typed", "upstream cluster"], gap),
+            ("Cluster-wide proxy", None, ["no CONNECT client in", "Praxis"], gap),
+            ("Allowed hosts", "AGC", ["only the upstream", "clusters that AGC writes"], plan)]),
+    ]
+    f.edge([(16, 22), (1024, 22)])
+    f.pill(520, 22, "one request, left to right")
+    floors = []
+    for i, (title, tiles) in enumerate(steps):
+        col = Column(f, 16 + i * 204, 192, top=48, inset=8)
+        col.begin(title, "next" if i else "")
+        for kind, owner, subs, accent in tiles:
+            col.tile(kind, owner, subs, accent)
+        col.end()
+        floors.append(col.floor())
+    y = max(floors) + 30
+    replaced = [
+        ("Provider selection", "step 3", ["stays in the tenant proxy, no", "header match is needed"], ""),
+        ("Policy target", "step 2", ["PPE has to apply the subscription", "to the published model ID"], dep),
+        ("Readiness", "AGC", ["conditions per Gateway in the", "ExternalModel status"], plan),
+        ("Timeout and consent", "pending", ["consent: field on the AITenant,", "timeout: no owner yet"], gap),
+    ]
+    f.group(16, y, 1008, 108, "What replaces the per-model route")
+    for i, (kind, owner, subs, accent) in enumerate(replaced):
+        f.tile(30 + i * 250, y + 24, 236, 70, kind, owner, subs, accent)
+    f.fit(y + 108)
+    f.legend([
+        ("tile", "", "exists at the reviewed revisions"),
+        ("tile", plan, "assigned, no code yet"),
+        ("tile", dep, "depends on another project"),
+        ("tile", gap, "pending decision"),
+        ("group", plan, "step in the tenant proxy"),
+    ])
+    return f
+
+
 @figure("external-control-plane", "Custom resources of an external model with ai-gateway-controller as the writer of the Proxy")
 def external_control_plane():
     f = RelFig("r5", 1040, 520,
-               "Custom resources of an external model in the recommended arrangement. The user writes the "
+               "Custom resources of an external model with AGC as the writer of the tenant Proxy. The model owner writes the "
                "MaaSModelRef, the ExternalModel, the ExternalProvider and the credential Secret. AGC resolves the "
                "providers into the status of the ExternalModel, copies the Secret into the tenant namespace, and "
-               "writes the routing and one upstream cluster per provider into the Proxy of the tenant, which "
-               "gateway-controller renders. MaaS writes the Policy.")
+               "writes the provider configuration into the tenant Proxy, which "
+               "gateway-controller renders. maas-controller writes the Policy.")
     t = Lane(f, "T", "Tenant namespace")
     ten = t.add("AITenant", "platform admin", ["maps the tenant to its Proxy"])
     sub = t.add("MaaSSubscription", "admin", ["token limits per model"])
     auth = t.add("MaaSAuthPolicy", "admin", ["who may call which model"])
-    proxy = t.add("Proxy", "AGC", ["policy slot: the Policy", "routing, one cluster per provider", "secretEnv: the credential copy"], "agc")
-    t.add("Policy", "MaaS", ["from subscriptions, auth policies"], "maas")
-    copy = t.add("Secret, copy", "AGC", ["credential for the proxy"], "agc")
+    proxy = t.add("Proxy", "AGC", ["policy slot: the Policy", "routing, one cluster per provider", "credential copy, as a file"], "agc")
+    t.add("Policy", "maas-controller", ["from subscriptions, auth policies"], "maas")
+    copy = t.add("Secret, copy", "AGC", ["credential for the tenant proxy"], "agc")
     t_bottom = t.close()
 
     m = Lane(f, "M", "Model namespace")
-    ref = m.add("MaaSModelRef", "user", ["modelRef: ExternalModel", "publishes the model to a tenant"])
-    model = m.add("ExternalModel", "user", ["externalProviderRefs, weights", "status: resolved providers,", "written by AGC"])
-    prov = m.add("ExternalProvider", "user", ["host of the provider, TLS config", "auth.secretRef: the Secret"])
-    sec = m.add("Secret", "user", ["the provider credential"])
+    ref = m.add("MaaSModelRef", "model owner", ["modelRef: ExternalModel", "publishes the model to a tenant"])
+    model = m.add("ExternalModel", "model owner", ["externalProviderRefs, weights", "status: resolved providers,", "written by AGC"])
+    prov = m.add("ExternalProvider", "model owner", ["host of the provider, TLS config", "auth.secretRef: the Secret"])
+    sec = m.add("Secret", "model owner", ["the provider credential"])
     bottom = max(t_bottom, m.close())
 
     g = Lane(f, "G", "Praxis data plane")
     g.add("Tenant Gateway", "platform", ["forwards to the Praxis Service"])
-    g.add("Praxis proxy", "gateway-controller", ["rendered from Proxy and Policy,", "connects to the provider"], "gc")
+    g.add("Tenant proxy", "gateway-controller", ["rendered from Proxy and Policy,", "connects to the provider"], "gc")
     g.add("Provider", "outside the cluster", ["such as OpenAI or Anthropic"])
     g.close()
 
@@ -223,8 +350,8 @@ def external_control_plane():
     f.pill(350, (sy + cy) / 2, "AGC copies")
     f.h = bottom + 16
     f.legend([
-        ("tile", "", "user or admin"),
-        ("tile", "maas", "MaaS"),
+        ("tile", "", "model owner or admin"),
+        ("tile", "maas", "maas-controller"),
         ("tile", "agc", "AGC"),
         ("tile", "gc", "gateway-controller"),
         ("line", "", "reference held in a field"),

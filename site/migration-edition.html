@@ -736,6 +736,7 @@
     <a href="flows.html">Flows</a>
     <a href="migration.html">Procedure</a>
     <a href="external-models.html">External models</a>
+    <a href="external-models-plan.html">External models work plan</a>
   </nav>
   <div class="controls">
     <div class="switch view" role="radiogroup" aria-label="View" hidden>
@@ -889,17 +890,20 @@
 
 <section>
 <div class="prose"><h2>Upgrade eligibility</h2>
-<p>Preflight checks whether 3.7 can serve each tenant’s models with the same access rules and configured limits. The RHOAI Operator compares the installation and tenant configuration with the <a href="acceptance.html#release-qualification">configurations qualified for the release</a>.</p></div>
+<p>Preflight checks whether 3.7 can serve each tenant’s models with the same access rules and configured limits. The RHOAI Operator compares the installation and tenant configuration with the <a href="acceptance.html#release-qualification">configurations qualified for the release</a>.</p>
+<p>MaaS skips reconciliation for resources marked <code>opendatahub.io/managed=false</code>. Check the live filters and policies as well. Some resources carry this annotation by default, and administrators can create policies without it.</p></div>
 <div class="tbl"><table>
 <thead><tr><th>Preflight finding</th><th>Effect on the upgrade</th></tr></thead>
 <tbody>
-<tr><td>Known blocker</td><td>A custom <code>EnvoyFilter</code> on a tenant Gateway blocks the upgrade for the cluster. The administrator must remove the custom filter before retrying. This check excludes filters installed by platform controllers.</td></tr>
-<tr><td>Under review</td><td><a href="migration.html#candidate-checks">Candidate checks</a> cover unmanaged resources, tenants still using IPP, dashboards that depend on subscription labels, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open.</td></tr>
+<tr><td>Known blocker</td><td>A custom or locally modified <code>EnvoyFilter</code> on a tenant Gateway blocks migration for all tenants. Remove the custom filter or restore the platform filter to its expected 3.6 configuration before retrying.</td></tr>
+<tr><td>Policy customizations (under review)</td><td>Check custom or locally modified Kuadrant <code>AuthPolicy</code>, <code>TokenRateLimitPolicy</code> and <code>RateLimitPolicy</code> resources that affect tenant inference. Can 3.7 preserve the access rules and limits they enforce?</td></tr>
+<tr><td>Other candidates</td><td><a href="migration.html#candidate-checks">Examples</a> include resources excluded from reconciliation, tenants still using IPP, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open.</td></tr>
+<tr><td>Dashboard compatibility (under review)</td><td>The legacy usage dashboard and custom Prometheus queries may lose data if the <code>subscription</code> label disappears. The default MaaS dashboards read Loki usage logs. Should preflight warn administrators and provide migration guidance, or block the upgrade?</td></tr>
 <tr><td>Advance notice</td><td>If a <a href="migration.html#when-balances-cannot-transfer">one-time usage reset</a> is necessary, preflight warns admins which subscriptions could receive extra tokens in the current window.</td></tr>
 </tbody></table></div>
 <div class="prose"><p>The Operator reports all blockers together. Each entry names the tenant and resource, explains the incompatibility and gives the <a href="migration.html#blocked-preflight">corrective action</a>.</p>
 <p>Until traffic moves, the platform must recheck affected configurations or prevent conflicting changes. Stops and access revocations take effect immediately. Once the upgrade starts, resolve new blockers on 3.7 and repeat the affected <a href="#praxis-readiness-for-automatic-cutover">readiness checks</a> before delegating routing.</p>
-<p>The <a href="https://github.com/opendatahub-io/architecture-decision-records/pull/191">external model ADR</a> covers who configures provider routes. A provider spike will test how MaaS verifies each attachment once its direct route is gone.</p></div>
+<p>AGC configures provider routing for external models in the tenant <code>Proxy</code>, as the <a href="https://github.com/opendatahub-io/architecture-decision-records/pull/191">external model ADR</a> proposes. MaaS reads the readiness of an external model from <code>ExternalModel</code> status once its direct route is gone. <a href="external-models.html#provider-checks-before-delegation">External models</a> lists the provider checks that precede delegation.</p></div>
 </section>
 
 <section>
@@ -962,7 +966,10 @@
 <li><strong>Delegate routing.</strong> After all tenants pass the <a href="#praxis-readiness-for-automatic-cutover">readiness checks</a>, AGC verifies forwarding and sets <a href="api.html#delegation-signal"><code>AITenant.status.dataPlane.mode: Praxis</code></a>. This authorizes detachment. Gateway replicas can still be serving 3.6 traffic.</li>
 <li><strong>Detach and verify.</strong> ODH KServe reads tenant status and omits the matching parent on every reconciliation. AGC verifies the live routes and traffic on each Gateway replica.</li>
 </ol>
-<p>KServe keeps the other parents and deletes its route only when none remain. It retains the pool and endpoint picker. Only Gateways that still use the pool directly must <a href="api.html#readiness-and-acknowledgement">accept it</a>.</p></div>
+<p>KServe keeps the other parents and deletes its route only when none remain. It retains the pool and endpoint picker. Only Gateways that still use the pool directly must <a href="api.html#readiness-and-acknowledgement">accept it</a>.</p>
+<h3>Models from another namespace</h3>
+<p>On 3.6 a model in one namespace can be published on the Gateway of a tenant in another. The Gateway consents by accepting the model’s direct route under the listener’s <code>allowedRoutes</code>. Once direct routes are detached, that check has no route to act on, for KServe models and for external models, and the forwarding route cannot consent for every model namespace.</p>
+<p>The tenant consents on the <code>AITenant</code> instead. A proposed field, <code>spec.allowedNamespaces</code>, names the namespaces whose models the tenant accepts and has the shape of <code>allowedRoutes.namespaces</code>. When the field is unset, AGC evaluates the listener’s <code>allowedRoutes</code> as the Gateway does on 3.6, so the upgrade changes no behavior and needs no preparation. AGC checks consent before it writes a model’s routing entry into the tenant <code>Proxy</code> or copies a provider credential, and withdraws both when consent ends. <a href="external-models.html#consent-to-a-model-from-another-namespace">External models</a> covers provider credentials and the alternatives.</p></div>
 </section>
 
 
@@ -1066,17 +1073,21 @@ New tenants on the 3.7 stack start on Praxis. For upgrades, the Operator checks 
 
 Preflight checks whether 3.7 can serve each tenant’s models with the same access rules and configured limits. The RHOAI Operator compares the installation and tenant configuration with the [configurations qualified for the release](https://bartoszmajsak.github.io/kserve-praxis-integration/acceptance.html#release-qualification).
 
+MaaS skips reconciliation for resources marked `opendatahub.io/managed=false`. Check the live filters and policies as well. Some resources carry this annotation by default, and administrators can create policies without it.
+
 | Preflight finding | Effect on the upgrade |
 |---|---|
-| Known blocker | A custom `EnvoyFilter` on a tenant Gateway blocks the upgrade for the cluster. The administrator must remove the custom filter before retrying. This check excludes filters installed by platform controllers. |
-| Under review | [Candidate checks](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#candidate-checks) cover unmanaged resources, tenants still using IPP, dashboards that depend on subscription labels, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open. |
+| Known blocker | A custom or locally modified `EnvoyFilter` on a tenant Gateway blocks migration for all tenants. Remove the custom filter or restore the platform filter to its expected 3.6 configuration before retrying. |
+| Policy customizations (under review) | Check custom or locally modified Kuadrant `AuthPolicy`, `TokenRateLimitPolicy` and `RateLimitPolicy` resources that affect tenant inference. Can 3.7 preserve the access rules and limits they enforce? |
+| Other candidates | [Examples](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#candidate-checks) include resources excluded from reconciliation, tenants still using IPP, network policies that exclude the proxy and manually installed Batch policies. Which of these should block the upgrade remains open. |
+| Dashboard compatibility (under review) | The legacy usage dashboard and custom Prometheus queries may lose data if the `subscription` label disappears. The default MaaS dashboards read Loki usage logs. Should preflight warn administrators and provide migration guidance, or block the upgrade? |
 | Advance notice | If a [one-time usage reset](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#when-balances-cannot-transfer) is necessary, preflight warns admins which subscriptions could receive extra tokens in the current window. |
 
 The Operator reports all blockers together. Each entry names the tenant and resource, explains the incompatibility and gives the [corrective action](https://bartoszmajsak.github.io/kserve-praxis-integration/migration.html#blocked-preflight).
 
 Until traffic moves, the platform must recheck affected configurations or prevent conflicting changes. Stops and access revocations take effect immediately. Once the upgrade starts, resolve new blockers on 3.7 and repeat the affected [readiness checks](#praxis-readiness-for-automatic-cutover) before delegating routing.
 
-The [external model ADR](https://github.com/opendatahub-io/architecture-decision-records/pull/191) covers who configures provider routes. A provider spike will test how MaaS verifies each attachment once its direct route is gone.
+AGC configures provider routing for external models in the tenant `Proxy`, as the [external model ADR](https://github.com/opendatahub-io/architecture-decision-records/pull/191) proposes. MaaS reads the readiness of an external model from `ExternalModel` status once its direct route is gone. [External models](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html#provider-checks-before-delegation) lists the provider checks that precede delegation.
 
 ## Policy enforcement
 
@@ -1140,6 +1151,12 @@ The Open Data Hub (ODH) build of KServe watches `AITenant` status to determine w
 3. **Detach and verify.** ODH KServe reads tenant status and omits the matching parent on every reconciliation. AGC verifies the live routes and traffic on each Gateway replica.
 
 KServe keeps the other parents and deletes its route only when none remain. It retains the pool and endpoint picker. Only Gateways that still use the pool directly must [accept it](https://bartoszmajsak.github.io/kserve-praxis-integration/api.html#readiness-and-acknowledgement).
+
+### Models from another namespace
+
+On 3.6 a model in one namespace can be published on the Gateway of a tenant in another. The Gateway consents by accepting the model’s direct route under the listener’s `allowedRoutes`. Once direct routes are detached, that check has no route to act on, for KServe models and for external models, and the forwarding route cannot consent for every model namespace.
+
+The tenant consents on the `AITenant` instead. A proposed field, `spec.allowedNamespaces`, names the namespaces whose models the tenant accepts and has the shape of `allowedRoutes.namespaces`. When the field is unset, AGC evaluates the listener’s `allowedRoutes` as the Gateway does on 3.6, so the upgrade changes no behavior and needs no preparation. AGC checks consent before it writes a model’s routing entry into the tenant `Proxy` or copies a provider credential, and withdraws both when consent ends. [External models](https://bartoszmajsak.github.io/kserve-praxis-integration/external-models.html#consent-to-a-model-from-another-namespace) covers provider credentials and the alternatives.
 
 ### Missing status and recovery
 
