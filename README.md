@@ -36,6 +36,40 @@ The overview numbers the same five steps on both paths. Use **Play flow** to fol
 
 [`site/`](site/) is the source of the published pages: standalone HTML that also works from the file system, so you can clone the repository and open `site/index.html` in a browser.
 
+## Local review
+
+Run `make review` with Python 3.10+ and [Hunk 0.26+](https://github.com/modem-dev/hunk/releases/tag/v0.26.0) on Linux or macOS. If your shell selects an older version, use `HUNK=/path/to/hunk make review`. Open [the review overlay](http://127.0.0.1:18765/). The server renders the site in memory, reloads on source changes and keeps the last successful build visible if the next one fails. Stop the server with Ctrl+C.
+
+The browser saves one comment draft per page and one reply draft per thread for this checkout and port. A rebuild restores your draft and cursor after you pause typing. If the passage changed, appears more than once or the diagram changed, choose **Reattach** to select a new location. Use **Resume reply** to continue a draft in another thread.
+
+Drafts stay in your browser until you save or discard them. Clearing site data removes them. If two tabs edit the same draft or browser storage is unavailable, the editor shows which drafts need the tab to stay open.
+
+- Select text in **Page** view and choose **Comment**, or choose **Pin diagram** and click the figure. Write feedback in your own words. **Save comment** and **Save reply** keep it local.
+- Open **Comments** to jump to a quote, reply, resolve or reopen. Each thread records the source file and line. Diagram pins include the embedding page and renderer, with coordinates for labels that have no unique source line.
+- **Clear all comments** asks for confirmation before permanently deleting open and resolved threads and their replies across all pages. It also discards reply drafts in this browser. Work already sent to an agent continues.
+- To involve an agent, start the server in Herdr. Use **Connect Herdr** to select a name or pane ID from `herdr agent list` in that session. Choose **Send to agent**, review the message and recipient, then select **Send**.
+- The agent uses the latest reviewer message in each thread. It answers questions, makes clearly requested local documentation edits and asks for clarification when the wording is ambiguous or requests conflict. A follow-up can ask about an edit or request a new one in the same thread.
+- If the quote changes, the thread remains available for replies. To request an edit, choose **Reattach** and select the new text or pin the diagram. Reattaching keeps the previous quote and sends nothing.
+- If the agent is busy, the server queues your send and delivers it when that pane is ready. Open **Comments → Send queue** to inspect or cancel a waiting send. Cancelling a batch keeps all its comments.
+
+To send several comments together, check individual threads or use **Select all** across pages. Choose **Send selected**, review the list and confirm. Selections follow you between pages in the same tab. Questions and edits travel together in one Herdr prompt. The agent replies in each thread and builds and checks any changes together.
+
+Use **Overall instructions** in the send preview to guide the response to one comment or a whole batch. For example, “Discuss the trade-offs first. Leave the files unchanged.” The instructions apply only to that send and stay out of the saved comments.
+
+The local server delivers sends in order for each pane, even if you close the browser. Pending sends and their instructions stay in `.review/queue.json` through rebuilds and restarts. Delivery resumes when the server is running and Hunk is connected.
+
+If a selected comment, its quote or the recipient changes, the server pauses the whole send. Remove the paused entry, review the comments and send again. If delivery is unconfirmed, check the original pane first. The server never retries an uncertain delivery. Clearing all comments also clears the queue.
+
+Only unsent reviewer messages in open threads are eligible. A new reply can go to the agent even if it already answered an earlier message. Reopening a thread never repeats a previous send.
+
+**Copy review link** in the Herdr panel includes the selected pane, session and current thread. Opening it connects that browser tab to the same agent. The recipient stays selected as you navigate. A different session or a replaced terminal requires a new selection. Opening a link sends no feedback.
+
+The server runs `hunk patch --web --no-open` with a snapshot of the sources, including unchanged lines. The terminal prints the command to inspect the current session. Hunk replies appear in the overlay. A rebuild creates a new session and restores open threads with matching sources. Changed or ambiguous anchors remain in the sidebar for review.
+
+Threads stay in `.review/threads.json` on this machine. Use `python3 tools/review.py --open-comments` to list open threads, `python3 tools/review.py --thread ID` to read one conversation and `python3 tools/review.py --reply ID` to post a reply from stdin while the server runs. The overlay and review data are excluded from GitHub Pages.
+
+Run `make review-test` for the offline server checks. With `playwright-core` and Chromium installed, `node --test tools/test_review_browser.cjs` also exercises live reload without contacting Hunk or Herdr.
+
 ## Building
 
 You need Python 3 and `make`. The build uses the standard library only and no network.

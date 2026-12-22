@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: build png check clean
+.PHONY: build png check clean review review-test
 
 # Regenerate docs/, site/ and build/artifact/ from src/ and tools/.
 build:
@@ -22,6 +22,13 @@ check:
 	else \
 		echo "docs/ or site/ is out of date: run 'make build' and commit the result" >&2; exit 1; \
 	fi
+
+# Serve a private review overlay. Neither target writes to docs/ or site/.
+review:
+	$(PYTHON) tools/review.py
+
+review-test:
+	$(PYTHON) -m unittest discover -s tools -p 'test_review.py'
 
 clean:
 	rm -rf build tools/__pycache__
